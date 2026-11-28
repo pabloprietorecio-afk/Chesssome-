@@ -89,3 +89,22 @@ func show() -> bool:
 		return false
 	_ad.show()
 	return true
+
+
+## Opciones de privacidad de los anuncios (UMP): en la UE la política de Google exige que el jugador pueda cambiar su
+## consentimiento cuando quiera. Solo hace falta si Google lo marca como requerido para este usuario.
+func privacy_required() -> bool:
+	return UserMessagingPlatform.consent_information.get_privacy_options_requirement_status() \
+		== ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED
+
+
+func show_privacy() -> void:
+	UserMessagingPlatform.show_privacy_options_form(_on_privacy_dismissed)
+
+
+func _on_privacy_dismissed(_error: FormError) -> void:
+	# El SDK aplica solo la nueva elección (TCF) a las próximas peticiones; aquí solo se arranca si aún no lo estaba.
+	var status := UserMessagingPlatform.consent_information.get_consent_status()
+	if not _can_request and (status == ConsentInformation.ConsentStatus.OBTAINED
+			or status == ConsentInformation.ConsentStatus.NOT_REQUIRED):
+		_init_ads()

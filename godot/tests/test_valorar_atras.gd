@@ -97,10 +97,16 @@ func _initialize() -> void:
 	_ok(not demo._maybe_ask_review() and play.asks == 1, "la siguiente subida, al poco, ya no")
 	demo.pagos.fake = null
 
+	# Sin plugin de anuncios (escritorio, pruebas) no hay «Privacidad de los anuncios».
+	_ok(not demo.ads.privacy_required(), "sin plugin, no se piden opciones de privacidad")
+	demo.ads.show_privacy()
+	_ok(true, "sin plugin, abrir las opciones de privacidad no rompe nada")
+
 	# Opciones: «Valorar la app».
 	demo._open_options()
 	await _frames(4)
 	_ok(_buttons(demo, ["Valorar la app"]).size() == 1, "Opciones tiene «Valorar la app»")
+	_ok(_buttons(demo, ["Privacidad de los anuncios"]).size() == 0, "sin plugin, Opciones no enseña «Privacidad de los anuncios»")
 	demo._close_options()
 	await _frames(2)
 	_finish()

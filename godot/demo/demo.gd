@@ -3919,6 +3919,10 @@ func _build_sheet() -> void:
 	if not kids:
 		box.add_child(_button("send", "Copia de seguridad", _open_backup, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 		box.add_child(_button("spark", "Valorar la app", _open_store_page, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
+		# UE: el jugador tiene que poder cambiar su consentimiento de anuncios (política de Google, UMP). Solo sale
+		# cuando Google lo marca como necesario para este jugador.
+		if ads.privacy_required():
+			box.add_child(_button("shield", "Privacidad de los anuncios", ads.show_privacy, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 	var about := _para(Loc.f("A Chess Way · %s", app_version), F_CAP, _c("quiet"), font_regular)
 	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(about)

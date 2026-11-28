@@ -80,3 +80,14 @@ func maybe_show(blocked: bool) -> bool:
 		shown += 1
 		return true
 	return false
+
+
+## Opciones de privacidad de los anuncios (Opciones → «Privacidad de los anuncios»): solo si hay plugin y Google
+## dice que este jugador necesita poder cambiar su consentimiento (UE, Reino Unido, Suiza).
+func privacy_required() -> bool:
+	return _bridge != null and bool(_bridge.call("privacy_required"))
+
+
+func show_privacy() -> void:
+	if _bridge != null:
+		_bridge.call("show_privacy")
