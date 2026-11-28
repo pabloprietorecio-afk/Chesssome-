@@ -4,7 +4,7 @@
 - **Nunca en Kids**, ni en el cine (YouTube), ni en el reloj, ni en mitad de una partida, problema o lección.
 - Solo **entre actividades**: se intenta al abrir el inicio. El primero tras 10 min de uso real; luego uno cada 8 min como mínimo; 6 por sesión como máximo (`godot/data/ads.json`).
 - Formato: solo **intersticial**. Sin banners ni vídeos recompensados.
-- Todas las peticiones salen con **tratamiento dirigido a niños y contenido G** (`core/ads_admob.gdtxt`): la app es de público mixto y no tiene pantalla de edad. Consecuencia: sin anuncios personalizados y menos ingresos. Si se quisiera personalizar para adultos, hace falta una pantalla de edad neutra (Play lo exige en apps de público mixto).
+- **Sin marca infantil** (Pablo, 28 nov; `core/ads_admob.gdtxt`): Kids está oculto y en Play la edad objetivo es 13-15, 16-17 y 18+. Antes todo el tráfico iba como «dirigido a niños» y contenido G (de cuando la app era de público mixto con Kids), lo que recortaba mucho los anuncios. Ahora: `tag_for_child_directed_treatment = FALSE` y contenido máximo **T** (adolescentes), por los jugadores de 13 a 15. Los anuncios personalizados en la UE dependen del consentimiento (UMP). **Si la app vuelve a dirigirse a menores de 13 (Kids visible en Play), hay que volver a marcarla.**
 
 ## Cómo está montado
 - `core/ads.gd`: reglas (cuándo toca) y arranque. Sin plugin no hace nada (tests, escritorio, web).

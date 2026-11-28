@@ -4,8 +4,10 @@ extends RefCounted
 ##  - Nunca en Kids, ni en el cine, ni en el reloj, ni en mitad de una partida, problema o lección: solo al abrir
 ##    el inicio, que es el momento entre actividades.
 ##  - Pocos: el primero tras `first_s` segundos de uso real y luego uno cada `gap_s` como mínimo (`max_per_session`).
-##  - Todas las peticiones salen como «tratamiento dirigido a niños» y contenido G (app de público mixto sin
-##    pantalla de edad): sin anuncios personalizados. Cuesta ingresos, pero evita necesitar una pantalla de edad.
+##  - Sin marca infantil (decisión de Pablo, 28 nov): Kids está oculto y en Play la edad objetivo es 13+. Antes todo
+##    el tráfico iba como «dirigido a niños» y contenido G, lo que recortaba mucho los anuncios. Ahora el contenido
+##    de los anuncios llega como mucho a T (adolescentes), porque hay jugadores de 13 a 15 años. Si Kids vuelve, sus
+##    pantallas siguen sin anuncios; si la app pasa a dirigirse a menores de 13, hay que volver a marcarla.
 ## Lógica pura aquí (se prueba en tests/test_ads.gd); el puente con el plugin está en core/ads_admob.gd, que
 ## solo existe en las compilaciones de Android con el plugin (la CI lo crea de ads_admob.gdtxt). Sin él, no hace nada.
 

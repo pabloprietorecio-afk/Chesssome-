@@ -12,10 +12,10 @@ var _can_request := false
 
 func start(cfg: Dictionary) -> void:
 	_unit = str(cfg.get("interstitial", ""))
-	# Todo el tráfico como dirigido a niños y contenido G (ver core/ads.gd).
+	# Sin marca infantil y con anuncios hasta contenido T (adolescentes): ver core/ads.gd.
 	var rc := RequestConfiguration.new()
-	rc.tag_for_child_directed_treatment = RequestConfiguration.TagForChildDirectedTreatment.TRUE
-	rc.max_ad_content_rating = RequestConfiguration.MAX_AD_CONTENT_RATING_G
+	rc.tag_for_child_directed_treatment = RequestConfiguration.TagForChildDirectedTreatment.FALSE
+	rc.max_ad_content_rating = RequestConfiguration.MAX_AD_CONTENT_RATING_T
 	MobileAds.set_request_configuration(rc)
 	# Consentimiento (UMP): solo se pide el formulario si Google dice que hace falta (UE/Reino Unido).
 	UserMessagingPlatform.consent_information.update(
