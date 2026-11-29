@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Genera el portal estático de A Chess Way en portal/out/ (español en la raíz, inglés en /en/).
+Uso: python3 portal/build.py  (necesita python-chess solo para la posición final de cada partida)."""
+import html, json, os, shutil, sys
+import chess
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from contenido import T, HISTORY, GAMES, LINKS, PLAY_URL, CINE_URL  # noqa: E402
+
+OUT = os.path.join(HERE, "out")
+PRIVACY = "https://pabloprietorecio-afk.github.io/AChessWay-Privacy/"
+e = html.escape
+
+
+def games_data(lang):
+    raw = json.load(open(os.path.join(HERE, "datos", "partidas.json"), encoding="utf-8"))
+    out = []
+    for g in sorted(raw, key=lambda x: x["year"]):
+        b = chess.Board()
+        for p in g["plies"]:
+            b.push_uci(p["uci"])
+        meta = GAMES[g["id"]]
+        out.append({
+            "id": g["id"], "year": g["year"], "plies": [{"san": p["san"], "uci": p["uci"], "fen": p["fen"]} for p in g["plies"]],
+            "final_fen": b.fen(), "asks": g["asks"], "sources": meta["sources"], "text": meta[lang],
+            "ply_owner": [g["white"] if i % 2 == 0 else g["black"] for i in range(len(g["plies"]))],
+        })
+    return out
+
+
+def page(lang):
+    t = T[lang]
+    root = "" if lang == "es" else "../"
+    a = root + "assets/"
+    data = {"t": {k: v for k, v in t.items() if isinstance(v, str)}, "games": games_data(lang)}
+    # La partida de la Ópera, para la portada, con su jugador por nombre.
+    hist = "\n".join(
+        f'<li><span class="yr">{e(h["year"])}</span><div><h3>{e(h[lang][0])}</h3><p>{e(h[lang][1])}</p>'
+        f'<p class="src">{t["sources"]}: ' + " ".join(f'<a href="{e(u)}" rel="noopener" target="_blank">{e(u.split("/")[2].replace("www.", ""))}</a>' for u in h["src"]) + "</p></div></li>"
+        for h in HISTORY)
+    feats = "\n".join(f"<div><h3>{e(x[0])}</h3><p>{e(x[1])}</p></div>" for x in t["app_items"])
+    links = "\n".join(f'<li><a href="{e(l["href"])}" rel="noopener" target="_blank">{e(l[lang][0])}</a><p>{e(l[lang][1])}</p></li>' for l in LINKS)
+    alt_href = t["other_href"]
+    return f"""<!DOCTYPE html>
+<html lang="{lang}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(t["title"])}</title>
+<meta name="description" content="{e(t["desc"])}">
+<meta property="og:title" content="{e(t["title"])}">
+<meta property="og:description" content="{e(t["desc"])}">
+<meta property="og:image" content="{a}img/pc-inicio.jpg">
+<link rel="alternate" hreflang="{t["other"]}" href="{alt_href}">
+<link rel="icon" href="{a}img/icono.png">
+<link rel="stylesheet" href="{root}style.css">
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="{a}img/icono.png" alt=""><span>A Chess Way</span></a>
+  <nav aria-label="{e(t["title"].split(" · ")[0])}">
+    <a href="#demo">{e(t["nav_demo"])}</a><a href="#historia">{e(t["nav_history"])}</a><a href="#partidas">{e(t["nav_games"])}</a><a href="#cine">{e(t["nav_cine"])}</a><a href="#enlaces">{e(t["nav_links"])}</a>
+  </nav>
+  <a class="lang" href="{alt_href}" hreflang="{t["other"]}">{e(t["other_label"])}</a>
+</div></header>
+
+<main>
+<section class="hero"><div class="wrap">
+  <div>
+    <h1>{e(t["hero_h1"])}</h1>
+    <p class="lead">{e(t["hero_p"])}</p>
+    <div class="ctas">
+      <span class="store soon" aria-disabled="true"><b>{e(t["cta_play"])}</b><small>{e(t["cta_play_note"])}</small></span>
+      <span class="store soon" aria-disabled="true"><b>{e(t["cta_steam"])}</b><small>{e(t["cta_steam_note"])}</small></span>
+      <a class="store demo" href="#demo"><b>{e(t["cta_demo"])}</b><small>{e(t["nav_demo"])} 3D</small></a>
+    </div>
+  </div>
+  <div class="hero-try" id="hero-board">
+    <p class="hand">{e(t["hero_try"])}</p>
+    <p class="q">{e(t["hero_q"])}</p>
+    <div class="acw-board-host"></div>
+    <p class="note" aria-live="polite"></p>
+    <div class="actions"></div>
+  </div>
+</div></section>
+
+<section class="band paper" id="app"><div class="wrap">
+  <div class="intro"><h2>{e(t["app_h2"])}</h2><p>{e(t["desc"])}</p></div>
+  <div class="shots">
+    <img src="{a}img/pc-inicio.jpg" alt="{e(t["shots_alt_home"])}" loading="lazy" width="1600" height="900">
+    <img src="{a}img/pc-problema.jpg" alt="{e(t["shots_alt_problem"])}" loading="lazy" width="1600" height="900">
+  </div>
+  <div class="feats">{feats}</div>
+</div></section>
+
+<section class="band" id="demo"><div class="wrap">
+  <div class="demo-box">
+    <p class="hand">{e(t["demo_h2"])}</p>
+    <div><p>{e(t["demo_p"])}</p><p style="margin-top:8px">{e(t["demo_soon"])}</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="historia"><div class="wrap">
+  <div class="intro"><h2>{e(t["hist_h2"])}</h2><p>{e(t["hist_p"])}</p></div>
+  <ol class="timeline">{hist}</ol>
+</div></section>
+
+<section class="band paper" id="partidas"><div class="wrap" id="games">
+  <div class="intro"><h2>{e(t["games_h2"])}</h2><p>{e(t["games_p"])}</p></div>
+  <div class="layout">
+    <div class="tabs" role="tablist"></div>
+    <div class="game">
+      <div class="acw-board-host"></div>
+      <div class="game-side">
+        <div class="game-head"></div>
+        <p class="note" aria-live="polite"></p>
+        <div class="actions"></div>
+        <div class="moves"></div>
+        <p class="src"></p>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="cine"><div class="wrap cine">
+  <div><h2>{e(t["cine_h2"])}</h2><p style="margin-top:16px;color:var(--ink-soft);max-width:56ch">{e(t["cine_p"])}</p></div>
+  <a class="store demo" href="{CINE_URL}" rel="noopener"><b>{e(t["cine_cta"])}</b><small>YouTube</small></a>
+</div></section>
+
+<section class="band paper" id="enlaces"><div class="wrap">
+  <div class="intro"><h2>{e(t["links_h2"])}</h2></div>
+  <ul class="links">{links}</ul>
+</div></section>
+</main>
+
+<footer><div class="wrap"><p>{e(t["foot"])}</p><a href="{PRIVACY}" rel="noopener">{e(t["privacy"])}</a></div></footer>
+<script id="acw-data" type="application/json">{json.dumps(data, ensure_ascii=False).replace("</", "<\\/")}</script>
+<script src="{root}app.js"></script>
+</body>
+</html>
+"""
+
+
+def main():
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(os.path.join(OUT, "en"))
+    shutil.copytree(os.path.join(HERE, "src", "assets"), os.path.join(OUT, "assets"))
+    for f in ("style.css", "app.js"):
+        shutil.copy(os.path.join(HERE, "src", f), os.path.join(OUT, f))
+    open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(page("es"))
+    open(os.path.join(OUT, "en", "index.html"), "w", encoding="utf-8").write(page("en"))
+    open(os.path.join(OUT, ".nojekyll"), "w").close()
+    print("portal en", OUT)
+
+
+if __name__ == "__main__":
+    main()

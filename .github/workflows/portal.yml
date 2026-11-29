@@ -1,0 +1,40 @@
+name: Portal web
+
+# Portal de A Chess Way (portal/LEEME.md). Se genera con portal/build.py y se publica en GitHub Pages, en /portal/,
+# conservando lo demás de la rama gh-pages (el cine en la raíz y el prototipo en /app/).
+on:
+  push:
+    branches: [main, portal]
+    paths: ["portal/**", ".github/workflows/portal.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: portal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generar el portal
+        run: |
+          pip install -q chess
+          python3 portal/build.py
+          ls -la portal/out portal/out/en
+      - name: Publicar en GitHub Pages (/portal)
+        run: |
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          git clone -q --depth 1 --branch gh-pages "$URL" _pages
+          rm -rf _pages/portal && mkdir -p _pages/portal
+          cp -r portal/out/. _pages/portal/
+          touch _pages/.nojekyll
+          cd _pages
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Portal (${GITHUB_REF_NAME}): ${GITHUB_SHA::7}" || { echo "Sin cambios"; exit 0; }
+          git push -q origin gh-pages
