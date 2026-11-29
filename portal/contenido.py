@@ -3,7 +3,7 @@ fuentes que se enlazan en la propia página (FUENTES), y las jugadas con python-
 (tools/verificar_partidas.py → datos/partidas.json). Si se cambia un dato, se cambia también su fuente."""
 
 PLAY_URL = "https://play.google.com/store/apps/details?id=com.pabloprieto.chessome"
-CINE_URL = "https://pabloprietorecio-afk.github.io/Chesssome-/"
+CINE_URL = "/cine/"
 
 T = {
  "es": {

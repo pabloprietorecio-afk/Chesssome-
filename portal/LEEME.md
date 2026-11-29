@@ -9,4 +9,4 @@ partidas históricas con «¿Qué jugarías?», el cine de finales y enlaces de 
   `python3 portal/tools/verificar_partidas.py /usr/games/stockfish portal/datos/partidas.json`
 - `build.py`: genera `out/` (estático, sin dependencias en el navegador). `python3 portal/build.py`
 - `src/`: CSS, JS (tablero propio con las piezas 2D de `src/ui/pieces.tsx`), fuentes (Inter, Caveat: OFL) e imágenes.
-- Publicación: `.github/workflows/portal.yml` → GitHub Pages, carpeta `/portal/` (vista previa) hasta tener dominio.
+- Publicación: `.github/workflows/portal.yml` → GitHub Pages en la raíz de **achessway.com** (CNAME); el cine en `/cine/` y el prototipo en `/app/`.

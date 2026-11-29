@@ -1,7 +1,7 @@
 name: Portal web
 
-# Portal de A Chess Way (portal/LEEME.md). Se genera con portal/build.py y se publica en GitHub Pages, en /portal/,
-# conservando lo demás de la rama gh-pages (el cine en la raíz y el prototipo en /app/).
+# Portal de A Chess Way (portal/LEEME.md). Se genera con portal/build.py y se publica en GitHub Pages, en la raíz de
+# achessway.com, conservando lo demás de la rama gh-pages (el cine en /cine/ y el prototipo en /app/).
 on:
   push:
     branches: [main, portal]
@@ -27,14 +27,22 @@ jobs:
           pip install -q chess
           python3 portal/build.py
           ls -la portal/out portal/out/en
-      - name: Publicar en GitHub Pages (/portal)
+      # Con el dominio achessway.com (comprado en Arsys el 30 nov), el portal va en la raíz. El cine, que estaba en la
+      # raíz, pasa a /cine/; el prototipo sigue en /app/ (ci.yml). El archivo CNAME fija el dominio propio.
+      - name: Publicar en GitHub Pages (raíz, con achessway.com)
         run: |
           URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           git clone -q --depth 1 --branch gh-pages "$URL" _pages
-          rm -rf _pages/portal && mkdir -p _pages/portal
-          cp -r portal/out/. _pages/portal/
-          touch _pages/.nojekyll
           cd _pages
+          if [ ! -f cine/index.html ] && [ -f index.html ] && grep -q "Cine de finales" index.html; then
+            mkdir -p cine && git mv index.html cine/index.html
+            echo "Cine movido a /cine/"
+          fi
+          rm -rf portal en assets app.js style.css
+          cp -r ../portal/out/. .
+          echo "achessway.com" > CNAME
+          touch .nojekyll
           git add -A
           git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Portal (${GITHUB_REF_NAME}): ${GITHUB_SHA::7}" || { echo "Sin cambios"; exit 0; }
           git push -q origin gh-pages
+          git ls-tree --name-only HEAD
