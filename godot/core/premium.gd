@@ -86,10 +86,13 @@ static func save_state() -> void:
 
 ## Las pruebas solo valen en depuración.
 static func test_allowed() -> bool:
-	return OS.is_debug_build()
+	return OS.is_debug_build() and not Edicion.steam()
 
 
 static func active() -> bool:
+	# Steam: el juego se compra entero (Edicion); lo de Premium que no es IA va incluido.
+	if Edicion.steam():
+		return true
 	if not _loaded:
 		load_state()
 	return purchased or (test_on and test_allowed())

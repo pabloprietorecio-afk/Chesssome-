@@ -1,0 +1,138 @@
+name: PC (Windows, Steam)
+
+# Versión de PC para Steam (decisión de Pablo, 29 nov 2026): de pago, sin IA ni anuncios, pantalla horizontal.
+# Exporta el preset «Windows Steam» (etiqueta «steam», core/edicion.gd), con Stockfish 19 para Windows junto al
+# ejecutable (core/desktop_stockfish.gd), y deja un .zip listo para probar o subir a Steam con SteamCMD.
+# Publica el enlace fijo «ultimo-pc» desde main y desde la rama pc.
+
+on:
+  push:
+    branches: [main, pc]
+  workflow_dispatch:
+
+concurrency:
+  group: pc-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+  SF_TAG: "sf_19"
+  SF_COMMIT: "edb0d9db6731067ec50ce619ff372b463bc4dd5d"
+
+jobs:
+  windows:
+    name: Windows (Steam)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Caché de Godot y plantillas de Windows
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-windows-v1
+
+      - name: Descargar Godot y plantillas (comprobando las sumas SHA-512 oficiales)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot-dl/templates && cd ~/godot-dl
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          ED=Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          TPZ=Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          W="wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504"
+          $W $BASE/SHA512-SUMS.txt
+          $W $BASE/$ED
+          $W $BASE/$TPZ
+          grep -E "  ($ED|$TPZ)$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $ED && rm $ED
+          unzip -q -j $TPZ templates/windows_release_x86_64.exe templates/version.txt -d templates/
+          rm $TPZ
+          ls -la ~/godot-dl ~/godot-dl/templates
+
+      - name: Instalar plantillas y versión
+        run: |
+          set -euo pipefail
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T
+          cp ~/godot-dl/templates/* $T/
+          V="1.0.${{ github.run_number }}"
+          sed -i "s/^application\/file_version=.*/application\/file_version=\"$V.0\"/; s/^application\/product_version=.*/application\/product_version=\"$V.0\"/" godot/export_presets.cfg
+          echo "{\"version\": \"$V\", \"commit\": \"${GITHUB_SHA::7}\"}" > godot/data/version.json
+          cat godot/data/version.json
+
+      # Stockfish 19 (GPL v3) para Windows, compilado aquí con MinGW y sin cambios en su código; se fija por su commit
+      # y la app enlaza ese código (Opciones → Licencias). Primero el binario «universal» (elige al arrancar lo más
+      # rápido que admite el procesador); si no enlaza con este MinGW, sse41-popcnt (cualquier PC de los últimos ~15
+      # años, incluida la Steam Deck).
+      - name: Caché de Stockfish para Windows
+        id: cache-sf
+        uses: actions/cache@v4
+        with:
+          path: build/stockfish-win
+          key: stockfish-win-${{ env.SF_COMMIT }}-mingw-v1
+
+      - name: Stockfish 19 para Windows (x86-64)
+        if: steps.cache-sf.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq mingw-w64 > /dev/null
+          git clone -q --depth 1 --branch $SF_TAG https://github.com/official-stockfish/Stockfish /tmp/sf
+          test "$(git -C /tmp/sf rev-parse HEAD)" = "$SF_COMMIT"
+          cd /tmp/sf/src
+          if make -j4 build ARCH=x86-64-universal COMP=mingw > /tmp/sf-build.log 2>&1; then echo "universal"; else tail -5 /tmp/sf-build.log; make clean > /dev/null; make -j4 build ARCH=x86-64-sse41-popcnt COMP=mingw > /tmp/sf-build.log 2>&1 || { tail -40 /tmp/sf-build.log; exit 1; }; echo "sse41-popcnt"; fi
+          x86_64-w64-mingw32-strip stockfish.exe || true
+          file stockfish.exe
+          ls -lh stockfish.exe
+          mkdir -p $GITHUB_WORKSPACE/build/stockfish-win
+          cp stockfish.exe $GITHUB_WORKSPACE/build/stockfish-win/
+          cp ../Copying.txt $GITHUB_WORKSPACE/build/stockfish-win/COPYING.txt
+          cp ../AUTHORS $GITHUB_WORKSPACE/build/stockfish-win/AUTHORS.txt
+
+      - name: Importar el proyecto
+        run: |
+          set -o pipefail
+          ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import 2>&1 | tail -5 || true
+
+      - name: Pruebas de la versión de PC (Stockfish de Linux en lugar del de Windows)
+        run: |
+          set -o pipefail
+          sudo apt-get install -y -qq stockfish > /dev/null || true
+          SF=$(command -v stockfish || ls /usr/games/stockfish 2>/dev/null || true)
+          echo "Stockfish para las pruebas: $SF"
+          ACW_STEAM=1 ACW_STOCKFISH="$SF" timeout 600 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s tests/test_pc.gd 2>&1 | tee test_pc.log
+          ! grep -E -q "SCRIPT ERROR|Parse Error|Failed to load script" test_pc.log
+          grep -q "TODO OK" test_pc.log
+
+      - name: Exportar para Windows
+        run: |
+          set -euo pipefail
+          mkdir -p build/windows
+          ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --export-release "Windows Steam" ../build/windows/AChessWay.exe 2>&1 | grep -v "Storing File" | tail -20
+          test -s build/windows/AChessWay.exe && test -s build/windows/AChessWay.pck
+          mkdir -p build/windows/stockfish
+          cp build/stockfish-win/* build/windows/stockfish/
+          ls -lh build/windows build/windows/stockfish
+          cd build && rm -f AChessWay-windows.zip && (cd windows && zip -q -r ../AChessWay-windows.zip .) && ls -lh AChessWay-windows.zip
+
+      - name: Subir el .zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: AChessWay-windows
+          path: build/AChessWay-windows.zip
+          retention-days: 14
+
+      - name: .zip en la versión preliminar «ultimo-pc»
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ultimo-pc
+          name: "A Chess Way · último PC (Windows) de prueba"
+          prerelease: true
+          make_latest: false
+          body: "Versión de PC para Steam (Windows x64), versión 1.0.${{ github.run_number }}, rama ${{ github.ref_name }}, commit ${{ github.sha }}. Descomprimir y abrir AChessWay.exe."
+          files: build/AChessWay-windows.zip
+          overwrite_files: true

@@ -64,6 +64,11 @@ const VIEW_FADE := 48.0
 ## Alto mínimo que se reserva siempre a la tarjeta del entrenador. Lo que sobra por encima de lo que la
 ## tarjeta necesita en cada momento va de cielo, sobre el tablero (ver _card_room y _layout).
 const CARD_MIN := 350.0
+## Pantalla horizontal (PC, Steam Deck): el tablero a la izquierda y la app, como en el móvil, en una columna a la
+## derecha. A partir de esta proporción (ancho / alto) del lienzo.
+const WIDE_RATIO := 1.15
+## Ancho de la columna en horizontal, en proporción al alto del lienzo (1920 → 1150, casi el ancho del móvil).
+const WIDE_COLUMN := 0.6
 const SETTINGS_PATH := "user://chessome.cfg"
 const WHY_LABELS := {1: "Explícame por qué", 2: "Ver la variante", 3: "Ver el análisis"}
 const SOURCE_NAMES := {"motor": "Motor", "reglas": "Reglas", "lichess": "Lichess"}
@@ -518,6 +523,8 @@ var _saved_lock := false
 
 var view: BoardView3D
 var bg: SkyBackdrop
+## Horizontal: la app va en la columna de la derecha (este nodo) y el tablero ocupa lo que queda a su izquierda.
+var wide := false
 var bar_row: Control
 var chrome: VBoxContainer
 var board_slot: Control
@@ -1265,6 +1272,8 @@ func _ready() -> void:
 			coach.premium_call("/premium/estado", {})
 	Loc.apply(language)
 
+	_apply_wide()
+	get_viewport().size_changed.connect(_apply_wide)
 	bg = SkyBackdrop.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1313,24 +1322,35 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_aviso_refresh()
-	# El botón «atrás» de Android cierra lo que haya abierto encima de la pantalla.
+	# El botón «atrás» de Android (y Esc en el PC, ver _unhandled_key_input) cierra lo que haya abierto encima.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if confirm_node != null and is_instance_valid(confirm_node):
-			_close_confirm()
-		elif welcome != null and is_instance_valid(welcome):
-			_close_welcome()
-		elif progress != null and is_instance_valid(progress):
-			_leave_progress()
-		elif sheet_kind != "":
-			_close_options()
-		elif whatif:
-			_toggle_whatif()
-		elif mode == "learn":
-			_learn_back()
-		elif mode == "game":
-			_ask_leave()
-		elif use_settings:
-			_open_home()
+		_go_back()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	# PC: Esc hace de botón «atrás».
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_go_back()
+		get_viewport().set_input_as_handled()
+
+
+func _go_back() -> void:
+	if confirm_node != null and is_instance_valid(confirm_node):
+		_close_confirm()
+	elif welcome != null and is_instance_valid(welcome):
+		_close_welcome()
+	elif progress != null and is_instance_valid(progress):
+		_leave_progress()
+	elif sheet_kind != "":
+		_close_options()
+	elif whatif:
+		_toggle_whatif()
+	elif mode == "learn":
+		_learn_back()
+	elif mode == "game":
+		_ask_leave()
+	elif use_settings:
+		_open_home()
 
 
 func _load_font(file: String) -> Font:
@@ -1885,13 +1905,32 @@ func _insets() -> Vector2:
 	# Margen seguro arriba y abajo (muesca de la cámara, barra de gestos), en unidades del lienzo.
 	var win := DisplayServer.window_get_size()
 	var safe := DisplayServer.get_display_safe_area()
-	var canvas := get_viewport_rect().size
+	var canvas := size
 	if win.y <= 0 or safe.size.y <= 0 or canvas.y <= 0.0:
 		return Vector2.ZERO
 	var k := canvas.y / float(win.y)
 	var top := clampf(float(safe.position.y) * k, 0.0, 170.0)
 	var bottom := clampf(float(win.y - safe.end.y) * k, 0.0, 130.0)
 	return Vector2(top, bottom)
+
+
+## Horizontal o vertical según la ventana. En horizontal este nodo deja libre la izquierda para el tablero (la
+## vista 3D se sale de él hacia la izquierda, ver _place_board); todo lo demás sigue en la columna, como en el
+## móvil.
+func _apply_wide() -> void:
+	var canvas := get_viewport_rect().size
+	var now := canvas.y > 0.0 and canvas.x / canvas.y >= WIDE_RATIO
+	var col := minf(roundf(canvas.y * WIDE_COLUMN), canvas.x * 0.5)
+	var left := canvas.x - col if now else 0.0
+	wide = now
+	if absf(offset_left - left) > 0.5:
+		offset_left = left
+	_place_board.call_deferred()
+
+
+## Ancho libre a la izquierda de la columna (0 en vertical).
+func _stage_width() -> float:
+	return maxf(offset_left, 0.0) if wide else 0.0
 
 
 # ---------------------------------------------------------------- pantalla
@@ -2229,7 +2268,7 @@ func _card_room() -> float:
 func _layout(animate: bool = false) -> void:
 	if chrome == null or board_slot == null or top_gap == null:
 		return
-	var canvas := get_viewport_rect().size
+	var canvas := size
 	if video_slot != null and is_instance_valid(video_slot):
 		# A todo el ancho y en 16:9, con un respiro debajo (YouTube pide al menos 200 × 200 px).
 		video_slot.visible = not film.is_empty()
@@ -2240,13 +2279,16 @@ func _layout(animate: bool = false) -> void:
 			fixed += (child as Control).get_combined_minimum_size().y
 	_fixed_height = fixed
 	var board_h := clampf(canvas.y - fixed - CARD_MIN, 320.0, maxf(canvas.x, 320.0))
-	if not film.is_empty():
+	if wide:
+		# El tablero está a la izquierda: en la columna, toda la altura para la tarjeta.
+		board_h = 0.0
+	if not film.is_empty() and not wide:
 		# Con el vídeo arriba, el tablero cede algo de alto a la tarjeta (la pregunta tiene que verse entera).
 		board_h = minf(board_h, maxf(canvas.x * 0.84, 320.0))
 	board_slot.custom_minimum_size = Vector2(0.0, board_h)
 	_natural_board_h = board_h
 	var free := maxf(canvas.y - fixed - board_h, CARD_MIN)
-	var gap := minf(maxf(0.0, (free - _card_room()) * 0.86), _gap_limit)
+	var gap := 0.0 if wide else minf(maxf(0.0, (free - _card_room()) * 0.86), _gap_limit)
 	_gap_limit = gap
 	_natural_gap = gap
 	if _gap_tween != null and _gap_tween.is_valid():
@@ -2265,7 +2307,7 @@ func _fit_card() -> void:
 		return
 	# Sitio entre el tablero y los botones con el hueco de cielo que hay ahora mismo (puede estar cerrándose),
 	# menos el margen de la tarjeta y su relleno.
-	var room := get_viewport_rect().size.y - _fixed_height - board_slot.custom_minimum_size.y - top_gap.custom_minimum_size.y - 20.0 - 64.0
+	var room := size.y - _fixed_height - board_slot.custom_minimum_size.y - top_gap.custom_minimum_size.y - 20.0 - 64.0
 	var need := card_body.get_combined_minimum_size().y
 	# Con reloj, el reloj se encoge (hasta 170) para que la tarjeta quepa sin desplazarse.
 	if chess_clock != null and is_instance_valid(chess_clock) and chess_clock.is_inside_tree():
@@ -2280,8 +2322,10 @@ func _fit_card() -> void:
 	# desaparece el cielo de encima del tablero y después el tablero se encoge (hasta un 60 % del ancho), así se ve
 	# entero con sus flechas; lo que siga sin caber se desplaza dentro de la tarjeta. Con poco texto, vuelve a su tamaño.
 	var lift := 0.0
-	if mode != "learn" and (mode != "game" or game_state == "review" or game_state == "detail"):
-		var canvas_w := get_viewport_rect().size.x
+	if wide:
+		pass
+	elif mode != "learn" and (mode != "game" or game_state == "review" or game_state == "detail"):
+		var canvas_w := size.x
 		var nat_room := room + board_slot.custom_minimum_size.y + top_gap.custom_minimum_size.y - _natural_board_h - _natural_gap
 		var deficit := maxf(need - nat_room, 0.0)
 		var gap := _natural_gap
@@ -2326,6 +2370,19 @@ func _fit_card() -> void:
 
 func _place_board() -> void:
 	if board_slot == null or not is_instance_valid(board_slot):
+		return
+	if wide:
+		# A la izquierda de la columna, de arriba abajo (la vista se sale de este nodo).
+		var stage := _stage_width()
+		view.position = Vector2(-stage, 0.0)
+		view.size = Vector2(stage, size.y)
+		view.edge_fade = 0.0
+		view.board.fit_pad = Vector4(0.06, 0.06, 0.06, 0.06)
+		view.board.apply_camera()
+		bg.band_top = bar_row.get_global_rect().end.y + 16.0 if bar_row != null and is_instance_valid(bar_row) else 0.0
+		bg.band_bottom = size.y
+		bg.queue_redraw()
+		_place_tip()
 		return
 	var rect := board_slot.get_global_rect()
 	var top := clampf(rect.position.y, 0.0, VIEW_BLEED_TOP)
@@ -3855,7 +3912,7 @@ func _restore_scroll(scroll: ScrollContainer, at: int) -> void:
 func _fit_sheet(scroll: ScrollContainer, box: VBoxContainer) -> void:
 	if not is_instance_valid(scroll) or not is_instance_valid(box):
 		return
-	var room := get_viewport_rect().size.y - 330.0 - _insets().x - _insets().y
+	var room := size.y - 330.0 - _insets().x - _insets().y
 	var want := clampf(box.get_combined_minimum_size().y, 80.0, maxf(room, 240.0))
 	if absf(scroll.custom_minimum_size.y - want) > 0.5:
 		scroll.custom_minimum_size = Vector2(0.0, want)
@@ -11145,7 +11202,7 @@ func _coach_block() -> PanelContainer:
 	bulb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(bulb)
 	# Corto, para que quepan los botones: «Tutor IA», o la partida gratis en curso («Gratis 2/5»).
-	var title := _text(Loc.f("Gratis %d/%d", [coach_trial_game, Premium.TRIAL_GAMES]) if coach_trial_game > 0 else Loc.t("Tutor IA"), F_SUB, _c("ink"), font_semibold)
+	var title := _text(Loc.f("Gratis %d/%d", [coach_trial_game, Premium.TRIAL_GAMES]) if coach_trial_game > 0 else Loc.t(_tutor_name()), F_SUB, _c("ink"), font_semibold)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(title)
@@ -11316,7 +11373,7 @@ func _sync_assistant_button() -> void:
 ## Sitio del botón del asistente: el que eligió el jugador (fracción de la pantalla) o, si no, abajo a la derecha,
 ## encima de la barra. Siempre dentro de la pantalla (con las barras del sistema).
 func _assistant_fab_position() -> Vector2:
-	var vp := get_viewport_rect().size
+	var vp := size
 	var ins := _insets()
 	var side := 116.0
 	var p := Vector2(vp.x - side - 28.0, vp.y - ins.y - BAR_HEIGHT - side - 64.0)
@@ -11364,7 +11421,7 @@ func _on_assistant_fab_input(event: InputEvent) -> void:
 			_fab_dragged = true
 		if _fab_dragged:
 			assistant_button.position = screen - _fab_grab
-			var vp := get_viewport_rect().size
+			var vp := size
 			assistant_spot = Vector2(assistant_button.position.x / vp.x, assistant_button.position.y / vp.y)
 			assistant_button.position = _assistant_fab_position()
 	elif released:
@@ -11403,7 +11460,7 @@ func _tutor_toggle_button() -> Button:
 	var bulb := _icon("bulb", 44.0, tint[1])
 	bulb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bulb)
-	var label := _text("Tutor IA", F_SUB, _c("ink"), font_semibold)
+	var label := _text(_tutor_name(), F_SUB, _c("ink"), font_semibold)
 	label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(label)
@@ -11455,7 +11512,7 @@ func _sync_tutor_toggle() -> void:
 func _on_tutor_toggle() -> void:
 	var why := _tutor_blocked_reason()
 	if why != "":
-		var column := _popup("Tutor IA", why)
+		var column := _popup(_tutor_name(), why)
 		column.add_child(_button("check", "Entendido", _close_confirm, _c("field"), _c("ink"), {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}))
 		return
 	_set_coach_on(not Premium.coach_on)
@@ -11539,11 +11596,21 @@ func _restore_purchases() -> void:
 		coach.premium_call("/premium/estado", {})
 
 
+## Nombre del tutor: en la versión de Steam no hay IA (Edicion), solo Stockfish y los textos comprobados.
+func _tutor_name() -> String:
+	return "Tutor" if Edicion.steam() else "Tutor IA"
+
+
 ## Opciones → Premium. Las pruebas (activar premium sin comprar y pegar una clave de la API) solo salen en las
 ## compilaciones de depuración.
 func _premium_rows(box: VBoxContainer) -> void:
 	# En la versión de publicación, mientras no haya compra real, la sección no sale: anunciaría algo que no se
 	# puede comprar.
+	if Edicion.steam():
+		# Steam: todo incluido y sin IA ni compras; solo el interruptor del tutor (Stockfish en el PC).
+		box.add_child(_caption("Tutor"))
+		box.add_child(_switch_row("bulb", "lilac", "Tutor en las partidas", "Te marca cada jugada y te explica tus errores mientras juegas contra el rival (partidas sin reloj).", Premium.coach_on, _set_coach_on))
+		return
 	box.add_child(_caption("Premium"))
 	if Premium.test_allowed():
 		box.add_child(_switch_row("party", "butter", "Premium de prueba", "Solo en el APK de pruebas: activa la versión premium sin comprarla.", Premium.test_on, _set_premium_test))

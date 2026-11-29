@@ -32,6 +32,9 @@ window/size/window_height_override=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+window/size/window_width_override.steam=1600
+window/size/window_height_override.steam=900
+window/size/mode.steam=2
 window/energy_saving/keep_screen_on=false
 
 [importer_defaults]

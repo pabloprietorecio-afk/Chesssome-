@@ -2,8 +2,9 @@ class_name LocalEngine
 extends Node
 ## Stockfish 19 dentro del móvil: puente con el complemento de Android «MotorStockfish» (android_motor/). Devuelve
 ## los análisis con la misma forma que el servicio del servidor (chess-api.com), con los valores desde las blancas:
-## {move, depth, centipawns, mate, continuationArr, type: "bestmove"}. Sin el complemento (escritorio, pruebas, APK
-## sin Gradle) `available()` es false y el tutor usa el Stockfish del servidor.
+## {move, depth, centipawns, mate, continuationArr, type: "bestmove"}. En el PC, el mismo programa junto al ejecutable
+## (DesktopStockfish). Sin ninguno de los dos (pruebas, APK sin Gradle) `available()` es false y el tutor usa el
+## Stockfish del servidor.
 
 const SINGLETON := "MotorStockfish"
 ## Tiempo por posición: en un móvil actual, profundidad 18–22.
@@ -24,6 +25,11 @@ signal _arrived(id: int)
 func _plugin() -> Object:
 	if _p == null and OS.has_feature("android") and Engine.has_singleton(SINGLETON):
 		_p = Engine.get_singleton(SINGLETON)
+	# En el PC (versión de Steam): el mismo Stockfish, como programa junto al ejecutable (core/desktop_stockfish.gd).
+	if _p == null and not OS.has_feature("android") and DesktopStockfish.binary_path() != "":
+		var d := DesktopStockfish.new()
+		add_child(d)
+		_p = d
 	if _p != null and not _wired:
 		_wired = true
 		_p.connect("analisis", _on_result, CONNECT_DEFERRED)

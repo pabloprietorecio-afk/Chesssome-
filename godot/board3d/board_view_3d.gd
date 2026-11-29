@@ -343,6 +343,24 @@ func _gui_input(event: InputEvent) -> void:
 		else:
 			_on_drag(e.position)
 		accept_event()
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed and \
+			(event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# PC: la rueda del ratón amplía donde apunta (como separar los dedos); al volver al tamaño normal, se recoloca.
+		var e := event as InputEventMouseButton
+		var up := e.button_index == MOUSE_BUTTON_WHEEL_UP
+		board.zoom_at(1.12 if up else 1.0 / 1.12, local_to_view(e.position))
+		if not up and board.zoom < ZOOM_SNAP:
+			board.animate_view(board.cam_pitch, board.cam_yaw, 0.18)
+		view_gesture.emit("zoom")
+		accept_event()
+	elif event is InputEventMouseMotion and ((event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_RIGHT) != 0:
+		# PC: arrastrar con el botón derecho inclina y rodea el tablero (como llevar dos dedos a la par).
+		if view_locked:
+			return
+		var d := (event as InputEventMouseMotion).relative
+		board.set_view(board.cam_pitch + d.y * 0.24, board.cam_yaw - d.x * 0.32)
+		view_gesture.emit("orbit")
+		accept_event()
 
 
 # ---------------------------------------------------------------- dos dedos: ampliar, desplazar y girar

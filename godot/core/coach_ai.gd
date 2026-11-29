@@ -57,6 +57,10 @@ func _init() -> void:
 	if OS.has_feature("editor"):
 		cfg.erase("tutor")
 		cfg["endpoint"] = ""
+	# Versión de Steam: sin IA ni servidor (Edicion). El tutor valora con Stockfish en el PC y explica con los textos
+	# comprobados de la app.
+	if Edicion.steam():
+		cfg = {}
 
 
 static func load_config() -> Dictionary:

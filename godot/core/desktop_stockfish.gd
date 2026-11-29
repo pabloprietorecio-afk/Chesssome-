@@ -1,0 +1,183 @@
+class_name DesktopStockfish
+extends Node
+## Stockfish en el PC (Windows, Linux): hace lo mismo que el complemento de Android «MotorStockfish»
+## (android_motor/MotorStockfish.java), con los mismos métodos y la misma señal, para que LocalEngine no note la
+## diferencia. El programa va junto al ejecutable (stockfish/stockfish.exe) o donde diga ACW_STOCKFISH; se le habla
+## por UCI desde un hilo aparte (leer de la tubería bloquea).
+##
+## Stockfish es GPL v3: se usa sin cambios, como programa aparte; la licencia y el enlace al código van en
+## Opciones → Licencias (android_motor/LEEME.md).
+
+signal analisis(id: int, raw: String)
+
+var _path := ""
+var _thread: Thread
+var _sem := Semaphore.new()
+var _mutex := Mutex.new()
+var _queue: Array = []
+var _quit := false
+var _pipe: FileAccess
+var _pid := -1
+
+
+static func binary_path() -> String:
+	var env := OS.get_environment("ACW_STOCKFISH")
+	if env != "":
+		return env
+	if OS.has_feature("editor") or OS.has_feature("android"):
+		return ""
+	var dir := OS.get_executable_path().get_base_dir().path_join("stockfish")
+	for name in ["stockfish.exe", "stockfish"]:
+		var p := dir.path_join(name)
+		if FileAccess.file_exists(p):
+			return p
+	return ""
+
+
+func _init() -> void:
+	_path = binary_path()
+
+
+func available() -> bool:
+	return _path != ""
+
+
+func analyze(id: int, fen: String, millis: int) -> void:
+	_push([id, fen, millis, 0])
+
+
+func play(id: int, fen: String, millis: int, elo: int) -> void:
+	_push([id, fen, millis, elo])
+
+
+func _push(job: Array) -> void:
+	if _thread == null:
+		_thread = Thread.new()
+		_thread.start(_loop)
+	_mutex.lock()
+	_queue.append(job)
+	_mutex.unlock()
+	_sem.post()
+
+
+func _exit_tree() -> void:
+	_stop()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_stop()
+
+
+func _stop() -> void:
+	if _thread == null:
+		return
+	_quit = true
+	_sem.post()
+	_thread.wait_to_finish()
+	_thread = null
+
+
+func _loop() -> void:
+	while true:
+		_sem.wait()
+		if _quit:
+			break
+		_mutex.lock()
+		var job: Array = _queue.pop_front() if not _queue.is_empty() else []
+		_mutex.unlock()
+		if job.is_empty():
+			continue
+		var raw := _run(str(job[1]), int(job[2]), int(job[3]))
+		if raw == "":
+			_shutdown()
+			raw = "error=motor"
+		analisis.emit.call_deferred(int(job[0]), raw)
+	if _pipe != null:
+		_send("quit")
+	_shutdown()
+
+
+func _start() -> bool:
+	var info := OS.execute_with_pipe(_path, [])
+	if info.is_empty():
+		return false
+	_pipe = info["stdio"]
+	_pid = int(info["pid"])
+	_send("uci")
+	if _wait("uciok") == "":
+		return false
+	# El PC va sobrado, pero la app dibuja el 3D a la vez: como mucho 4 hilos.
+	_send("setoption name Threads value %d" % clampi(OS.get_processor_count() - 1, 1, 4))
+	_send("setoption name Hash value 64")
+	_send("isready")
+	return _wait("readyok") != ""
+
+
+func _shutdown() -> void:
+	if _pid > 0 and OS.is_process_running(_pid):
+		OS.kill(_pid)
+	_pid = -1
+	_pipe = null
+
+
+func _send(line: String) -> void:
+	_pipe.store_string(line + "\n")
+	_pipe.flush()
+
+
+## Lee líneas hasta una que empiece por `prefix` ("" si el motor se cierra o tarda más de 20 s).
+func _wait(prefix: String) -> String:
+	var until := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < until and not _quit:
+		var line := _pipe.get_line().strip_edges()
+		if line.begins_with(prefix):
+			return line
+		if line == "":
+			if _pipe.get_error() != OK or not OS.is_process_running(_pid):
+				return ""
+			OS.delay_msec(2)
+	return ""
+
+
+## «move=e2e4;depth=20;cp=35;pv=e2e4,e7e5», como el complemento de Android ("" si falla).
+func _run(fen: String, millis: int, elo: int) -> String:
+	if _pipe == null or not OS.is_process_running(_pid):
+		if not _start():
+			return ""
+	if elo > 0:
+		_send("setoption name UCI_LimitStrength value true")
+		_send("setoption name UCI_Elo value %d" % clampi(elo, 1320, 3190))
+	else:
+		_send("setoption name UCI_LimitStrength value false")
+	_send("position fen " + fen)
+	_send("go movetime %d" % clampi(millis, 50, 5000))
+	var last := ""
+	var until := Time.get_ticks_msec() + 20000
+	while Time.get_ticks_msec() < until and not _quit:
+		var line := _pipe.get_line().strip_edges()
+		if line == "":
+			if _pipe.get_error() != OK or not OS.is_process_running(_pid):
+				return ""
+			OS.delay_msec(2)
+			continue
+		if line.begins_with("info ") and line.contains(" pv ") and line.contains(" score ") and not line.contains(" upperbound") and not line.contains(" lowerbound"):
+			last = line
+		elif line.begins_with("bestmove"):
+			return parse(last, line)
+	return ""
+
+
+static func parse(info: String, best: String) -> String:
+	var b := best.split(" ", false)
+	var r := "move=" + (b[1] if b.size() > 1 else "")
+	var t := info.split(" ", false)
+	for i in t.size():
+		if t[i] == "depth" and i + 1 < t.size():
+			r += ";depth=" + t[i + 1]
+		if t[i] == "score" and i + 2 < t.size():
+			r += ";" + t[i + 1] + "=" + t[i + 2]
+		if t[i] == "pv":
+			r += ";pv=" + ",".join(t.slice(i + 1))
+			break
+	return r
