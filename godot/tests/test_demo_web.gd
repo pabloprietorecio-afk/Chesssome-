@@ -56,6 +56,11 @@ func _run() -> void:
 	demo._start_game({"level": medio1}, 0)
 	await process_frame
 	_ok(demo.run_id == runs + 1 and demo.mode == "game", "rival Medio 1: empieza la partida")
+	var was: bool = Premium.coach_on
+	demo._on_tutor_toggle()
+	await process_frame
+	_ok(Premium.coach_on != was and demo.find_children("*", "PanelContainer", true, false).size() > 0, "al tocar el tutor sale el aviso del tutor IA de la app completa")
+	demo._on_tutor_toggle()
 	demo._go_home_now()
 	# Visita guiada del tablero: corre, cambia el tablero y al saltarla vuelve a lo elegido.
 	demo._demo_tour(true)

@@ -11572,6 +11572,15 @@ func _on_tutor_toggle() -> void:
 		column.add_child(_button("check", "Entendido", _close_confirm, _c("field"), _c("ink"), {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}))
 		return
 	_set_coach_on(not Premium.coach_on)
+	if Edicion.demo():
+		# Demo web: el tutor de aquí es el motor de la app; la IA de verdad está en la app completa.
+		var tip := "Tutor encendido. En la app completa tienes además el tutor IA: te explica tus jugadas y responde en vivo a lo que le preguntes." if Premium.coach_on else "Tutor apagado. En la app completa, el tutor IA te explica tus jugadas y responde en vivo a tus preguntas."
+		_board_bubble("bulb", tip, "lilac", true, 5.0)
+		if Premium.coach_on and mode == "game" and game_state == "play" and coach_note == "":
+			coach_note = Loc.t("Tutor encendido: te marco tu próxima jugada.")
+			coach_full = coach_note
+		_refresh()
+		return
 	if Premium.coach_on and mode == "game" and game_state == "play" and coach_note == "":
 		coach_note = Loc.t("Tutor encendido: te comento tu próxima jugada. También puedes preguntarme lo que quieras.")
 		coach_full = coach_note
