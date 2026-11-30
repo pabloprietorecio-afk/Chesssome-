@@ -86,7 +86,7 @@ static func save_state() -> void:
 
 ## Las pruebas solo valen en depuración.
 static func test_allowed() -> bool:
-	return OS.is_debug_build() and not Edicion.steam()
+	return OS.is_debug_build() and not Edicion.offline()
 
 
 static func active() -> bool:

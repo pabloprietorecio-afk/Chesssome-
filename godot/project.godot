@@ -52,6 +52,10 @@ sensors/enable_gyroscope=true
 
 [rendering]
 
+# Navegador (WebGL 2): el búfer de variables globales y por instancia tiene que caber en un bloque de uniforms
+# (16 KB como mínimo garantizado); con el tamaño por defecto, las fichas salían con el icono equivocado.
+limits/global_shader_variables/buffer_size.web=1024
+
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1

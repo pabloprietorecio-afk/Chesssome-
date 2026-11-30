@@ -648,10 +648,10 @@ func _dress(node: Node3D) -> void:
 		body.mesh = mesh
 		hull.mesh = mesh
 		_fit_disc(node, mesh)
-	body.material_override = _piece_material(side)
+	body.material_override = _web_own(_piece_material(side))
 	# Icono de la ficha: su casilla en el atlas (tres columnas, dos filas, en el orden de PIECE_FILES).
 	var cell := piece_type - 1
-	body.set_instance_shader_parameter("icon_cell", Vector2(float(cell % 3), floorf(float(cell) / 3.0)))
+	_inst(body, "icon_cell", Vector2(float(cell % 3), floorf(float(cell) / 3.0)))
 	# Fichas: el peón, algo más pequeño que las demás (petición de Pablo).
 	var small := Vector3.ONE * (PAWN_TOKEN_SCALE if is_tokens() and piece_type == Chess.PAWN else 1.0)
 	body.scale = small
@@ -827,6 +827,11 @@ func set_theme(theme_name: String) -> void:
 	for group in _labels:
 		for l in group.get_children():
 			(l as Label3D).modulate = light_label if l.get_meta("on_dark", false) else dark_label
+	# Navegador: cada pieza lleva su copia del material (_web_own); se vuelven a vestir con los colores nuevos.
+	if OS.has_feature(WEB):
+		for sq: int in _pieces:
+			if is_instance_valid(_pieces[sq]):
+				_dress(_pieces[sq])
 
 
 # ---------------------------------------------------------------- posición y piezas
@@ -865,7 +870,7 @@ func _make_piece(p: int, s: int) -> Node3D:
 	var hull := MeshInstance3D.new()
 	hull.name = "Contorno"
 	hull.mesh = mesh
-	hull.material_override = _outline_mats[side]
+	hull.material_override = _web_own(_outline_mats[side])
 	hull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hull.visible = outline
 	node.add_child(hull)
@@ -873,7 +878,7 @@ func _make_piece(p: int, s: int) -> Node3D:
 	var disc := MeshInstance3D.new()
 	disc.name = "Peana"
 	disc.mesh = _disc_mesh
-	disc.material_override = _disc_mats[side]
+	disc.material_override = _web_own(_disc_mats[side])
 	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	disc.position = Vector3(0.0, 0.007, 0.0)
 	disc.visible = outline
@@ -1140,7 +1145,7 @@ func _spell(from_pos: Vector3, to_pos: Vector3, seconds: float) -> void:
 ## Selección: el contorno de la pieza se vuelve del color de acento.
 func _set_glow(node: Node3D, amount: float) -> void:
 	for part: String in ["Malla", "Contorno", "Peana"]:
-		(node.get_node(part) as MeshInstance3D).set_instance_shader_parameter("glow", amount)
+		_inst(node.get_node(part) as MeshInstance3D, "glow", amount)
 	# Simple: la pieza elegida se tiñe un poco del color de acento.
 	var flat := node.get_node_or_null("Plano") as Sprite3D
 	if flat != null:
@@ -1289,7 +1294,7 @@ func _refresh_state() -> void:
 	# Con fichas, el rey en jaque se tiñe: la ficha tapa casi toda la casilla resaltada.
 	var alert_sq := chess.king_sq(chess.turn) if is_tokens() and chess.in_check() else -1
 	for s: int in _pieces:
-		((_pieces[s] as Node3D).get_node("Malla") as MeshInstance3D).set_instance_shader_parameter("alert", 1.0 if s == alert_sq else 0.0)
+		_inst((_pieces[s] as Node3D).get_node("Malla") as MeshInstance3D, "alert", 1.0 if s == alert_sq else 0.0)
 
 
 ## Marca una jugada como la última sin moverla: para recuperar el resaltado al volver a una posición anterior.
@@ -2931,3 +2936,35 @@ func _sparks(at: Vector3) -> void:
 		tw.tween_property(spark, "modulate:a", 0.0, 0.22).set_ease(Tween.EASE_IN)
 		tw.tween_property(spark, "pixel_size", 0.001, 0.22)
 		tw.chain().tween_callback(spark.queue_free)
+
+
+
+# ---------------------------------------------------------------- navegador (WebGL)
+
+## En el navegador (renderizado de compatibilidad) los valores por instancia de los shaders («instance uniform») se
+## mezclan entre piezas: las fichas salían con el icono del peón y el brillo podía caer en otra pieza. Allí cada pieza
+## lleva su propia copia del material, con esos valores como uniforms normales. En el móvil y el PC no cambia nada.
+const WEB := "web"
+var _web_shaders := {}
+
+
+func _web_own(mat: Material) -> Material:
+	if not OS.has_feature(WEB) or not (mat is ShaderMaterial):
+		return mat
+	var sm := mat as ShaderMaterial
+	var own := sm.duplicate() as ShaderMaterial
+	var src := sm.shader
+	if src != null:
+		if not _web_shaders.has(src):
+			var plain := Shader.new()
+			plain.code = src.code.replace("instance uniform ", "uniform ")
+			_web_shaders[src] = plain
+		own.shader = _web_shaders[src]
+	return own
+
+
+func _inst(mi: GeometryInstance3D, param: String, value: Variant) -> void:
+	if OS.has_feature(WEB) and mi.material_override is ShaderMaterial:
+		(mi.material_override as ShaderMaterial).set_shader_parameter(param, value)
+	else:
+		mi.set_instance_shader_parameter(param, value)

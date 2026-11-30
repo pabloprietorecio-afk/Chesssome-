@@ -53,7 +53,19 @@ static var _fallback_fonts: Dictionary = {}
 ## El idioma del móvil, si la app lo tiene; si no, inglés.
 static func device_language() -> String:
 	var code := OS.get_locale_language()
-	return code if code in LANGUAGES else "en"
+	return code if code in shown_languages() else "en"
+
+
+## Idiomas que se ofrecen. En el navegador no hay fuentes del sistema para el japonés ni el hindi (en el móvil y el
+## PC sí), así que la demo web no los ofrece.
+static func shown_languages() -> Array[String]:
+	if not OS.has_feature("web"):
+		return LANGUAGES
+	var out: Array[String] = []
+	for code in LANGUAGES:
+		if code != "ja" and code != "hi":
+			out.append(code)
+	return out
 
 
 ## Activa un idioma: carga su tabla (solo la del idioma activo, para no gastar memoria) y la registra en

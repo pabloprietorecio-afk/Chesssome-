@@ -4536,7 +4536,7 @@ func _open_language_dialog() -> void:
 	grid.add_theme_constant_override("v_separation", 16)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid)
-	for code: String in Loc.LANGUAGES:
+	for code: String in Loc.shown_languages():
 		var chosen := code == language
 		var colors := _choice_colors(chosen)
 		var b := _button("", str(Loc.NAMES[code]), _pick_language_dialog.bind(code), colors[0], colors[1], {"vertical": true, "font_size": F_SUB, "height": 214.0, "radius": 44, "border": colors[2], "font": font_semibold if chosen else font_medium})
@@ -4748,7 +4748,7 @@ func _open_welcome() -> void:
 	var go := _button("next", "Empezar", _close_welcome, _c("accent"), _c("accent_ink"), {"font_size": F_HEAD, "height": 148.0, "icon": 60.0, "trailing": true, "glow": _c("glow")})
 	go.mouse_filter = Control.MOUSE_FILTER_STOP
 	column.add_child(go)
-	if KIDS_ENABLED and not kids and not course.is_empty():
+	if KIDS_ENABLED and not kids and not course.is_empty() and not Edicion.demo():
 		column.add_child(_spacer(18.0))
 		var tint := _tint("butter")
 		var kid := _button("party", "Modo Kids · desde 8 años", _start_kids, tint[0], _c("ink"), {"font_size": F_SUB, "height": 112.0, "icon": 56.0, "icon_color": tint[1]})
@@ -6100,7 +6100,7 @@ func _home_items() -> Array:
 	if kids and not course.is_empty():
 		items.append(["chick", "butter", "Aprende desde cero", Loc.f("%d de %d lecciones hechas.", [done, lessons.size()]) if done > 0 else "Cómo se mueve cada pieza.", _open_course])
 	items.append(["piece_knight", "mint", "Jugar una partida", "Contra el ordenador, 13 niveles.", _open_game_setup.bind(true)])
-	if not kids:
+	if not kids and not Edicion.demo():
 		items.append(["crown", "butter", "Campeonato", "Copa, liga, suizo…: de la escuela al gran hotel.", _open_campeonato])
 		items.append(["piece_queen", "sky", "Partida online", "Contra otra persona, en directo.", _open_online_home])
 	if not kids and not _has_player():
@@ -6111,7 +6111,22 @@ func _home_items() -> Array:
 		items.append(["party", "sky", "Modo Kids", "Desde 8 años, con voz.", _set_kids.bind(true)])
 	if not kids and not course.is_empty():
 		items.append(["chick", "butter", "Aprende desde cero", Loc.f("%d de %d lecciones hechas.", [done, lessons.size()]) if done > 0 else "Cómo se mueve cada pieza.", _open_course])
+	if Edicion.demo():
+		items.append(["party", "peach", "La app completa", "Lo que trae la versión entera y dónde conseguirla.", _open_full_app])
 	return items
+
+
+## Demo web: qué trae la app completa y dónde conseguirla (el portal, con los enlaces a las tiendas).
+const FULL_APP_URL := "https://achessway.com/#app"
+
+
+func _open_full_app() -> void:
+	var column := _popup("A Chess Way completa", "Esta demo trae una parte de los problemas. La app completa tiene los 330, campeonatos y partidas online. En Android está en pruebas en Google Play y en PC llegará a Steam.")
+	var tint := _tint("butter")
+	column.add_child(_button("open", "Ver la app en achessway.com", func() -> void:
+		_close_confirm()
+		OS.shell_open(FULL_APP_URL), tint[0], tint[1], {"font_size": F_SUB, "height": 104.0, "icon": 48.0}))
+	column.add_child(_button("close", "Seguir con la demo", _close_confirm, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 96.0, "icon": 44.0, "font": font_medium}))
 
 
 ## Opciones → «Intro».
@@ -9084,8 +9099,7 @@ func _game_bot_turn() -> void:
 	if Bot.uses_stockfish(game_bot.level) and str(game.get("variant", "")) == "" and local_engine.available():
 		_game_sf_turn(pos, my_run, started)
 		return
-	_game_thread = Thread.new()
-	_game_thread.start(_game_think.bind(game_bot, pos, my_run, started))
+	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started))
 
 
 ## Rival «Experto»: juega Stockfish del móvil con su Elo. Si falla, el rival de la app.
@@ -9098,8 +9112,7 @@ func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 		return
 	var m := pos.find_uci(uci)
 	if m < 0:
-		_game_thread = Thread.new()
-		_game_thread.start(_game_think.bind(game_bot, pos, my_run, started))
+		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started))
 		return
 	_game_bot_done(pos, m, my_run, started)
 
@@ -9887,9 +9900,9 @@ func _coach_move(fen_before: String, uci: String, ply: int) -> void:
 	coach_debug += " → analizando…"
 	_coach_gen += 1
 	_coach_pending = true
-	var t := Thread.new()
-	_coach_threads.append(t)
-	t.start(_coach_think.bind(fen_before, uci, ply, game_color, run_id, _coach_gen))
+	var t := _spawn(_coach_think.bind(fen_before, uci, ply, game_color, run_id, _coach_gen))
+	if t != null:
+		_coach_threads.append(t)
 	var sf := local_engine.available()
 	if sf or CoachAI.tutor_url(coach.cfg) != "":
 		# Stockfish manda: el del móvil si lo hay (0,8 s por posición) y, si no, el del servidor. Si no llega a
@@ -11598,7 +11611,7 @@ func _restore_purchases() -> void:
 
 ## Nombre del tutor: en la versión de Steam no hay IA (Edicion), solo Stockfish y los textos comprobados.
 func _tutor_name() -> String:
-	return "Tutor" if Edicion.steam() else "Tutor IA"
+	return "Tutor" if Edicion.offline() else "Tutor IA"
 
 
 ## Opciones → Premium. Las pruebas (activar premium sin comprar y pegar una clave de la API) solo salen en las
@@ -11606,8 +11619,9 @@ func _tutor_name() -> String:
 func _premium_rows(box: VBoxContainer) -> void:
 	# En la versión de publicación, mientras no haya compra real, la sección no sale: anunciaría algo que no se
 	# puede comprar.
-	if Edicion.steam():
-		# Steam: todo incluido y sin IA ni compras; solo el interruptor del tutor (Stockfish en el PC).
+	if Edicion.offline():
+		# Steam y demo web: sin IA ni compras; solo el interruptor del tutor (Stockfish en el PC; en la web, el motor
+		# de la app).
 		box.add_child(_caption("Tutor"))
 		box.add_child(_switch_row("bulb", "lilac", "Tutor en las partidas", "Te marca cada jugada y te explica tus errores mientras juegas contra el rival (partidas sin reloj).", Premium.coach_on, _set_coach_on))
 		return
@@ -11687,6 +11701,22 @@ func _save_coach_key() -> void:
 	Premium.test_key = _coach_key_edit.text.strip_edges()
 	Premium.save_state()
 	_sync_sheet()
+
+
+## Trabajo en segundo plano (rival, tutor, análisis). En la demo web (exportada sin hilos, porque GitHub Pages no
+## permite las cabeceras que hacen falta) se hace en el hilo principal, en el fotograma siguiente: el trabajo ya
+## avisa al terminar con call_deferred, así que el resto no cambia. Devuelve el hilo, o null si no lo hay.
+static func _threads_ok() -> bool:
+	return not OS.has_feature("web") or OS.has_feature("threads")
+
+
+func _spawn(work: Callable) -> Thread:
+	if _threads_ok():
+		var t := Thread.new()
+		t.start(work)
+		return t
+	work.call_deferred()
+	return null
 
 
 func _stop_game_thread() -> void:
@@ -13474,9 +13504,8 @@ func _open_review() -> void:
 	body.add_child(_centered(_para("Analizando la partida…", F_TITLE, _c("ink"), font_display)))
 	body.add_child(_spacer(8.0, true))
 	_stop_game_thread()
-	_review_thread = Thread.new()
 	var my_run := run_id
-	_review_thread.start(_review_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
+	_review_thread = _spawn(_review_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
 
 
 func _review_work(fens: Array, moves: Array, color: int, my_run: int) -> void:
@@ -13729,8 +13758,7 @@ func _open_detail() -> void:
 	if str(game.get("variant", "")) == "" and local_engine.available():
 		_detail_with_sf(game_history.duplicate(), game_moves.duplicate(), game_color, my_run)
 		return
-	_review_thread = Thread.new()
-	_review_thread.start(_detail_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
+	_review_thread = _spawn(_detail_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
 
 
 ## Análisis jugada a jugada con Stockfish del móvil: cada posición de la partida se analiza una vez (la de después
