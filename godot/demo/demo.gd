@@ -10729,6 +10729,11 @@ func _run_assistant_action(action: String, a: Dictionary) -> String:
 						return Loc.t("Todavía no hay ninguna jugada tuya que explicar.")
 					_open_lesson()
 		"preguntar_tutor":
+			if mode == "train" and not puzzle.is_empty():
+				# En un problema no hay tutor en directo: sería darte la solución. La ayuda va por grados.
+				if _puzzle_state(str(puzzle.get("id", ""))) == 2:
+					return Loc.t("Ya lo has resuelto: repasa las tarjetas de explicación de abajo, que cuentan por qué funciona la solución y qué pasa con las otras jugadas.")
+				return Loc.t("En los problemas no te digo la jugada: así lo resuelves tú. Prueba «Pista», luego «Un paso» y, si te atascas, «Solución». Después, las explicaciones te cuentan el porqué de cada jugada, también las que no funcionan.")
 			if not _tutor_can_ask():
 				return Loc.t("El tutor solo contesta en una partida contra la app, con el tutor encendido.")
 			ask_mode = "tutor"
