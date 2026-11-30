@@ -79,6 +79,8 @@ jobs:
           mkdir -p build/web
           ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --export-release "Web Demo" ../build/web/index.html 2>&1 | grep -v "Storing File" | tail -20
           test -s build/web/index.wasm && test -s build/web/index.pck
+          # Pantalla de carga (godot/web_shell/shell.html): la animación de espera de la app, en MP4 y WebM.
+          cp godot/web_shell/espera.mp4 godot/web_shell/espera.webm godot/web_shell/espera.jpg build/web/
           ls -lh build/web
 
       - name: Publicar en GitHub Pages (/demo/)
