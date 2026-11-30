@@ -129,7 +129,7 @@ section.band.paper { background: var(--ivory); }
 @media (max-width: 900px) { .puzzles { grid-template-columns: 1fr; } }
 
 /* Demo */
-.demo-box { display: grid; grid-template-columns: auto 1fr; gap: 28px; align-items: center; padding: 28px 32px; border-radius: var(--radius-l); background: var(--ink); color: var(--ivory); }
+.demo-box { display: grid; grid-template-columns: auto 1fr auto; gap: 28px; align-items: center; padding: 28px 32px; border-radius: var(--radius-l); background: var(--ink); color: var(--ivory); }
 .demo-box .hand { color: #ffb36b; font-size: 2.1rem; }
 .demo-box p { color: #d8d2ea; max-width: 60ch; }
 @media (max-width: 700px) { .demo-box { grid-template-columns: 1fr; } }
