@@ -7168,6 +7168,10 @@ func _open_online_home() -> void:
 
 
 func _open_online() -> void:
+	# Demo web: lo online es de la app completa, entre por donde se entre.
+	if Edicion.demo():
+		_open_full_app("online")
+		return
 	if sheet_kind != "":
 		_close_options()
 	var scroll := progress_scroll.scroll_vertical if progress_kind == "online" and progress_scroll != null and is_instance_valid(progress_scroll) else 0
