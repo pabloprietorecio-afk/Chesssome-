@@ -1,94 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>A Chess Way</title>
+		<title>A Chess Way · Demo</title>
+		<meta name="description" content="Demo gratis de A Chess Way en el navegador: tablero 3D, problemas reales explicados y partidas contra el ordenador.">
+		<link rel="icon" href="index.icon.png">
 		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
-}
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #e7e4f1;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
+/* Carga de la demo (portal, achessway.com/demo/): la animación de espera de la app (espera/caballo_1.ogv, en MP4 y
+   WebM para los navegadores) sobre el lila de la app, con una barra de lo descargado. */
+html, body, #canvas { margin: 0; padding: 0; border: 0; }
+body { background: #e9e6f4; color: #2b2540; overflow: hidden; touch-action: none;
+	font: 400 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#status { position: absolute; inset: 0; background: #e9e6f4; display: flex; flex-direction: column;
+	justify-content: center; align-items: center; gap: 22px; visibility: hidden; padding: 24px; box-sizing: border-box; }
+.card { width: min(58vw, 46vh, 300px); aspect-ratio: 1; border-radius: 8%; overflow: hidden; background: #e5e4ed;
+	box-shadow: 0 24px 48px -24px rgba(43, 37, 64, 0.45); }
+.card video, .card img { width: 100%; height: 100%; display: block; object-fit: cover; }
+#msg { font-weight: 600; font-size: 1.1rem; margin: 0; }
+#status-progress { display: none; flex-direction: column; align-items: center; gap: 8px; width: min(76vw, 320px); }
+.bar { width: 100%; height: 8px; border-radius: 99px; background: #c9d5e8; overflow: hidden; }
+#bar-fill { height: 100%; width: 0; background: #ffa366; border-radius: 99px; transition: width 0.25s ease; }
+#count { font-size: 0.85rem; color: #5d5674; font-variant-numeric: tabular-nums; min-height: 1.3em; }
+#note { font-size: 0.85rem; color: #5d5674; margin: 0; text-align: center; max-width: 34ch; }
+#back { position: absolute; bottom: 18px; font-size: 0.85rem; color: #5d5674; text-underline-offset: 3px; }
+#status-notice { display: none; background: #fbf8f1; border-radius: 12px; box-shadow: inset 4px 0 0 #c0474b;
+	padding: 1rem 1.2rem; max-width: 40ch; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .card video { display: none; } .card img { display: block; } }
+@media (prefers-reduced-motion: no-preference) { .card img { display: none; } }
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
@@ -96,22 +37,31 @@ body {
 	</head>
 	<body>
 		<canvas id="canvas">
-			Your browser does not support the canvas tag.
+			Tu navegador no admite el elemento canvas.
 		</canvas>
 
 		<noscript>
-			Your browser does not support JavaScript.
+			Para jugar la demo hace falta JavaScript.
 		</noscript>
 
 		<div id="status">
-			<img id="status-splash" class="show-image--false fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
+			<div class="card">
+				<video autoplay muted loop playsinline poster="espera.jpg" aria-hidden="true">
+					<source src="espera.webm" type="video/webm">
+					<source src="espera.mp4" type="video/mp4">
+				</video>
+				<img src="espera.jpg" alt="">
+			</div>
+			<p id="msg"></p>
+			<div id="status-progress"><div class="bar"><div id="bar-fill"></div></div><span id="count"></span></div>
+			<p id="note"></p>
 			<div id="status-notice"></div>
+			<a id="back" href="/"></a>
 		</div>
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":39044524,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":39044508,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -119,6 +69,14 @@ const engine = new Engine(GODOT_CONFIG);
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
 	const statusNotice = document.getElementById('status-notice');
+	const fill = document.getElementById('bar-fill');
+	const count = document.getElementById('count');
+	const ES = (navigator.language || 'es').toLowerCase().startsWith('es');
+	document.documentElement.lang = ES ? 'es' : 'en';
+	document.getElementById('msg').textContent = ES ? 'Preparando el tablero…' : 'Setting up the board…';
+	document.getElementById('note').textContent = ES ? 'La primera vez tarda un poco: descarga unos 80 MB.' : 'The first time takes a while: about 80 MB to download.';
+	document.getElementById('back').textContent = ES ? 'Volver a achessway.com' : 'Back to achessway.com';
+	const MB = (b) => (b / 1048576).toFixed(0);
 
 	let initializing = true;
 	let statusMode = '';
@@ -133,7 +91,7 @@ const engine = new Engine(GODOT_CONFIG);
 			return;
 		}
 		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusProgress.style.display = mode === 'progress' ? 'flex' : 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
 	}
@@ -202,11 +160,11 @@ const engine = new Engine(GODOT_CONFIG);
 		engine.startGame({
 			'onProgress': function (current, total) {
 				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
+					fill.style.width = (100 * current / total).toFixed(1) + '%';
+					count.textContent = MB(current) + ' / ' + MB(total) + ' MB';
+					if (current >= total) {
+						document.getElementById('msg').textContent = ES ? 'Casi listo…' : 'Almost ready…';
+					}
 				}
 			},
 		}).then(() => {
