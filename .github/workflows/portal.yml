@@ -29,10 +29,18 @@ jobs:
           ls -la portal/out portal/out/en
       # Con el dominio achessway.com (comprado en Arsys el 30 nov), el portal va en la raíz. El cine, que estaba en la
       # raíz, pasa a /cine/; el prototipo sigue en /app/ (ci.yml). El archivo CNAME fija el dominio propio.
+      # La web va en un repositorio público aparte (pabloprietorecio-afk/achessway-web, rama main) si existe el
+      # secreto WEB_DEPLOY_TOKEN; si no, en la rama gh-pages de este repositorio, como antes.
       - name: Publicar en GitHub Pages (raíz, con achessway.com)
+        env:
+          WEB_TOKEN: ${{ secrets.WEB_DEPLOY_TOKEN }}
         run: |
-          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
-          git clone -q --depth 1 --branch gh-pages "$URL" _pages
+          if [ -n "$WEB_TOKEN" ]; then
+            URL="https://x-access-token:${WEB_TOKEN}@github.com/pabloprietorecio-afk/achessway-web"; BRANCH=main
+          else
+            URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"; BRANCH=gh-pages
+          fi
+          git clone -q --depth 1 --branch "$BRANCH" "$URL" _pages
           cd _pages
           if [ ! -f cine/index.html ] && [ -f index.html ] && grep -q "Cine de finales" index.html; then
             mkdir -p cine && git mv index.html cine/index.html
@@ -44,5 +52,5 @@ jobs:
           touch .nojekyll
           git add -A
           git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Portal (${GITHUB_REF_NAME}): ${GITHUB_SHA::7}" || { echo "Sin cambios"; exit 0; }
-          git push -q origin gh-pages
+          git push -q origin "$BRANCH"
           git ls-tree --name-only HEAD
