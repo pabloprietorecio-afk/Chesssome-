@@ -52,7 +52,9 @@ p { margin: 0; }
 @media (max-width: 900px) {
   .menu-btn { display: inline-flex; }
   .lang { margin-left: 0; }
-  .top .wrap { gap: 14px; }
+  .top .wrap { gap: 10px; }
+  .brand span { font-size: 1.55rem; white-space: nowrap; }
+  .brand img { width: 34px; height: 34px; }
   .top nav { display: none; position: absolute; top: 68px; left: 0; right: 0; flex-direction: column; gap: 0; margin: 0; padding: 8px 24px 14px; background: var(--sky); border-bottom: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); box-shadow: 0 12px 24px rgba(30, 24, 60, 0.12); }
   .top nav a { padding: 14px 0; font-size: 1.05rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
   .top nav a:last-child { border-bottom: 0; }
