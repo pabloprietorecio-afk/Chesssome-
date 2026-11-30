@@ -78,7 +78,8 @@ def page(lang):
 <body>
 <header class="top"><div class="wrap">
   <a class="brand" href="./"><img src="{a}img/icono.png" alt=""><span>A Chess Way</span></a>
-  <nav aria-label="{e(t["title"].split(" · ")[0])}">
+  <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu-nav"><span class="bars" aria-hidden="true"></span><span>{e(t["menu"])}</span></button>
+  <nav id="menu-nav" aria-label="{e(t["title"].split(" · ")[0])}">
     <a href="#problemas">{e(t["nav_puzzles"])}</a><a href="#demo">{e(t["nav_demo"])}</a><a href="#historia">{e(t["nav_history"])}</a><a href="#partidas">{e(t["nav_games"])}</a><a href="#cine">{e(t["nav_cine"])}</a><a href="#enlaces">{e(t["nav_links"])}</a>
   </nav>
   <a class="lang" href="{alt_href}" hreflang="{t["other"]}">{e(t["other_label"])}</a>

@@ -47,7 +47,17 @@ p { margin: 0; }
 .top nav a { text-decoration: none; color: var(--ink-soft); }
 .top nav a:hover { color: var(--ink); }
 .lang { font-size: 0.9rem; color: var(--ink-soft); }
-@media (max-width: 900px) { .top nav { display: none; } .lang { margin-left: auto; } }
+.menu-btn { display: none; align-items: center; gap: 8px; margin-left: auto; padding: 8px 14px; font-weight: 600; font-size: 0.95rem; line-height: 1; font-family: inherit; color: var(--ink); background: transparent; border: 2px solid var(--ink); border-radius: 12px; cursor: pointer; }
+.menu-btn .bars { width: 16px; height: 2px; background: currentColor; border-radius: 2px; box-shadow: 0 -5px 0 currentColor, 0 5px 0 currentColor; }
+@media (max-width: 900px) {
+  .menu-btn { display: inline-flex; }
+  .lang { margin-left: 0; }
+  .top .wrap { gap: 14px; }
+  .top nav { display: none; position: absolute; top: 68px; left: 0; right: 0; flex-direction: column; gap: 0; margin: 0; padding: 8px 24px 14px; background: var(--sky); border-bottom: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); box-shadow: 0 12px 24px rgba(30, 24, 60, 0.12); }
+  .top nav a { padding: 14px 0; font-size: 1.05rem; border-bottom: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+  .top nav a:last-child { border-bottom: 0; }
+  .top.open nav { display: flex; }
+}
 
 /* ------------------------------------------------------------ portada */
 .hero { padding: 48px 0 72px; }

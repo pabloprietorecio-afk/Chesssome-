@@ -369,4 +369,13 @@
     io.observe(boardEl);
   }
   document.querySelectorAll('.puzzle').forEach((el) => puzzle(el, DATA.puzzles.find((p) => p.id === el.dataset.id)));
+  // Menú desplegable en el móvil.
+  const top = document.querySelector('.top');
+  const btn = document.querySelector('.menu-btn');
+  if (top && btn) {
+    const set = (open) => { top.classList.toggle('open', open); btn.setAttribute('aria-expanded', String(open)); };
+    btn.addEventListener('click', () => set(!top.classList.contains('open')));
+    top.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', () => set(false)));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+  }
 })();
