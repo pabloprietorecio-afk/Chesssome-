@@ -84,6 +84,28 @@ igual que Dxh6 (+6,6 frente a +6,4). Con Rh7, Cxf5+ gana la dama. La app dice ah
   la única en que otra jugada aguantaba claramente más (`OJS82`). En las otras 81, la respuesta de la solución está
   entre las mejores, así que la frase genérica no miente.
 
+## «¿Y por qué no pone a salvo la dama?» (respuestas con muchas jugadas, 30 nov)
+
+Pablo (30 nov, problema `WHkBk`): la app decía «en d4 y c5 tampoco se salva (Ae5, Ae5): pierde aún más», y es falso
+(Stockfish: tras Dd4 Ae5 la posición queda igualada, +0,15; tras Dc5 Ae5, +2,2 para el que huye). Esas respuestas
+salían de una búsqueda corta del rival de la app, sin comprobar. Al repasar las 52 posiciones que la usaban salieron
+más fallos del estilo: «pone a salvo el peón», la misma casilla repetida con cada coronación, castigos sin sentido.
+
+Ahora, en las respuestas con más de 7 jugadas en que el rival tiene una pieza en peligro (atacada por otra de menos
+valor, o sin defensa; de varias, la de más valor; nunca un peón), `analizar.py` guarda **todas sus huidas** analizadas
+con Stockfish (claves `t`, `b` y `h`; 47 posiciones) y `MoveWhy.defense_paras` escribe solo con eso:
+
+- solo dice «No tiene casilla segura» si **todas** las huidas son claramente peores que la jugada hecha; si no, nada;
+- primero el mate en 1 (comprobado), luego, juntas, las casillas donde se la comen (comprobado que la captura la
+  gana: «en e3, d2, b6 y e1 se la comen (Dxe3, Dxd2, cxb6, Txe1+)»), y después las que parecen seguras, una a una,
+  con la jugada de Stockfish: «si va a d4, Dd2 y llega el mate», «… y hay mate en 3», «… y queda todavía peor»;
+- «Es lo que menos pierde» solo si la jugada hecha es la mejor de Stockfish; «a cambio de la dama», solo si a la pieza
+  que come se la comen a continuación (y, sin resolver, no se dice). En `WHkBk` Stockfish ve Te1 un poco mejor que
+  Dxg3, así que se dice «Con Dxg3, al menos se lleva tu alfil a cambio de la dama» y nada más.
+
+Sin ese análisis no se dice nada de las huidas (queda «De todas sus jugadas, es la que más resiste», comprobada).
+`tests/test_defensas.gd` comprueba cada «si va a X, Y» contra los datos y el tablero.
+
 ## Límites
 
 - Solo los problemas de la app (el análisis va con ellos). Las respuestas con muchas jugadas no tienen «otras jugadas».

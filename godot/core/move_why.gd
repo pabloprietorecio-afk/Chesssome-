@@ -1308,15 +1308,15 @@ static func explain(before: Chess, m: int, me: int, role: String, rest: Array = 
 			paras = escape_paras(before, m, me)
 		else:
 			paras = move_paras(before, m, me)
-		# Las otras jugadas, con el análisis del motor si lo hay; si no, por qué no huye su pieza amenazada (con una
-		# búsqueda corta) o, a falta de algo mejor, la frase de siempre.
+		# Las otras jugadas, con el análisis del motor si lo hay; si no, por qué no huye su pieza amenazada (también con
+		# el análisis del motor) o, a falta de algo mejor, la frase de siempre (comprobada: tools/defensas/analizar.py).
 		var alts := alternatives_paras(before, m, me, rest, reveal)
 		if not alts.is_empty():
 			paras.append_array(alts)
 			if has_better_defense(before, m):
 				verdict = PLAIN
 		else:
-			var why_def := defense_paras(before, m, me)
+			var why_def := defense_paras(before, m, me, rest, reveal)
 			if why_def.is_empty():
 				paras.append(_par("De todas sus jugadas, es la que más resiste.", [], before.after(m), [Chess.move_from(m), Chess.move_to(m)]))
 			else:
@@ -1490,73 +1490,138 @@ static func _who(kids: bool, pos: Chess, s: int, me: int, with_square: bool = tr
 	return Loc.t("%s %s %s" % [_art(t), NOUN[t], adj])
 
 
-## Por qué el rival se defiende así: su pieza amenazada (la de más valor) no tiene casilla buena. Para cada huida,
-## la respuesta más fuerte (con una búsqueda corta del motor) y lo que se pierde: «Si Dе2, Txe2 se la come». Al
-## final, por qué la jugada hecha es lo que menos pierde. [] si no hay una pieza amenazada clara.
-static func defense_paras(before: Chess, m: int, me: int) -> Array:
-	var side := before.turn
-	var opp := 1 - side
-	# La pieza amenazada: atacada por otra de menos valor, o sin defensa.
-	var target := -1
-	for sq in 64:
-		var p: int = before.b[sq]
-		if p == 0 or Chess.color_of(p) != side or Chess.type_of(p) == Chess.KING:
-			continue
-		var t := Chess.type_of(p)
-		var hit := false
-		for a: int in attackers(before, sq, opp):
-			if int(VALUE[Chess.type_of(before.b[a])]) < int(VALUE[t]) or not before.attacked(sq, side):
-				hit = true
-		if hit and (target < 0 or int(VALUE[t]) > int(VALUE[Chess.type_of(before.b[target])])):
-			target = sq
-	if target < 0:
+## Por qué el rival no pone a salvo su pieza en peligro: «¿Y por qué no pone a salvo la dama rival? No tiene casilla
+## segura: si va a e3, Dxe3 se la come; …». Solo con el análisis de Stockfish guardado con el problema (DefenseData,
+## clave «h»: todas las huidas de esa pieza, con su valoración y la continuación del motor) y comprobando en el tablero
+## lo que se afirma: el mate en 1, que la captura gana la pieza. Solo se dice «no tiene casilla segura» si TODAS las
+## huidas son claramente peores que la jugada hecha; si no, [] (y queda la frase de siempre, también comprobada).
+## Antes las respuestas salían de una búsqueda corta del rival de la app, sin comprobar, y fallaban: en el problema
+## WHkBk decía que tras Dd4 o Dc5 bastaba Ae5 (Stockfish: no gana nada; lo que gana es Dd2 o De5, con ataque de mate),
+## y en otros hablaba de «poner a salvo» un peón o repetía la misma casilla con cada coronación.
+## Con `reveal` = false (sin resolver) no se da la jugada siguiente de la solución ni se cuenta que a la pieza que come
+## se la comen después.
+static func defense_paras(before: Chess, m: int, me: int, rest: Array = [], reveal: bool = true) -> Array:
+	var entry := DefenseData.lookup(before)
+	if entry.is_empty() or str(entry.get("j", "")) != Chess.uci(m) or not entry.has("h") or not entry.has("t"):
 		return []
-	var who := name_at(before, target, me, false)
+	var target := Chess.sq_index(str(entry["t"]))
+	if target < 0 or before.b[target] == 0 or Chess.color_of(before.b[target]) != before.turn:
+		return []
+	var played: Variant = entry.get("v")
+	var known := {}
+	for h: Array in entry["h"]:
+		known[str(h[0])] = h
 	var tt := Chess.type_of(before.b[target])
-	var bot := Bot.new(4)
-	var out: Array = []
-	var lost: Array = []  # «si va a e3, Dxe3 se la come»
-	var chased_sq: Array = []
-	var chased_mv: Array = []
-	var arrows: Array = []
-	var others := 0
+	var items: Array = []
 	for alt in before.legal_moves():
 		if Chess.move_from(alt) != target or alt == m:
 			continue
-		if lost.size() + chased_sq.size() >= 4:
-			others += 1
-			continue
-		var after := before.after(alt)
-		var r := bot.analyse(after, -1, 3, 0.08)
-		if r.is_empty():
-			continue
-		var reply: int = r["best"]
-		var score := int(r["best_score"])
+		# Cada huida, analizada y claramente peor; si no, no se puede decir que no tenga casilla segura.
+		if not known.has(Chess.uci(alt)):
+			return []
+		var h: Array = known[Chess.uci(alt)]
+		if DefenseData.compare(played, h[1]) >= 0 or (h[2] as Array).is_empty():
+			return []
+		var a := before.after(alt)
+		var reply := a.find_uci(str(h[2][0]))
+		if reply < 0:
+			return []
 		var at := Chess.move_to(alt)
-		var rsan := _san(after, reply)
-		if Chess.move_to(reply) == at:
-			lost.append(Loc.f("si va a %s, %s se %s come", [Chess.sq_name(at), rsan, _pron(tt)]))
-		elif score >= Bot.MATE - 300:
-			lost.append(Loc.f("si va a %s, %s y llega el mate", [Chess.sq_name(at), rsan]))
+		var sq := Chess.sq_name(at)
+		var rsan := _san(a, reply)
+		var a2 := a.after(reply)
+		var n := -DefenseData.mate_of(h[1])
+		var text := ""
+		var kind := 3
+		var hide := not reveal and not rest.is_empty() and Chess.uci(reply) == str(rest[0])
+		if hide:
+			# El castigo es la jugada que hay que encontrar: solo se dice cómo queda.
+			text = Loc.f("si va a %s, queda todavía peor", sq)
+		elif n == 1 and a2.is_checkmate():
+			text = Loc.f("si va a %s, %s es jaque mate", [sq, rsan])
+			kind = 0
+		elif Chess.move_to(reply) == at and _capture_wins(a, reply):
+			text = Loc.f("si va a %s, %s se %s come", [sq, rsan, _pron(tt)])
+			kind = 1
+		elif n >= 2 and n <= MAX_MATE:
+			text = Loc.f("si va a %s, %s y hay mate en %d", [sq, rsan, n])
+			kind = 2
+		elif n > MAX_MATE:
+			text = Loc.f("si va a %s, %s y llega el mate", [sq, rsan])
+			kind = 2
 		else:
-			# La sigue acosando (o gana otra cosa): el problema es de Lichess, sacado con Stockfish, y su
-			# defensa es la mejor, así que esta pierde aún más.
-			chased_sq.append(Chess.sq_name(at))
-			chased_mv.append(rsan)
-		arrows.append(_arrow(Chess.move_from(alt), at, "info"))
-		arrows.append(_arrow(Chess.move_from(reply), Chess.move_to(reply), "bad"))
-	if lost.is_empty() and chased_sq.is_empty():
+			text = Loc.f("si va a %s, %s y queda todavía peor", [sq, rsan])
+		items.append({"text": text, "kind": kind, "val": h[1], "alt": alt, "reply": reply, "rsan": rsan, "hide": hide})
+	if items.is_empty():
 		return []
-	var parts: Array = lost.duplicate()
-	if not chased_sq.is_empty():
-		parts.append(Loc.f("en %s tampoco se salva (%s): pierde aún más", [join(chased_sq), ", ".join(chased_mv)]))
-	var text := Loc.f("¿Y por qué no pone a salvo %s? No tiene casilla segura: %s", [who, "; ".join(parts)])
-	if others > 0:
+	# Lo más claro primero: el mate en 1; después, juntas, las casillas donde se la comen sin más («en e3, d2 y b6 se
+	# la comen»); y al final las que parecen seguras, una a una, con la jugada que lo castiga (las que más pierden
+	# primero). Esas son las que el jugador se pregunta (Pablo, 30-11: «¿por qué no se salva en d4 o c5?»).
+	items.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return int(x["kind"]) < int(y["kind"]) if int(x["kind"]) != int(y["kind"]) else DefenseData.rank(x["val"]) < DefenseData.rank(y["val"]))
+	var parts: Array = []
+	var arrows: Array = []
+	var shown := 0
+	var caught: Array = []
+	for it: Dictionary in items:
+		if int(it["kind"]) == 1 and caught.size() < 4:
+			caught.append(it)
+	for it: Dictionary in items:
+		var k := int(it["kind"])
+		if k == 1:
+			if not caught.has(it):
+				continue
+			if caught.size() == 1:
+				parts.append(it["text"])
+			elif it == caught[0]:
+				var sqs: Array = []
+				var sans: Array = []
+				for c: Dictionary in caught:
+					sqs.append(Chess.sq_name(Chess.move_to(int(c["alt"]))))
+					sans.append(c["rsan"])
+				parts.append(Loc.f("en %s se %s comen (%s)", [join(sqs), _pron(tt), ", ".join(sans)]))
+		elif shown >= 3:
+			continue
+		else:
+			parts.append(it["text"])
+			shown += 1
+		var alt: int = it["alt"]
+		arrows.append(_arrow(Chess.move_from(alt), Chess.move_to(alt), "info"))
+		if not bool(it["hide"]):
+			var reply: int = it["reply"]
+			arrows.append(_arrow(Chess.move_from(reply), Chess.move_to(reply), "bad"))
+	var told := caught.size() + shown
+	var text := Loc.f("¿Y por qué no pone a salvo %s? No tiene casilla segura: %s", [name_at(before, target, me, false), "; ".join(parts)])
+	if items.size() > told:
 		text += Loc.t(". En las demás casillas, lo mismo")
-	out.append(_par(text + ".", arrows, before))
-	var taken: int = before.b[Chess.move_to(m)]
-	if taken != 0:
-		out.append(_par(Loc.f("Así que %s: al menos se lleva %s a cambio. Es lo que menos pierde.", [_san(before, m), name_at(before, Chess.move_to(m), me, false)]), [_arrow(Chess.move_from(m), Chess.move_to(m), "info")], before, [Chess.move_from(m), Chess.move_to(m)]))
-	else:
-		out.append(_par(Loc.f("Así que %s: de todas sus jugadas, es la que menos pierde.", _san(before, m)), [_arrow(Chess.move_from(m), Chess.move_to(m), "info")], before, [Chess.move_from(m), Chess.move_to(m)]))
+	var out: Array = [_par(text + ".", arrows, before)]
+	# Por qué la jugada hecha: «la que menos pierde» solo si es la mejor del motor; «a cambio» solo si a la pieza que
+	# come se la comen a continuación (y eso, resuelto: si no, es la jugada que hay que encontrar).
+	var to := Chess.move_to(m)
+	var after := before.after(m)
+	var taken: int = before.b[to]
+	var mover_t := Chess.type_of(after.b[to])
+	var best := str(entry.get("b", "")) == Chess.uci(m)
+	var sac := false
+	if reveal and taken != 0 and not rest.is_empty() and int(VALUE[Chess.type_of(taken)]) < int(VALUE[mover_t]):
+		var next := after.find_uci(str(rest[0]))
+		sac = next >= 0 and Chess.move_to(next) == to
+	var mv := [Chess.move_from(m), to]
+	var arrow := [_arrow(mv[0], mv[1], "info")]
+	if sac and best:
+		out.append(_par(Loc.f("Así que %s: al menos se lleva %s a cambio. Es lo que menos pierde.", [_san(before, m), name_at(before, to, me, false)]), arrow, before, mv))
+	elif sac:
+		out.append(_par(Loc.f("Con %s, al menos se lleva %s a cambio de %s.", [_san(before, m), name_at(before, to, me, false), _art(mover_t) + " " + str(NOUN[mover_t])]), arrow, before, mv))
+	elif best:
+		out.append(_par(Loc.f("Así que %s: de todas sus jugadas, es la que menos pierde.", _san(before, m)), arrow, before, mv))
 	return out
+
+
+## ¿Comerse la pieza con `reply` la gana? Vale más que la que come, o no se la pueden recuperar.
+static func _capture_wins(a: Chess, reply: int) -> bool:
+	var to := Chess.move_to(reply)
+	var hit: int = a.b[to]
+	if hit == 0:
+		return false
+	if int(VALUE[Chess.type_of(hit)]) > int(VALUE[Chess.type_of(a.b[Chess.move_from(reply)])]):
+		return true
+	return not a.after(reply).attacked(to, Chess.color_of(hit))

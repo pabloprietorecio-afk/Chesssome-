@@ -145,6 +145,10 @@ static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: f
 	if best != m:
 		# Para enseñar la mejor en el tablero, con cómo seguiría la partida.
 		e["best_uci"] = Chess.uci(best)
+		# Con Stockfish, su continuación (comprobada jugada a jugada); sin él, la rehace el rival de la app.
+		var sf_line := legal_line(pos, a.get("line", []), 6)
+		if sf_line.size() >= 2 and str(sf_line[0]) == Chess.uci(best):
+			e["best_line"] = sf_line
 	return _finish(e)
 
 
@@ -192,7 +196,10 @@ static func pre_from_engine(pos: Chess, m: int, a: Dictionary, b: Dictionary, el
 		var mp := CoachAI.material_after(pos.fen(), line, player)
 		if not mb.is_empty() and not mp.is_empty():
 			floor = CoachAI.material_min_verdict(int(mb["bal"]) - int(mp["bal"]), cp_best - cp_played)
-	return {"best": best, "best_score": bs, "played_score": ps, "depth": maxi(1, int(a.get("depth", 1))), "reply": reply, "drop": maxf(0.0, drop) if best != m else 0.0, "floor": floor}
+	# La línea de Stockfish con la mejor jugada, para «Ver cómo seguiría»: antes se rehacía con el rival de la app
+	# (una búsqueda de 0,2 s por jugada) y podía enseñar una continuación que Stockfish no da por buena.
+	var line := CoachAI._chain(str(a["move"]), a.get("continuationArr", []))
+	return {"best": best, "best_score": bs, "played_score": ps, "depth": maxi(1, int(a.get("depth", 1))), "reply": reply, "drop": maxf(0.0, drop) if best != m else 0.0, "floor": floor, "line": line}
 
 
 ## Puntuación de un análisis de Stockfish desde las blancas, en la escala de Bot (mate = ±(MATE − jugadas)).
@@ -224,6 +231,21 @@ static func principle(pos: Chess, m: int, ply: int) -> String:
 	if t == Chess.PAWN and Chess.sq_name(to) in ["e4", "d4", "e5", "d5"]:
 		return "Ocupa el centro, donde las piezas tienen más casillas."
 	return ""
+
+
+## Las primeras `limit` jugadas legales de `ucis` desde `pos` (se corta en la primera que no lo sea).
+static func legal_line(pos: Chess, ucis: Variant, limit: int) -> Array:
+	var out: Array = []
+	if not ucis is Array:
+		return out
+	var p := pos.copy()
+	for u: Variant in (ucis as Array).slice(0, limit):
+		var mv := p.find_uci(str(u))
+		if mv < 0:
+			break
+		out.append(Chess.uci(mv))
+		p.apply(mv)
+	return out
 
 
 static func _finish(e: Dictionary) -> Dictionary:
