@@ -92,7 +92,7 @@ def page(lang):
     <div class="ctas">
       <span class="store soon" aria-disabled="true"><b>{e(t["cta_play"])}</b><small>{e(t["cta_play_note"])}</small></span>
       <span class="store soon" aria-disabled="true"><b>{e(t["cta_steam"])}</b><small>{e(t["cta_steam_note"])}</small></span>
-      <a class="store demo" href="#demo"><b>{e(t["cta_demo"])}</b><small>{e(t["nav_demo"])} 3D</small></a>
+      <a class="store demo" href="/demo/"><b>{e(t["cta_demo"])}</b><small>{e(t["demo_note"])} · 3D</small></a>
     </div>
   </div>
   <div class="hero-try" id="hero-board">
@@ -122,6 +122,7 @@ def page(lang):
   <div class="demo-box">
     <p class="hand">{e(t["demo_h2"])}</p>
     <div><p>{e(t["demo_p"])}</p><p style="margin-top:8px">{e(t["demo_soon"])}</p></div>
+    <a class="store demo" href="/demo/"><b>{e(t["demo_cta"])}</b><small>{e(t["demo_note"])} · 3D</small></a>
   </div>
 </div></section>
 
