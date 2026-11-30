@@ -1,0 +1,105 @@
+name: Demo web (achessway.com/demo)
+
+# Demo 3D en el navegador (decisión de Pablo, 30 nov 2026: «Godot 3D recortado», gratis, con enlaces a la app
+# completa). Exporta el preset «Web Demo» (etiqueta «demo», core/edicion.gd) sin hilos, porque GitHub Pages no deja
+# poner las cabeceras COOP/COEP que necesita la versión con hilos, con una parte de los problemas
+# (tools/demo_web.py), y la publica en la rama gh-pages, en /demo/, sin tocar el resto (portal, cine, prototipo).
+
+on:
+  push:
+    branches: [main, web]
+    paths: ["godot/**", "tools/demo_web.py", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  web:
+    name: Demo web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Caché de Godot y plantillas web
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-dl
+          key: godot-${{ env.GODOT_VERSION }}-web-v1
+
+      - name: Descargar Godot y plantillas (comprobando las sumas SHA-512 oficiales)
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/godot-dl/templates && cd ~/godot-dl
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          ED=Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          TPZ=Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          W="wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504"
+          $W $BASE/SHA512-SUMS.txt
+          $W $BASE/$ED
+          $W $BASE/$TPZ
+          grep -E "  ($ED|$TPZ)$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $ED && rm $ED
+          unzip -q -j $TPZ templates/web_nothreads_release.zip templates/version.txt -d templates/
+          rm $TPZ
+          ls -la ~/godot-dl ~/godot-dl/templates
+
+      - name: Instalar plantillas y versión
+        run: |
+          set -euo pipefail
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p $T
+          cp ~/godot-dl/templates/* $T/
+          echo "{\"version\": \"demo-${{ github.run_number }}\", \"commit\": \"${GITHUB_SHA::7}\"}" > godot/data/version.json
+
+      - name: Importar el proyecto
+        run: |
+          ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import 2>&1 | tail -5 || true
+
+      - name: Pruebas de la demo
+        run: |
+          set -o pipefail
+          ACW_DEMO=1 timeout 600 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s tests/test_demo_web.gd 2>&1 | tee test_demo_web.log
+          ! grep -E -q "SCRIPT ERROR|Parse Error|Failed to load script" test_demo_web.log
+          grep -q "TODO OK" test_demo_web.log
+
+      - name: Exportar la demo (una parte de los problemas)
+        run: |
+          set -euo pipefail
+          python3 tools/demo_web.py 6
+          mkdir -p build/web
+          ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --export-release "Web Demo" ../build/web/index.html 2>&1 | grep -v "Storing File" | tail -20
+          test -s build/web/index.wasm && test -s build/web/index.pck
+          # Pantalla de carga (godot/web_shell/shell.html): la animación de espera de la app, en MP4 y WebM.
+          cp godot/web_shell/espera.mp4 godot/web_shell/espera.webm godot/web_shell/espera.jpg build/web/
+          ls -lh build/web
+
+      - name: Publicar en GitHub Pages (/demo/)
+        run: |
+          set -uo pipefail
+          URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          # El portal también publica en gh-pages: si entra algo entre medias, se vuelve a empezar sobre lo nuevo.
+          for i in 1 2 3; do
+            rm -rf _pages
+            git clone -q --depth 1 --branch gh-pages "$URL" _pages || exit 1
+            rm -rf _pages/demo && mkdir _pages/demo && cp -r build/web/. _pages/demo/
+            cd _pages
+            git add -A demo
+            if git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Demo web (${GITHUB_REF_NAME}): ${GITHUB_SHA::7}"; then
+              if git push -q origin gh-pages; then git ls-tree --name-only HEAD demo/ | head; exit 0; fi
+            else
+              echo "Sin cambios"; exit 0
+            fi
+            cd ..
+            sleep 10
+          done
+          exit 1

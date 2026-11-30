@@ -32,6 +32,9 @@ window/size/window_height_override=960
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
+window/size/window_width_override.steam=1600
+window/size/window_height_override.steam=900
+window/size/mode.steam=2
 window/energy_saving/keep_screen_on=false
 
 [importer_defaults]
@@ -48,6 +51,10 @@ sensors/enable_gravity=true
 sensors/enable_gyroscope=true
 
 [rendering]
+
+# Navegador (WebGL 2): el búfer de variables globales y por instancia tiene que caber en un bloque de uniforms
+# (16 KB como mínimo garantizado); con el tamaño por defecto, las fichas salían con el icono equivocado.
+limits/global_shader_variables/buffer_size.web=1024
 
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true

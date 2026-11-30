@@ -64,6 +64,11 @@ const VIEW_FADE := 48.0
 ## Alto mínimo que se reserva siempre a la tarjeta del entrenador. Lo que sobra por encima de lo que la
 ## tarjeta necesita en cada momento va de cielo, sobre el tablero (ver _card_room y _layout).
 const CARD_MIN := 350.0
+## Pantalla horizontal (PC, Steam Deck): el tablero a la izquierda y la app, como en el móvil, en una columna a la
+## derecha. A partir de esta proporción (ancho / alto) del lienzo.
+const WIDE_RATIO := 1.15
+## Ancho de la columna en horizontal, en proporción al alto del lienzo (1920 → 1150, casi el ancho del móvil).
+const WIDE_COLUMN := 0.6
 const SETTINGS_PATH := "user://chessome.cfg"
 const WHY_LABELS := {1: "Explícame por qué", 2: "Ver la variante", 3: "Ver el análisis"}
 const SOURCE_NAMES := {"motor": "Motor", "reglas": "Reglas", "lichess": "Lichess"}
@@ -194,6 +199,8 @@ var home_style := "lista"
 ## Intro animada del arranque (ui/intro.gd): «always», «once» o «never» (Opciones → Intro).
 var intro_mode := "always"
 var intro_seen := false
+## Demo web: ya se vio la visita guiada del tablero 3D (_demo_tour).
+var demo_tour_seen := false
 ## Vídeo del caballo de la próxima espera del análisis (en ciclo; se guarda).
 var wait_clip := 0
 const INTRO_MODES: Array[String] = ["always", "once", "never"]
@@ -518,6 +525,8 @@ var _saved_lock := false
 
 var view: BoardView3D
 var bg: SkyBackdrop
+## Horizontal: la app va en la columna de la derecha (este nodo) y el tablero ocupa lo que queda a su izquierda.
+var wide := false
 var bar_row: Control
 var chrome: VBoxContainer
 var board_slot: Control
@@ -1265,6 +1274,8 @@ func _ready() -> void:
 			coach.premium_call("/premium/estado", {})
 	Loc.apply(language)
 
+	_apply_wide()
+	get_viewport().size_changed.connect(_apply_wide)
 	bg = SkyBackdrop.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1308,29 +1319,42 @@ func _ready() -> void:
 		# Cada vez que se abre la app: la pantalla de inicio, con todo lo que se puede hacer.
 		_open_home()
 	_play_intro()
+	if Edicion.demo():
+		_demo_tour()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_aviso_refresh()
-	# El botón «atrás» de Android cierra lo que haya abierto encima de la pantalla.
+	# El botón «atrás» de Android (y Esc en el PC, ver _unhandled_key_input) cierra lo que haya abierto encima.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if confirm_node != null and is_instance_valid(confirm_node):
-			_close_confirm()
-		elif welcome != null and is_instance_valid(welcome):
-			_close_welcome()
-		elif progress != null and is_instance_valid(progress):
-			_leave_progress()
-		elif sheet_kind != "":
-			_close_options()
-		elif whatif:
-			_toggle_whatif()
-		elif mode == "learn":
-			_learn_back()
-		elif mode == "game":
-			_ask_leave()
-		elif use_settings:
-			_open_home()
+		_go_back()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	# PC: Esc hace de botón «atrás».
+	if event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE:
+		_go_back()
+		get_viewport().set_input_as_handled()
+
+
+func _go_back() -> void:
+	if confirm_node != null and is_instance_valid(confirm_node):
+		_close_confirm()
+	elif welcome != null and is_instance_valid(welcome):
+		_close_welcome()
+	elif progress != null and is_instance_valid(progress):
+		_leave_progress()
+	elif sheet_kind != "":
+		_close_options()
+	elif whatif:
+		_toggle_whatif()
+	elif mode == "learn":
+		_learn_back()
+	elif mode == "game":
+		_ask_leave()
+	elif use_settings:
+		_open_home()
 
 
 func _load_font(file: String) -> Font:
@@ -1416,6 +1440,10 @@ func _load_settings() -> void:
 	# Por defecto (decisión de Pablo, 14 nov): fichas y tablero visto desde arriba, en toda la app.
 	piece_set = "fichas"
 	top_view = true
+	# Demo web (decisión de Pablo, 30 nov): piezas sencillas sobre tablero de metal.
+	if Edicion.demo():
+		piece_set = "simple"
+		board_style = "metal"
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		language = Loc.device_language()
@@ -1450,6 +1478,7 @@ func _load_settings() -> void:
 	if not intro_mode in INTRO_MODES:
 		intro_mode = INTRO_MODES[0]
 	intro_seen = bool(cfg.get_value("app", "intro_vista", false))
+	demo_tour_seen = bool(cfg.get_value("app", "demo_visita", false))
 	wait_clip = int(cfg.get_value("app", "espera", 0))
 	review_state = ReviewAsk.clean(cfg.get_value("app", "valorar", {}))
 	var subs: Variant = cfg.get_value("partida", "subniveles", {})
@@ -1515,6 +1544,7 @@ func _save_settings() -> void:
 	cfg.set_value("app", "inicio", home_style)
 	cfg.set_value("app", "intro", intro_mode)
 	cfg.set_value("app", "intro_vista", intro_seen)
+	cfg.set_value("app", "demo_visita", demo_tour_seen)
 	cfg.set_value("app", "espera", wait_clip)
 	cfg.set_value("app", "valorar", review_state)
 	cfg.set_value("app", "idioma", language)
@@ -1885,13 +1915,32 @@ func _insets() -> Vector2:
 	# Margen seguro arriba y abajo (muesca de la cámara, barra de gestos), en unidades del lienzo.
 	var win := DisplayServer.window_get_size()
 	var safe := DisplayServer.get_display_safe_area()
-	var canvas := get_viewport_rect().size
+	var canvas := size
 	if win.y <= 0 or safe.size.y <= 0 or canvas.y <= 0.0:
 		return Vector2.ZERO
 	var k := canvas.y / float(win.y)
 	var top := clampf(float(safe.position.y) * k, 0.0, 170.0)
 	var bottom := clampf(float(win.y - safe.end.y) * k, 0.0, 130.0)
 	return Vector2(top, bottom)
+
+
+## Horizontal o vertical según la ventana. En horizontal este nodo deja libre la izquierda para el tablero (la
+## vista 3D se sale de él hacia la izquierda, ver _place_board); todo lo demás sigue en la columna, como en el
+## móvil.
+func _apply_wide() -> void:
+	var canvas := get_viewport_rect().size
+	var now := canvas.y > 0.0 and canvas.x / canvas.y >= WIDE_RATIO
+	var col := minf(roundf(canvas.y * WIDE_COLUMN), canvas.x * 0.5)
+	var left := canvas.x - col if now else 0.0
+	wide = now
+	if absf(offset_left - left) > 0.5:
+		offset_left = left
+	_place_board.call_deferred()
+
+
+## Ancho libre a la izquierda de la columna (0 en vertical).
+func _stage_width() -> float:
+	return maxf(offset_left, 0.0) if wide else 0.0
 
 
 # ---------------------------------------------------------------- pantalla
@@ -2229,7 +2278,7 @@ func _card_room() -> float:
 func _layout(animate: bool = false) -> void:
 	if chrome == null or board_slot == null or top_gap == null:
 		return
-	var canvas := get_viewport_rect().size
+	var canvas := size
 	if video_slot != null and is_instance_valid(video_slot):
 		# A todo el ancho y en 16:9, con un respiro debajo (YouTube pide al menos 200 × 200 px).
 		video_slot.visible = not film.is_empty()
@@ -2240,13 +2289,16 @@ func _layout(animate: bool = false) -> void:
 			fixed += (child as Control).get_combined_minimum_size().y
 	_fixed_height = fixed
 	var board_h := clampf(canvas.y - fixed - CARD_MIN, 320.0, maxf(canvas.x, 320.0))
-	if not film.is_empty():
+	if wide:
+		# El tablero está a la izquierda: en la columna, toda la altura para la tarjeta.
+		board_h = 0.0
+	if not film.is_empty() and not wide:
 		# Con el vídeo arriba, el tablero cede algo de alto a la tarjeta (la pregunta tiene que verse entera).
 		board_h = minf(board_h, maxf(canvas.x * 0.84, 320.0))
 	board_slot.custom_minimum_size = Vector2(0.0, board_h)
 	_natural_board_h = board_h
 	var free := maxf(canvas.y - fixed - board_h, CARD_MIN)
-	var gap := minf(maxf(0.0, (free - _card_room()) * 0.86), _gap_limit)
+	var gap := 0.0 if wide else minf(maxf(0.0, (free - _card_room()) * 0.86), _gap_limit)
 	_gap_limit = gap
 	_natural_gap = gap
 	if _gap_tween != null and _gap_tween.is_valid():
@@ -2265,7 +2317,7 @@ func _fit_card() -> void:
 		return
 	# Sitio entre el tablero y los botones con el hueco de cielo que hay ahora mismo (puede estar cerrándose),
 	# menos el margen de la tarjeta y su relleno.
-	var room := get_viewport_rect().size.y - _fixed_height - board_slot.custom_minimum_size.y - top_gap.custom_minimum_size.y - 20.0 - 64.0
+	var room := size.y - _fixed_height - board_slot.custom_minimum_size.y - top_gap.custom_minimum_size.y - 20.0 - 64.0
 	var need := card_body.get_combined_minimum_size().y
 	# Con reloj, el reloj se encoge (hasta 170) para que la tarjeta quepa sin desplazarse.
 	if chess_clock != null and is_instance_valid(chess_clock) and chess_clock.is_inside_tree():
@@ -2280,8 +2332,10 @@ func _fit_card() -> void:
 	# desaparece el cielo de encima del tablero y después el tablero se encoge (hasta un 60 % del ancho), así se ve
 	# entero con sus flechas; lo que siga sin caber se desplaza dentro de la tarjeta. Con poco texto, vuelve a su tamaño.
 	var lift := 0.0
-	if mode != "learn" and (mode != "game" or game_state == "review" or game_state == "detail"):
-		var canvas_w := get_viewport_rect().size.x
+	if wide:
+		pass
+	elif mode != "learn" and (mode != "game" or game_state == "review" or game_state == "detail"):
+		var canvas_w := size.x
 		var nat_room := room + board_slot.custom_minimum_size.y + top_gap.custom_minimum_size.y - _natural_board_h - _natural_gap
 		var deficit := maxf(need - nat_room, 0.0)
 		var gap := _natural_gap
@@ -2326,6 +2380,19 @@ func _fit_card() -> void:
 
 func _place_board() -> void:
 	if board_slot == null or not is_instance_valid(board_slot):
+		return
+	if wide:
+		# A la izquierda de la columna, de arriba abajo (la vista se sale de este nodo).
+		var stage := _stage_width()
+		view.position = Vector2(-stage, 0.0)
+		view.size = Vector2(stage, size.y)
+		view.edge_fade = 0.0
+		view.board.fit_pad = Vector4(0.06, 0.06, 0.06, 0.06)
+		view.board.apply_camera()
+		bg.band_top = bar_row.get_global_rect().end.y + 16.0 if bar_row != null and is_instance_valid(bar_row) else 0.0
+		bg.band_bottom = size.y
+		bg.queue_redraw()
+		_place_tip()
 		return
 	var rect := board_slot.get_global_rect()
 	var top := clampf(rect.position.y, 0.0, VIEW_BLEED_TOP)
@@ -3855,7 +3922,7 @@ func _restore_scroll(scroll: ScrollContainer, at: int) -> void:
 func _fit_sheet(scroll: ScrollContainer, box: VBoxContainer) -> void:
 	if not is_instance_valid(scroll) or not is_instance_valid(box):
 		return
-	var room := get_viewport_rect().size.y - 330.0 - _insets().x - _insets().y
+	var room := size.y - 330.0 - _insets().x - _insets().y
 	var want := clampf(box.get_combined_minimum_size().y, 80.0, maxf(room, 240.0))
 	if absf(scroll.custom_minimum_size.y - want) > 0.5:
 		scroll.custom_minimum_size = Vector2(0.0, want)
@@ -4479,7 +4546,7 @@ func _open_language_dialog() -> void:
 	grid.add_theme_constant_override("v_separation", 16)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(grid)
-	for code: String in Loc.LANGUAGES:
+	for code: String in Loc.shown_languages():
 		var chosen := code == language
 		var colors := _choice_colors(chosen)
 		var b := _button("", str(Loc.NAMES[code]), _pick_language_dialog.bind(code), colors[0], colors[1], {"vertical": true, "font_size": F_SUB, "height": 214.0, "radius": 44, "border": colors[2], "font": font_semibold if chosen else font_medium})
@@ -6054,7 +6121,32 @@ func _home_items() -> Array:
 		items.append(["party", "sky", "Modo Kids", "Desde 8 años, con voz.", _set_kids.bind(true)])
 	if not kids and not course.is_empty():
 		items.append(["chick", "butter", "Aprende desde cero", Loc.f("%d de %d lecciones hechas.", [done, lessons.size()]) if done > 0 else "Cómo se mueve cada pieza.", _open_course])
+	if Edicion.demo():
+		items.append(["party", "peach", "La app completa", "Lo que trae la versión entera y dónde conseguirla.", _open_full_app])
 	return items
+
+
+## Demo web: qué trae la app completa y dónde conseguirla (el portal, con los enlaces a las tiendas).
+const FULL_APP_URL := "https://achessway.com/#app"
+
+
+const PLAY_URL := "https://play.google.com/store/apps/details?id=com.pabloprieto.chessome"
+## Hasta dónde llega el rival en la demo: «Medio 1» (decisión de Pablo, 30 nov). Los de más arriba, en la app.
+const DEMO_MAX_ELO := 1229.5
+
+
+## Demo web: ventana semitransparente que invita a conseguir la app. `what`: lo que se ha intentado empezar
+## ("campeonato", "online", "nivel"); vacío, la entrada «La app completa» del inicio.
+func _open_full_app(what: String = "") -> void:
+	var heads := {"campeonato": "El campeonato está en la app completa", "online": "Las partidas online están en la app completa", "nivel": "Este nivel del rival está en la app completa"}
+	var head := str(heads.get(what, "A Chess Way completa"))
+	var text := "En la demo puedes mirarlo todo y jugar contra el rival hasta el nivel Medio 1. La app completa trae los 330 problemas, todos los niveles, campeonatos y partidas online."
+	var column := _popup(head, text)
+	var tint := _tint("butter")
+	column.add_child(_button("open", "Conseguir en Google Play", func() -> void:
+		_close_confirm()
+		OS.shell_open(PLAY_URL), tint[0], tint[1], {"font_size": F_SUB, "height": 104.0, "icon": 48.0}))
+	column.add_child(_button("close", "Seguir con la demo", _close_confirm, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 96.0, "icon": 44.0, "font": font_medium}))
 
 
 ## Opciones → «Intro».
@@ -7048,11 +7140,18 @@ func _close_game_setup() -> void:
 # ---------------------------------------------------------------- partida online
 
 func _open_online_home() -> void:
+	if Edicion.demo():
+		_open_full_app("online")
+		return
 	online_status = ""
 	_open_online()
 
 
 func _open_online() -> void:
+	# Demo web: lo online es de la app completa, entre por donde se entre.
+	if Edicion.demo():
+		_open_full_app("online")
+		return
 	if sheet_kind != "":
 		_close_options()
 	var scroll := progress_scroll.scroll_vertical if progress_kind == "online" and progress_scroll != null and is_instance_valid(progress_scroll) else 0
@@ -8848,6 +8947,9 @@ func _start_unit_game(unit_id: String) -> void:
 
 ## Empieza una partida. color: 0 blancas, 1 negras, −1 lo elegido en la página (con «Al azar»).
 func _start_game(cfg: Dictionary, color: int) -> void:
+	if Edicion.demo() and str(cfg.get("unit", "")) == "" and float(Bot.LEVELS[clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)].get("elo", 9999.0)) > DEMO_MAX_ELO:
+		_open_full_app("nivel")
+		return
 	detail_from_over = false
 	_close_progress()
 	_stop_game_thread()
@@ -9003,12 +9105,14 @@ func _game_bot_turn() -> void:
 	# Con reloj, el rival reparte su tiempo: una treintava parte de lo que le queda, más casi todo el incremento.
 	if game_clocked:
 		game_bot.time_cap = maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8)
+	if not _threads_ok():
+		# Navegador: el nivel acaba siempre su profundidad (si no, en un móvil lento juega mucho peor de lo medido).
+		game_bot.reach_depth = int(Bot.LEVELS[game_bot.level]["depth"])
 	var started := Time.get_ticks_msec()
 	if Bot.uses_stockfish(game_bot.level) and str(game.get("variant", "")) == "" and local_engine.available():
 		_game_sf_turn(pos, my_run, started)
 		return
-	_game_thread = Thread.new()
-	_game_thread.start(_game_think.bind(game_bot, pos, my_run, started))
+	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 
 
 ## Rival «Experto»: juega Stockfish del móvil con su Elo. Si falla, el rival de la app.
@@ -9021,8 +9125,7 @@ func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 		return
 	var m := pos.find_uci(uci)
 	if m < 0:
-		_game_thread = Thread.new()
-		_game_thread.start(_game_think.bind(game_bot, pos, my_run, started))
+		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 		return
 	_game_bot_done(pos, m, my_run, started)
 
@@ -9116,6 +9219,14 @@ func _sync_keep_screen(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _blocked_ms > 0.0:
+		delta = maxf(0.0, delta - _blocked_ms / 1000.0)
+		_blocked_ms = 0.0
+	if _blocked_bot_ms > 0.0:
+		if mode == "game" and game_clocked and not bool(game.get("online", false)) and game_state != "over":
+			game_clock[1 - game_color] = maxf(0.0, float(game_clock[1 - game_color]) - _blocked_bot_ms)
+			_show_clocks()
+		_blocked_bot_ms = 0.0
 	ads.tick(delta)
 	_sync_keep_screen(delta)
 	if not film.is_empty():
@@ -9436,6 +9547,9 @@ func campeonato_stockfish() -> bool:
 
 
 func _open_campeonato() -> void:
+	if Edicion.demo():
+		_open_full_app("campeonato")
+		return
 	CampeonatoUI.ambient_stop()
 	CampeonatoUI.open_list(self)
 
@@ -9810,9 +9924,9 @@ func _coach_move(fen_before: String, uci: String, ply: int) -> void:
 	coach_debug += " → analizando…"
 	_coach_gen += 1
 	_coach_pending = true
-	var t := Thread.new()
-	_coach_threads.append(t)
-	t.start(_coach_think.bind(fen_before, uci, ply, game_color, run_id, _coach_gen))
+	var t := _spawn(_coach_think.bind(fen_before, uci, ply, game_color, run_id, _coach_gen))
+	if t != null:
+		_coach_threads.append(t)
 	var sf := local_engine.available()
 	if sf or CoachAI.tutor_url(coach.cfg) != "":
 		# Stockfish manda: el del móvil si lo hay (0,8 s por posición) y, si no, el del servidor. Si no llega a
@@ -11125,7 +11239,7 @@ func _coach_block() -> PanelContainer:
 	bulb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(bulb)
 	# Corto, para que quepan los botones: «Tutor IA», o la partida gratis en curso («Gratis 2/5»).
-	var title := _text(Loc.f("Gratis %d/%d", [coach_trial_game, Premium.TRIAL_GAMES]) if coach_trial_game > 0 else Loc.t("Tutor IA"), F_SUB, _c("ink"), font_semibold)
+	var title := _text(Loc.f("Gratis %d/%d", [coach_trial_game, Premium.TRIAL_GAMES]) if coach_trial_game > 0 else Loc.t(_tutor_name()), F_SUB, _c("ink"), font_semibold)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(title)
@@ -11296,7 +11410,7 @@ func _sync_assistant_button() -> void:
 ## Sitio del botón del asistente: el que eligió el jugador (fracción de la pantalla) o, si no, abajo a la derecha,
 ## encima de la barra. Siempre dentro de la pantalla (con las barras del sistema).
 func _assistant_fab_position() -> Vector2:
-	var vp := get_viewport_rect().size
+	var vp := size
 	var ins := _insets()
 	var side := 116.0
 	var p := Vector2(vp.x - side - 28.0, vp.y - ins.y - BAR_HEIGHT - side - 64.0)
@@ -11344,7 +11458,7 @@ func _on_assistant_fab_input(event: InputEvent) -> void:
 			_fab_dragged = true
 		if _fab_dragged:
 			assistant_button.position = screen - _fab_grab
-			var vp := get_viewport_rect().size
+			var vp := size
 			assistant_spot = Vector2(assistant_button.position.x / vp.x, assistant_button.position.y / vp.y)
 			assistant_button.position = _assistant_fab_position()
 	elif released:
@@ -11383,7 +11497,7 @@ func _tutor_toggle_button() -> Button:
 	var bulb := _icon("bulb", 44.0, tint[1])
 	bulb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bulb)
-	var label := _text("Tutor IA", F_SUB, _c("ink"), font_semibold)
+	var label := _text(_tutor_name(), F_SUB, _c("ink"), font_semibold)
 	label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(label)
@@ -11435,10 +11549,19 @@ func _sync_tutor_toggle() -> void:
 func _on_tutor_toggle() -> void:
 	var why := _tutor_blocked_reason()
 	if why != "":
-		var column := _popup("Tutor IA", why)
+		var column := _popup(_tutor_name(), why)
 		column.add_child(_button("check", "Entendido", _close_confirm, _c("field"), _c("ink"), {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}))
 		return
 	_set_coach_on(not Premium.coach_on)
+	if Edicion.demo():
+		# Demo web: el tutor de aquí es el motor de la app; la IA de verdad está en la app completa.
+		var tip := "Tutor encendido. En la app completa tienes además el tutor IA: te explica tus jugadas y responde en vivo a lo que le preguntes." if Premium.coach_on else "Tutor apagado. En la app completa, el tutor IA te explica tus jugadas y responde en vivo a tus preguntas."
+		_board_bubble("bulb", tip, "lilac", true, 5.0)
+		if Premium.coach_on and mode == "game" and game_state == "play" and coach_note == "":
+			coach_note = Loc.t("Tutor encendido: te marco tu próxima jugada.")
+			coach_full = coach_note
+		_refresh()
+		return
 	if Premium.coach_on and mode == "game" and game_state == "play" and coach_note == "":
 		coach_note = Loc.t("Tutor encendido: te comento tu próxima jugada. También puedes preguntarme lo que quieras.")
 		coach_full = coach_note
@@ -11519,11 +11642,22 @@ func _restore_purchases() -> void:
 		coach.premium_call("/premium/estado", {})
 
 
+## Nombre del tutor: en la versión de Steam no hay IA (Edicion), solo Stockfish y los textos comprobados.
+func _tutor_name() -> String:
+	return "Tutor" if Edicion.offline() else "Tutor IA"
+
+
 ## Opciones → Premium. Las pruebas (activar premium sin comprar y pegar una clave de la API) solo salen en las
 ## compilaciones de depuración.
 func _premium_rows(box: VBoxContainer) -> void:
 	# En la versión de publicación, mientras no haya compra real, la sección no sale: anunciaría algo que no se
 	# puede comprar.
+	if Edicion.offline():
+		# Steam y demo web: sin IA ni compras; solo el interruptor del tutor (Stockfish en el PC; en la web, el motor
+		# de la app).
+		box.add_child(_caption("Tutor"))
+		box.add_child(_switch_row("bulb", "lilac", "Tutor en las partidas", "Te marca cada jugada y te explica tus errores mientras juegas contra el rival (partidas sin reloj).", Premium.coach_on, _set_coach_on))
+		return
 	box.add_child(_caption("Premium"))
 	if Premium.test_allowed():
 		box.add_child(_switch_row("party", "butter", "Premium de prueba", "Solo en el APK de pruebas: activa la versión premium sin comprarla.", Premium.test_on, _set_premium_test))
@@ -11600,6 +11734,57 @@ func _save_coach_key() -> void:
 	Premium.test_key = _coach_key_edit.text.strip_edges()
 	Premium.save_state()
 	_sync_sheet()
+
+
+## Trabajo en segundo plano (rival, tutor, análisis). En la demo web (exportada sin hilos, porque GitHub Pages no
+## permite las cabeceras que hacen falta) se hace en el hilo principal, en el fotograma siguiente: el trabajo ya
+## avisa al terminar con call_deferred, así que el resto no cambia. Devuelve el hilo, o null si no lo hay.
+static func _threads_ok() -> bool:
+	return not OS.has_feature("web") or OS.has_feature("threads")
+
+
+func _spawn(work: Callable, bot_clock: bool = false) -> Thread:
+	if _threads_ok():
+		var t := Thread.new()
+		t.start(work)
+		return t
+	_blocking_queue.append([work, bot_clock])
+	if not _blocking_busy:
+		_drain_blocking()
+	return null
+
+
+## Sin hilos: los trabajos esperan a que se vea la animación de la jugada y van de uno en uno, dejando pintar la
+## pantalla entre ellos (si no, la pieza saltaba sin moverse y no se veía «Piensa el rival…»).
+const BLOCKING_DELAY := 0.4
+var _blocking_queue: Array = []
+var _blocking_busy := false
+
+
+func _drain_blocking() -> void:
+	_blocking_busy = true
+	await get_tree().create_timer(BLOCKING_DELAY).timeout
+	while not _blocking_queue.is_empty() and is_inside_tree():
+		var job: Array = _blocking_queue.pop_front()
+		_run_blocking(job[0], job[1])
+		await get_tree().process_frame
+		await get_tree().process_frame
+	_blocking_busy = false
+
+
+## Sin hilos, el trabajo para la pantalla: lo que tarda no puede contar en el reloj de quien tenga el turno en el
+## fotograma siguiente (sería el jugador). Se descuenta de ese fotograma y, si pensaba el rival, va a su reloj.
+var _blocked_ms := 0.0
+var _blocked_bot_ms := 0.0
+
+
+func _run_blocking(work: Callable, bot_clock: bool) -> void:
+	var t0 := Time.get_ticks_usec()
+	work.call()
+	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	_blocked_ms += ms
+	if bot_clock:
+		_blocked_bot_ms += ms
 
 
 func _stop_game_thread() -> void:
@@ -13387,9 +13572,8 @@ func _open_review() -> void:
 	body.add_child(_centered(_para("Analizando la partida…", F_TITLE, _c("ink"), font_display)))
 	body.add_child(_spacer(8.0, true))
 	_stop_game_thread()
-	_review_thread = Thread.new()
 	var my_run := run_id
-	_review_thread.start(_review_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
+	_review_thread = _spawn(_review_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
 
 
 func _review_work(fens: Array, moves: Array, color: int, my_run: int) -> void:
@@ -13642,8 +13826,7 @@ func _open_detail() -> void:
 	if str(game.get("variant", "")) == "" and local_engine.available():
 		_detail_with_sf(game_history.duplicate(), game_moves.duplicate(), game_color, my_run)
 		return
-	_review_thread = Thread.new()
-	_review_thread.start(_detail_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
+	_review_thread = _spawn(_detail_work.bind(game_history.duplicate(), game_moves.duplicate(), game_color, my_run))
 
 
 ## Análisis jugada a jugada con Stockfish del móvil: cada posición de la partida se analiza una vez (la de después
@@ -14802,3 +14985,121 @@ func _error_name(kind: String) -> String:
 		"slower":
 			return "ganaba, pero no era la más precisa"
 	return kind
+
+
+# ---------------------------------------------------------------- demo web: visita guiada del tablero 3D
+
+## La primera vez que se abre la demo (decisión de Pablo, 30 nov): el tablero pasa de visto desde arriba a 3D,
+## gira, cambia de piezas y de tablero, con una frase por paso; luego vuelve a lo elegido (piezas sencillas y metal).
+## Se puede saltar. Espera a que acabe la intro y a que se haya elegido el idioma.
+var _tour_run := 0
+var _tour_card: Control
+
+
+func _demo_tour(force: bool = false) -> void:
+	if (demo_tour_seen and not force) or (not use_settings and not force):
+		return
+	# Espera a que no haya nada encima (intro, idioma, hojas) durante un segundo seguido.
+	var calm := 0.0
+	var waited := 0.0
+	while is_inside_tree() and calm < 1.0 and waited < 300.0:
+		await _wait(0.25)
+		waited += 0.25
+		var busy := _intro_on_screen() or sheet_kind != "" or confirm_node != null or not lang_asked or (lang_dialog != null and is_instance_valid(lang_dialog))
+		calm = 0.0 if busy and not force else calm + 0.25
+	if not is_inside_tree():
+		return
+	demo_tour_seen = true
+	_save_settings()
+	_tour_run += 1
+	var me := _tour_run
+	_tour_show()
+	var b := view.board
+	var steps: Array = [
+		["Así empieza la demo: piezas sencillas sobre un tablero de metal, visto desde arriba.", 3.0, func() -> void: pass],
+		["Con las figuras, el tablero se ve en 3D.", 2.6, func() -> void:
+			view.set_piece_set("clasico")
+			view.set_view_locked(false)
+			b.animate_view(Board3D.DEFAULT_PITCH, 0.0, 1.4)],
+		["Puedes girarlo e inclinarlo: con dos dedos en el móvil o con el botón derecho en el ordenador. Para acercarlo, pellizca o usa la rueda.", 1.8, func() -> void:
+			b.animate_view(Board3D.DEFAULT_PITCH - 6.0, 70.0, 1.7)],
+		["", 2.1, func() -> void: b.animate_view(46.0, -60.0, 2.0)],
+		["", 1.6, func() -> void: b.animate_view(Board3D.DEFAULT_PITCH, 0.0, 1.4)],
+		["Hay varios juegos de piezas: figuras, fichas y sencillas…", 1.8, func() -> void: view.set_piece_set("fichas")],
+		["", 1.4, func() -> void: view.set_piece_set("clasico")],
+		["…y varios tableros: madera, mármol, metal e ilustrado.", 1.4, func() -> void: view.set_board_style("madera", board_outline)],
+		["", 1.4, func() -> void: view.set_board_style("marmol", board_outline)],
+		["", 1.4, func() -> void: view.set_board_style("ilustrado", board_outline)],
+		["Todo esto se cambia en Opciones. ¡A jugar!", 2.6, func() -> void: _tour_restore()],
+	]
+	for step: Array in steps:
+		if me != _tour_run or not is_inside_tree():
+			return
+		if str(step[0]) != "":
+			_tour_say(str(step[0]))
+		(step[2] as Callable).call()
+		await _wait(float(step[1]))
+	if me == _tour_run:
+		_tour_end()
+
+
+## Saltar (o acabar): vuelve a lo que tiene elegido el jugador.
+func _tour_end() -> void:
+	_tour_run += 1
+	_tour_restore()
+	if _tour_card != null and is_instance_valid(_tour_card):
+		var card := _tour_card
+		_tour_card = null
+		var tw := create_tween()
+		tw.tween_property(card, "modulate:a", 0.0, 0.2)
+		tw.tween_callback(card.queue_free)
+
+
+func _tour_restore() -> void:
+	view.set_board_style(board_style, board_outline)
+	_sync_piece_set()
+	if not view.board.is_simple():
+		view.set_view_locked(_saved_lock)
+		view.board.animate_view(90.0 if top_view else Board3D.DEFAULT_PITCH, 0.0, 0.8)
+
+
+## Tarjeta de la visita: abajo de la columna, semitransparente, con la frase y «Saltar».
+func _tour_show() -> void:
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	var paper := _c("surface")
+	sb.bg_color = Color(paper.r, paper.g, paper.b, 0.9)
+	sb.set_corner_radius_all(44)
+	sb.shadow_color = _c("shadow")
+	sb.shadow_size = 24
+	sb.shadow_offset = Vector2(0.0, 10.0)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.offset_left = 36.0
+	panel.offset_right = -36.0
+	panel.offset_bottom = -40.0
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var pad := _pad(40, 32, 40, 30)
+	panel.add_child(pad)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 18)
+	pad.add_child(column)
+	var text := _para("", F_BODY, _c("ink"), font_medium)
+	text.name = "Texto"
+	column.add_child(text)
+	var skip := _button("close", "Saltar", _tour_end, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 88.0, "icon": 40.0, "font": font_medium})
+	skip.size_flags_horizontal = Control.SIZE_SHRINK_END
+	column.add_child(skip)
+	add_child(panel)
+	panel.modulate.a = 0.0
+	create_tween().tween_property(panel, "modulate:a", 1.0, 0.25)
+	_tour_card = panel
+
+
+func _tour_say(text: String) -> void:
+	if _tour_card == null or not is_instance_valid(_tour_card):
+		return
+	var label := _tour_card.find_child("Texto", true, false) as Label
+	if label != null:
+		label.text = Loc.t(text)
