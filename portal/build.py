@@ -163,6 +163,7 @@ def page(lang):
 <footer><div class="wrap"><p>{e(t["foot"])}</p><a href="{PRIVACY}" rel="noopener">{e(t["privacy"])}</a></div></footer>
 <script id="acw-data" type="application/json">{json.dumps(data, ensure_ascii=False).replace("</", "<\\/")}</script>
 <script src="{root}app.js"></script>
+<!-- Cloudflare Web Analytics --><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "bb1ed8dfe3004b1e8cc539154b15f79d"}}'></script><!-- End Cloudflare Web Analytics -->
 </body>
 </html>
 """
