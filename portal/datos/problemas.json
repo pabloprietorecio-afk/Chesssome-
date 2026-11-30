@@ -1,0 +1,710 @@
+[
+ {
+  "id": "b7Hv2",
+  "theme": "Ataque doble",
+  "key": "fork",
+  "rating": 916,
+  "game": "https://lichess.org/game/feEK4mfW/black#84",
+  "pre": {
+   "fen": "8/1p4kp/3p2p1/3q4/P7/2Q3PP/5rBK/8 b - - 14 42",
+   "uci": "g7h6",
+   "san": "Kh6"
+  },
+  "start": "8/1p5p/3p2pk/3q4/P7/2Q3PP/5rBK/8 w - - 15 43",
+  "steps": [
+   {
+    "fen": "8/1p5p/3p2pk/3q4/P7/2Q3PP/5rBK/8 w - - 15 43",
+    "uci": "c3e3",
+    "san": "Qe3+",
+    "also": [],
+    "legal": {
+     "c3e3": {
+      "san": "Qe3+",
+      "mate": null,
+      "cp": 577
+     },
+     "c3c1": {
+      "san": "Qc1+",
+      "mate": null,
+      "cp": -561
+     },
+     "c3d2": {
+      "san": "Qd2+",
+      "mate": -2,
+      "cp": null
+     },
+     "c3g7": {
+      "san": "Qg7+",
+      "mate": -2,
+      "cp": null
+     },
+     "c3f3": {
+      "san": "Qf3",
+      "mate": -2,
+      "cp": null
+     },
+     "c3c6": {
+      "san": "Qc6",
+      "mate": -2,
+      "cp": null
+     },
+     "g3g4": {
+      "san": "g4",
+      "mate": -1,
+      "cp": null
+     },
+     "h3h4": {
+      "san": "h4",
+      "mate": -1,
+      "cp": null
+     },
+     "a4a5": {
+      "san": "a5",
+      "mate": -1,
+      "cp": null
+     },
+     "h2h1": {
+      "san": "Kh1",
+      "mate": -1,
+      "cp": null
+     },
+     "h2g1": {
+      "san": "Kg1",
+      "mate": -1,
+      "cp": null
+     },
+     "c3h8": {
+      "san": "Qh8",
+      "mate": -1,
+      "cp": null
+     },
+     "c3c8": {
+      "san": "Qc8",
+      "mate": -1,
+      "cp": null
+     },
+     "c3a1": {
+      "san": "Qa1",
+      "mate": -1,
+      "cp": null
+     },
+     "c3e1": {
+      "san": "Qe1",
+      "mate": -1,
+      "cp": null
+     },
+     "c3b2": {
+      "san": "Qb2",
+      "mate": -1,
+      "cp": null
+     },
+     "c3c2": {
+      "san": "Qc2",
+      "mate": -1,
+      "cp": null
+     },
+     "c3a3": {
+      "san": "Qa3",
+      "mate": -1,
+      "cp": null
+     },
+     "c3b3": {
+      "san": "Qb3",
+      "mate": -1,
+      "cp": null
+     },
+     "c3d3": {
+      "san": "Qd3",
+      "mate": -1,
+      "cp": null
+     },
+     "c3b4": {
+      "san": "Qb4",
+      "mate": -1,
+      "cp": null
+     },
+     "c3c4": {
+      "san": "Qc4",
+      "mate": -1,
+      "cp": null
+     },
+     "c3d4": {
+      "san": "Qd4",
+      "mate": -1,
+      "cp": null
+     },
+     "c3a5": {
+      "san": "Qa5",
+      "mate": -1,
+      "cp": null
+     },
+     "c3c5": {
+      "san": "Qc5",
+      "mate": -1,
+      "cp": null
+     },
+     "c3e5": {
+      "san": "Qe5",
+      "mate": -1,
+      "cp": null
+     },
+     "c3f6": {
+      "san": "Qf6",
+      "mate": -1,
+      "cp": null
+     },
+     "c3c7": {
+      "san": "Qc7",
+      "mate": -1,
+      "cp": null
+     }
+    },
+    "reply": {
+     "uci": "h6g7",
+     "san": "Kg7",
+     "forced": false
+    }
+   },
+   {
+    "fen": "8/1p4kp/3p2p1/3q4/P7/4Q1PP/5rBK/8 w - - 17 44",
+    "uci": "e3f2",
+    "san": "Qxf2",
+    "also": [],
+    "legal": {
+     "e3f2": {
+      "san": "Qxf2",
+      "mate": null,
+      "cp": 590
+     },
+     "e3e7": {
+      "san": "Qe7+",
+      "mate": null,
+      "cp": -427
+     },
+     "e3c3": {
+      "san": "Qc3+",
+      "mate": null,
+      "cp": -440
+     },
+     "e3d4": {
+      "san": "Qd4+",
+      "mate": -6,
+      "cp": null
+     },
+     "e3f3": {
+      "san": "Qf3",
+      "mate": -2,
+      "cp": null
+     },
+     "e3e4": {
+      "san": "Qe4",
+      "mate": -2,
+      "cp": null
+     },
+     "e3h6": {
+      "san": "Qh6+",
+      "mate": -2,
+      "cp": null
+     },
+     "e3e5": {
+      "san": "Qe5+",
+      "mate": -2,
+      "cp": null
+     },
+     "g3g4": {
+      "san": "g4",
+      "mate": -1,
+      "cp": null
+     },
+     "h3h4": {
+      "san": "h4",
+      "mate": -1,
+      "cp": null
+     },
+     "a4a5": {
+      "san": "a5",
+      "mate": -1,
+      "cp": null
+     },
+     "h2h1": {
+      "san": "Kh1",
+      "mate": -1,
+      "cp": null
+     },
+     "h2g1": {
+      "san": "Kg1",
+      "mate": -1,
+      "cp": null
+     },
+     "e3e8": {
+      "san": "Qe8",
+      "mate": -1,
+      "cp": null
+     },
+     "e3a7": {
+      "san": "Qa7",
+      "mate": -1,
+      "cp": null
+     },
+     "e3c1": {
+      "san": "Qc1",
+      "mate": -1,
+      "cp": null
+     },
+     "e3e1": {
+      "san": "Qe1",
+      "mate": -1,
+      "cp": null
+     },
+     "e3d2": {
+      "san": "Qd2",
+      "mate": -1,
+      "cp": null
+     },
+     "e3e2": {
+      "san": "Qe2",
+      "mate": -1,
+      "cp": null
+     },
+     "e3a3": {
+      "san": "Qa3",
+      "mate": -1,
+      "cp": null
+     },
+     "e3b3": {
+      "san": "Qb3",
+      "mate": -1,
+      "cp": null
+     },
+     "e3d3": {
+      "san": "Qd3",
+      "mate": -1,
+      "cp": null
+     },
+     "e3f4": {
+      "san": "Qf4",
+      "mate": -1,
+      "cp": null
+     },
+     "e3c5": {
+      "san": "Qc5",
+      "mate": -1,
+      "cp": null
+     },
+     "e3g5": {
+      "san": "Qg5",
+      "mate": -1,
+      "cp": null
+     },
+     "e3b6": {
+      "san": "Qb6",
+      "mate": -1,
+      "cp": null
+     },
+     "e3e6": {
+      "san": "Qe6",
+      "mate": -1,
+      "cp": null
+     }
+    },
+    "reply": null
+   }
+  ],
+  "final_fen": "8/1p4kp/3p2p1/3q4/P7/6PP/5QBK/8 b - - 0 44",
+  "end": "ventaja"
+ },
+ {
+  "id": "Zj9jV",
+  "theme": "Atracción",
+  "key": "attraction",
+  "rating": 1246,
+  "game": "https://lichess.org/game/0zIOkuMj/black#50",
+  "pre": {
+   "fen": "r5rk/2bqn1pp/1n3p2/1pp1pP1Q/p2pP1R1/PP1P3P/1NPN2PB/R5K1 b - - 5 25",
+   "uci": "a4b3",
+   "san": "axb3"
+  },
+  "start": "r5rk/2bqn1pp/1n3p2/1pp1pP1Q/3pP1R1/Pp1P3P/1NPN2PB/R5K1 w - - 0 26",
+  "steps": [
+   {
+    "fen": "r5rk/2bqn1pp/1n3p2/1pp1pP1Q/3pP1R1/Pp1P3P/1NPN2PB/R5K1 w - - 0 26",
+    "uci": "h5h7",
+    "san": "Qxh7+",
+    "also": [],
+    "legal": {
+     "h5h7": {
+      "san": "Qxh7+",
+      "mate": 2,
+      "cp": null
+     },
+     "h2e5": {
+      "san": "Bxe5",
+      "mate": null,
+      "cp": -29
+     },
+     "c2b3": {
+      "san": "cxb3",
+      "mate": null,
+      "cp": -77
+     },
+     "h2g3": {
+      "san": "Bg3",
+      "mate": null,
+      "cp": -113
+     },
+     "g4h4": {
+      "san": "Rh4",
+      "mate": null,
+      "cp": -132
+     },
+     "b2a4": {
+      "san": "Na4",
+      "mate": null,
+      "cp": -146
+     },
+     "a3a4": {
+      "san": "a4",
+      "mate": null,
+      "cp": -146
+     },
+     "d2b3": {
+      "san": "Nxb3",
+      "mate": null,
+      "cp": -165
+     },
+     "g1h1": {
+      "san": "Kh1",
+      "mate": null,
+      "cp": -169
+     },
+     "g1f1": {
+      "san": "Kf1",
+      "mate": null,
+      "cp": -171
+     },
+     "b2c4": {
+      "san": "Nbc4",
+      "mate": null,
+      "cp": -173
+     },
+     "g1f2": {
+      "san": "Kf2",
+      "mate": null,
+      "cp": -174
+     },
+     "d2f3": {
+      "san": "Nf3",
+      "mate": null,
+      "cp": -180
+     },
+     "b2d1": {
+      "san": "Nd1",
+      "mate": null,
+      "cp": -200
+     },
+     "c2c4": {
+      "san": "c4",
+      "mate": null,
+      "cp": -204
+     },
+     "h5h4": {
+      "san": "Qh4",
+      "mate": null,
+      "cp": -214
+     },
+     "a1f1": {
+      "san": "Rf1",
+      "mate": null,
+      "cp": -223
+     },
+     "g2g3": {
+      "san": "g3",
+      "mate": null,
+      "cp": -223
+     },
+     "d2f1": {
+      "san": "Nf1",
+      "mate": null,
+      "cp": -232
+     },
+     "d2c4": {
+      "san": "Ndc4",
+      "mate": null,
+      "cp": -234
+     },
+     "a1c1": {
+      "san": "Rc1",
+      "mate": null,
+      "cp": -258
+     },
+     "a1b1": {
+      "san": "Rb1",
+      "mate": null,
+      "cp": -263
+     },
+     "a1d1": {
+      "san": "Rd1",
+      "mate": null,
+      "cp": -267
+     },
+     "d2b1": {
+      "san": "Nb1",
+      "mate": null,
+      "cp": -273
+     },
+     "a1e1": {
+      "san": "Re1",
+      "mate": null,
+      "cp": -298
+     },
+     "h2f4": {
+      "san": "Bf4",
+      "mate": null,
+      "cp": -317
+     },
+     "c2c3": {
+      "san": "c3",
+      "mate": null,
+      "cp": -333
+     },
+     "a1a2": {
+      "san": "Ra2",
+      "mate": null,
+      "cp": -417
+     },
+     "h5f7": {
+      "san": "Qf7",
+      "mate": null,
+      "cp": -434
+     },
+     "g4g6": {
+      "san": "Rg6",
+      "mate": null,
+      "cp": -482
+     },
+     "g4g3": {
+      "san": "Rg3",
+      "mate": null,
+      "cp": -483
+     },
+     "h3h4": {
+      "san": "h4",
+      "mate": null,
+      "cp": -496
+     },
+     "g4g5": {
+      "san": "Rg5",
+      "mate": null,
+      "cp": -511
+     },
+     "g4g7": {
+      "san": "Rxg7",
+      "mate": null,
+      "cp": -543
+     },
+     "g4f4": {
+      "san": "Rf4",
+      "mate": null,
+      "cp": -650
+     },
+     "h5h6": {
+      "san": "Qh6",
+      "mate": null,
+      "cp": -683
+     },
+     "h5g5": {
+      "san": "Qg5",
+      "mate": null,
+      "cp": -717
+     },
+     "h5g6": {
+      "san": "Qg6",
+      "mate": null,
+      "cp": -737
+     },
+     "h5e8": {
+      "san": "Qe8",
+      "mate": null,
+      "cp": -783
+     }
+    },
+    "reply": {
+     "uci": "h8h7",
+     "san": "Kxh7",
+     "forced": true
+    }
+   },
+   {
+    "fen": "r5r1/2bqn1pk/1n3p2/1pp1pP2/3pP1R1/Pp1P3P/1NPN2PB/R5K1 w - - 0 27",
+    "uci": "g4h4",
+    "san": "Rh4#",
+    "also": [],
+    "legal": {
+     "g4h4": {
+      "san": "Rh4#",
+      "mate": 1,
+      "cp": null
+     },
+     "h2e5": {
+      "san": "Bxe5",
+      "mate": null,
+      "cp": -683
+     },
+     "c2c4": {
+      "san": "c4",
+      "mate": null,
+      "cp": -698
+     },
+     "d2b3": {
+      "san": "Nxb3",
+      "mate": null,
+      "cp": -706
+     },
+     "c2b3": {
+      "san": "cxb3",
+      "mate": null,
+      "cp": -707
+     },
+     "b2c4": {
+      "san": "Nbc4",
+      "mate": null,
+      "cp": -707
+     },
+     "h2g3": {
+      "san": "Bg3",
+      "mate": null,
+      "cp": -711
+     },
+     "g1h1": {
+      "san": "Kh1",
+      "mate": null,
+      "cp": -711
+     },
+     "b2d1": {
+      "san": "Nd1",
+      "mate": null,
+      "cp": -717
+     },
+     "a3a4": {
+      "san": "a4",
+      "mate": null,
+      "cp": -720
+     },
+     "b2a4": {
+      "san": "Na4",
+      "mate": null,
+      "cp": -720
+     },
+     "g2g3": {
+      "san": "g3",
+      "mate": null,
+      "cp": -740
+     },
+     "a1f1": {
+      "san": "Rf1",
+      "mate": null,
+      "cp": -742
+     },
+     "a1c1": {
+      "san": "Rc1",
+      "mate": null,
+      "cp": -747
+     },
+     "a1e1": {
+      "san": "Re1",
+      "mate": null,
+      "cp": -752
+     },
+     "a1b1": {
+      "san": "Rb1",
+      "mate": null,
+      "cp": -752
+     },
+     "a1a2": {
+      "san": "Ra2",
+      "mate": null,
+      "cp": -760
+     },
+     "a1d1": {
+      "san": "Rd1",
+      "mate": null,
+      "cp": -764
+     },
+     "d2f3": {
+      "san": "Nf3",
+      "mate": null,
+      "cp": -765
+     },
+     "d2f1": {
+      "san": "Nf1",
+      "mate": null,
+      "cp": -779
+     },
+     "g1f2": {
+      "san": "Kf2",
+      "mate": null,
+      "cp": -779
+     },
+     "d2c4": {
+      "san": "Ndc4",
+      "mate": null,
+      "cp": -780
+     },
+     "c2c3": {
+      "san": "c3",
+      "mate": null,
+      "cp": -806
+     },
+     "g1f1": {
+      "san": "Kf1",
+      "mate": null,
+      "cp": -814
+     },
+     "d2b1": {
+      "san": "Nb1",
+      "mate": null,
+      "cp": -815
+     },
+     "h2f4": {
+      "san": "Bf4",
+      "mate": null,
+      "cp": -825
+     },
+     "g4g5": {
+      "san": "Rg5",
+      "mate": null,
+      "cp": -916
+     },
+     "g4g6": {
+      "san": "Rg6",
+      "mate": null,
+      "cp": -935
+     },
+     "g4g3": {
+      "san": "Rg3",
+      "mate": null,
+      "cp": -938
+     },
+     "g4g7": {
+      "san": "Rxg7+",
+      "mate": null,
+      "cp": -987
+     },
+     "h3h4": {
+      "san": "h4",
+      "mate": null,
+      "cp": -993
+     },
+     "g4f4": {
+      "san": "Rf4",
+      "mate": null,
+      "cp": -997
+     }
+    },
+    "reply": null
+   }
+  ],
+  "final_fen": "r5r1/2bqn1pk/1n3p2/1pp1pP2/3pP2R/Pp1P3P/1NPN2PB/R5K1 b - - 1 27",
+  "end": "mate"
+ }
+]

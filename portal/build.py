@@ -6,7 +6,7 @@ import chess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from contenido import T, HISTORY, GAMES, LINKS, PLAY_URL, CINE_URL  # noqa: E402
+from contenido import T, HISTORY, GAMES, LINKS, PUZZLES, PLAY_URL, CINE_URL  # noqa: E402
 
 OUT = os.path.join(HERE, "out")
 PRIVACY = "https://pabloprietorecio-afk.github.io/AChessWay-Privacy/"
@@ -29,11 +29,30 @@ def games_data(lang):
     return out
 
 
+def puzzles_data(lang):
+    raw = json.load(open(os.path.join(HERE, "datos", "problemas.json"), encoding="utf-8"))
+    out = []
+    for p in raw:
+        steps = []
+        for s in p["steps"]:
+            b = chess.Board(s["fen"])
+            b.push_uci(s["uci"])
+            steps.append({**s, "after": b.fen()})
+        out.append({**p, "steps": steps, "text": PUZZLES[p["id"]][lang]})
+    return out
+
+
 def page(lang):
     t = T[lang]
     root = "" if lang == "es" else "../"
     a = root + "assets/"
-    data = {"t": {k: v for k, v in t.items() if isinstance(v, str)}, "games": games_data(lang)}
+    data = {"t": {k: v for k, v in t.items() if isinstance(v, str)}, "games": games_data(lang), "assets": a,
+            "puzzles": puzzles_data(lang)}
+    pz = "\n".join(
+        f'<article class="puzzle" data-id="{e(p["id"])}"><header><span class="theme">{e(p["text"]["theme"])}</span>'
+        f'<a class="src" href="{e(p["game"])}" rel="noopener" target="_blank">{e(t["pz_from"])} · {e(t["pz_game"])}</a></header>'
+        f'<div class="acw-board-host"></div><p class="note" aria-live="polite"></p><div class="actions"></div></article>'
+        for p in data["puzzles"])
     # La partida de la Ópera, para la portada, con su jugador por nombre.
     hist = "\n".join(
         f'<li><span class="yr">{e(h["year"])}</span><div><h3>{e(h[lang][0])}</h3><p>{e(h[lang][1])}</p>'
@@ -60,7 +79,7 @@ def page(lang):
 <header class="top"><div class="wrap">
   <a class="brand" href="./"><img src="{a}img/icono.png" alt=""><span>A Chess Way</span></a>
   <nav aria-label="{e(t["title"].split(" · ")[0])}">
-    <a href="#demo">{e(t["nav_demo"])}</a><a href="#historia">{e(t["nav_history"])}</a><a href="#partidas">{e(t["nav_games"])}</a><a href="#cine">{e(t["nav_cine"])}</a><a href="#enlaces">{e(t["nav_links"])}</a>
+    <a href="#problemas">{e(t["nav_puzzles"])}</a><a href="#demo">{e(t["nav_demo"])}</a><a href="#historia">{e(t["nav_history"])}</a><a href="#partidas">{e(t["nav_games"])}</a><a href="#cine">{e(t["nav_cine"])}</a><a href="#enlaces">{e(t["nav_links"])}</a>
   </nav>
   <a class="lang" href="{alt_href}" hreflang="{t["other"]}">{e(t["other_label"])}</a>
 </div></header>
@@ -92,6 +111,11 @@ def page(lang):
     <img src="{a}img/pc-problema.jpg" alt="{e(t["shots_alt_problem"])}" loading="lazy" width="1600" height="900">
   </div>
   <div class="feats">{feats}</div>
+</div></section>
+
+<section class="band" id="problemas"><div class="wrap">
+  <div class="intro"><h2>{e(t["pz_h2"])}</h2><p>{e(t["pz_p"])}</p></div>
+  <div class="puzzles">{pz}</div>
 </div></section>
 
 <section class="band" id="demo"><div class="wrap">

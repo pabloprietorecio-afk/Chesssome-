@@ -27,6 +27,17 @@ T = {
   "fb_even": "Con {mv} la ventaja se esfuma. Busca una jugada que obligue.",
   "fb_bad": "{mv} pierde la ventaja. Prueba otra.",
   "fb_illegal": "Esa jugada no es legal aquí.",
+  "nav_puzzles": "Problemas",
+  "pz_h2": "Dos problemas de la app",
+  "pz_p": "Salen de partidas reales (base pública de Lichess) y vienen de la misma colección que la app. Primero mueve el rival; después te toca a ti.",
+  "pz_ok": "¡Bien!", "pz_done": "¡Resuelto!",
+  "pz_reply": "Las negras responden {mv}.", "pz_again": "Te vuelve a tocar.",
+  "pz_mated": "Cuidado: tras {mv} el rival te da mate. Mira qué amenaza.",
+  "pz_mate_too": "Con {mv} también hay mate en {n}, pero hay uno más rápido.",
+  "pz_better": "{mv} no es mala, pero hay algo mucho más fuerte. Busca una jugada que obligue.",
+  "pz_even": "Con {mv} la ventaja se esfuma. Prueba con un jaque, una captura o una amenaza.",
+  "pz_bad": "{mv} pierde. Fíjate en lo que amenaza el rival.",
+  "pz_from": "Problema de Lichess (CC0)", "pz_game": "ver la partida",
   "app_h2": "Lo que tendrás en la app",
   "app_items": [
     ["Problemas de partidas reales", "330 problemas sacados de partidas de verdad (base pública de Lichess), por niveles y con su explicación paso a paso."],
@@ -74,6 +85,17 @@ T = {
   "fb_even": "After {mv} the advantage is gone. Look for a forcing move.",
   "fb_bad": "{mv} throws the advantage away. Try another.",
   "fb_illegal": "That move isn't legal here.",
+  "nav_puzzles": "Puzzles",
+  "pz_h2": "Two puzzles from the app",
+  "pz_p": "They come from real games (Lichess public database), from the same collection as the app. Your opponent moves first; then it's your turn.",
+  "pz_ok": "Good!", "pz_done": "Solved!",
+  "pz_reply": "Black replies {mv}.", "pz_again": "Your move again.",
+  "pz_mated": "Careful: after {mv} your opponent mates you. Look at what they threaten.",
+  "pz_mate_too": "{mv} also mates in {n}, but there's a faster one.",
+  "pz_better": "{mv} isn't bad, but there's something much stronger. Look for a forcing move.",
+  "pz_even": "After {mv} the advantage is gone. Try a check, a capture or a threat.",
+  "pz_bad": "{mv} loses. Look at what your opponent threatens.",
+  "pz_from": "Lichess puzzle (CC0)", "pz_game": "see the game",
   "app_h2": "What you get in the app",
   "app_items": [
     ["Puzzles from real games", "330 puzzles from real games (Lichess public database), by level and explained step by step."],
@@ -174,3 +196,28 @@ LINKS = [
  {"href": "https://stockfishchess.org", "es": ["Stockfish", "El motor de ajedrez libre más fuerte."], "en": ["Stockfish", "The strongest free chess engine."]},
  {"href": "https://www.computerhistory.org/chess/", "es": ["Computer History Museum", "Exposición sobre la historia del ajedrez por ordenador (en inglés)."], "en": ["Computer History Museum", "Exhibit on the history of computer chess."]},
 ]
+
+# Problemas: textos de cada paso. Las jugadas y que sean las mejores están comprobados en
+# tools/verificar_problemas.py → datos/problemas.json; los hechos de las explicaciones, con python-chess.
+PUZZLES = {
+ "b7Hv2": {
+  "es": {"theme": "Ataque doble",
+         "q": "Juegan las blancas. Cuidado: las negras amenazan mate con Dxg2. ¿Qué jugarías?",
+         "steps": ["De3+ da jaque al rey y, a la vez, ataca la torre de f2: un ataque doble.",
+                   "Dxf2 gana la torre. Y se acabó la amenaza: sin la torre, Dxg2 ya no es mate."]},
+  "en": {"theme": "Fork",
+         "q": "White to move. Careful: Black threatens mate with Qxg2. What would you play?",
+         "steps": ["Qe3+ checks the king and attacks the rook on f2 at the same time: a fork.",
+                   "Qxf2 wins the rook. And the threat is gone: without the rook, Qxg2 is no longer mate."]},
+ },
+ "Zj9jV": {
+  "es": {"theme": "Atracción",
+         "q": "Juegan las blancas. El rey negro parece bien protegido. ¿Qué jugarías?",
+         "steps": ["Dxh7+: entregas la dama para atraer al rey a h7. Las negras no tienen otra jugada.",
+                   "Th4 es mate. La torre da jaque por la columna h; g8 lo tapa su propia torre, g7 su peón, y tu peón de f5 controla g6."]},
+  "en": {"theme": "Attraction",
+         "q": "White to move. Black's king looks safe. What would you play?",
+         "steps": ["Qxh7+: you give up the queen to drag the king to h7. Black has no other move.",
+                   "Rh4 is mate. The rook checks along the h-file; g8 is blocked by Black's own rook, g7 by a pawn, and your pawn on f5 covers g6."]},
+ },
+}
