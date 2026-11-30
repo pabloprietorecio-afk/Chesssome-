@@ -27,12 +27,49 @@ func _run() -> void:
 	var titles: Array = []
 	for it: Array in demo._home_items():
 		titles.append(str(it[2]))
-	_ok(not titles.has("Campeonato") and not titles.has("Partida online") and not titles.has("Modo Kids"), "inicio sin campeonato, online ni Kids (%s)" % str(titles))
-	_ok(titles.has("Jugar una partida") and titles.back() == "La app completa", "con partida y, al final, la app completa")
-	demo._open_full_app()
+	_ok(titles.has("Campeonato") and titles.has("Partida online") and titles.back() == "La app completa", "se ven todas las opciones y, al final, la app completa (%s)" % str(titles))
+	# Lo de la app completa se puede mirar, pero al empezarlo sale la ventana de Google Play.
+	demo._open_campeonato()
 	await process_frame
-	_ok(demo.confirm_node != null and is_instance_valid(demo.confirm_node), "la app completa abre su ventana")
+	_ok(demo.confirm_node != null and is_instance_valid(demo.confirm_node) and demo.progress_kind != "campeonato", "campeonato: ventana de la app completa")
 	demo._close_confirm()
+	demo._open_online_home()
+	await process_frame
+	_ok(demo.confirm_node != null and is_instance_valid(demo.confirm_node) and demo.progress_kind != "online", "online: ventana de la app completa")
+	demo._close_confirm()
+	var hard := -1
+	var medio1 := -1
+	for i in Bot.LEVELS.size():
+		if str(Bot.LEVELS[i]["name"]) == "Difícil" and int(Bot.LEVELS[i]["sub"]) == 1:
+			hard = i
+		if str(Bot.LEVELS[i]["name"]) == "Medio" and int(Bot.LEVELS[i]["sub"]) == 1:
+			medio1 = i
+	var runs: int = demo.run_id
+	demo._start_game({"level": hard}, 0)
+	await process_frame
+	_ok(demo.run_id == runs and demo.confirm_node != null, "rival Difícil 1: no empieza, sale la ventana")
+	demo._close_confirm()
+	demo._start_game({"level": medio1}, 0)
+	await process_frame
+	_ok(demo.run_id == runs + 1 and demo.mode == "game", "rival Medio 1: empieza la partida")
+	demo._go_home_now()
+	# Visita guiada del tablero: corre, cambia el tablero y al saltarla vuelve a lo elegido.
+	demo._demo_tour(true)
+	for i in 30:
+		await process_frame
+	await create_timer(5.0).timeout
+	_ok(demo._tour_card != null, "la visita guiada se ve")
+	demo._tour_end()
+	await create_timer(0.4).timeout
+	_ok(demo._tour_card == null and demo.view.board.piece_set == demo.piece_set, "al saltarla vuelve a las piezas elegidas (%s)" % demo.view.board.piece_set)
+	# Entera: acaba sola y deja las piezas sencillas sobre metal, como estaban.
+	demo.piece_set = "simple"
+	demo.board_style = "metal"
+	demo._sync_piece_set()
+	demo.view.set_board_style("metal", demo.board_outline)
+	demo._demo_tour(true)
+	await create_timer(26.0).timeout
+	_ok(demo._tour_card == null and demo.view.board.piece_set == "simple" and demo.view.board.style == "metal", "la visita entera acaba sola y vuelve a sencillas sobre metal (%s, %s)" % [demo.view.board.piece_set, demo.view.board.style])
 
 	# Trabajo en segundo plano: con hilos, un hilo; el resultado llega igual por call_deferred.
 	var got := []
