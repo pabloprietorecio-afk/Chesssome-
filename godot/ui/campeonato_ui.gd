@@ -604,7 +604,7 @@ static func game_tag(d: Variant, key: String, id: String, thinking: bool, side: 
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 2)
 	col.add_child(d._line(str(rival.get("name", "")), d.F_SUB, d._c("ink"), d.font_semibold))
-	var sub := Loc.t("Bot · pensando…") if thinking else Loc.f("Bot · Elo %d", int(rival.get("elo", 0)))
+	var sub := Loc.t("Bot · pensando…") if thinking else Loc.t("Bot")
 	col.add_child(d._line(sub, d.F_CAP, d._c("accent_text") if thinking else d._c("quiet"), d.font_medium))
 	row.add_child(col)
 	var quiet := mute_button(d, minf(side * 0.62, 72.0))
@@ -1074,7 +1074,7 @@ static func _rival_card(d: Variant, layer: Control, key: String, m: Dictionary, 
 	chips.add_theme_constant_override("v_separation", 10)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var lv := int(m["level"])
-	chips.add_child(d._chip(Loc.f("Bot · Elo %d", int(rival.get("elo", 0))), Color(1, 1, 1, 0.92), Color("22222a"), "bot"))
+	chips.add_child(d._chip(Loc.t("Bot"), Color(1, 1, 1, 0.92), Color("22222a"), "bot"))
 	var clock: Array = m["clock"]
 	chips.add_child(d._chip("%d+%d" % [int(clock[0]), int(clock[1])], Color(1, 1, 1, 0.92), Color("22222a"), "clock"))
 	chips.add_child(d._chip("Juegas con blancas" if int(m["color"]) == 0 else "Juegas con negras", Color(1, 1, 1, 0.92), Color("22222a"), "sun" if int(m["color"]) == 0 else "moon"))

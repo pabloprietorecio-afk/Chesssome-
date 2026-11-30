@@ -17,13 +17,14 @@ func _initialize() -> void:
 	var groups := _buttons(demo.progress, Bot.GROUPS)
 	_ok(groups.size() == 5, "cinco niveles en «Jugar una partida» (%d)" % groups.size())
 
-	# Medio: ventana con Medio 1, 2 y 3, su Elo y «Cancelar».
+	# Medio: ventana con Medio 1, 2 y 3, de más fácil a más difícil (sin Elo) y «Cancelar».
 	groups[2].emit_signal("pressed")
 	await _frames(3)
 	_ok(demo.confirm_node != null and is_instance_valid(demo.confirm_node), "tocar «Medio» abre la ventana de subniveles")
 	var subs := _buttons(demo.confirm_node, ["Medio 1", "Medio 2", "Medio 3"])
 	_ok(subs.size() == 3, "con Medio 1, 2 y 3 (%d)" % subs.size())
-	_ok(_has_text(demo.confirm_node, Loc.f("Elo %d", Bot.level_elo(2))), "cada uno con su Elo (Medio 3: %d)" % Bot.level_elo(2))
+	_ok(_has_text(demo.confirm_node, Loc.t("El más fácil del grupo.")) and _has_text(demo.confirm_node, Loc.t("El más difícil del grupo.")), "de más fácil a más difícil")
+	_ok(not _has_text(demo.confirm_node, Loc.f("Elo %d", Bot.level_elo(2))) and not _has_text(demo.progress, Loc.f("Elo %d–%d", [Bot.level_elo(10), Bot.level_elo(2)])), "sin el Elo de los motores (se confundía con el de las personas)")
 	var cancel := _buttons(demo.confirm_node, ["Cancelar"])
 	_ok(cancel.size() == 1, "y «Cancelar»")
 	cancel[0].emit_signal("pressed")

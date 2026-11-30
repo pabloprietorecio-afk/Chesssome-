@@ -6852,22 +6852,9 @@ func _level_groups() -> Array:
 var game_sublevels := {}
 
 
-## «Elo 1200–1590» de un grupo (solo con los subniveles medidos).
-func _group_elo_span(g: int) -> String:
-	var elos: Array = []
-	for lv: int in Bot.group_levels(g):
-		if Bot.level_elo(lv) < 0:
-			return ""
-		elos.append(Bot.level_elo(lv))
-	if elos.is_empty():
-		return ""
-	if elos.size() == 1:
-		return Loc.f("Elo %d", int(elos[0]))
-	return Loc.f("Elo %d–%d", [int(elos[0]), int(elos[-1])])
-
-
-## Al tocar un nivel: sus subniveles, con su Elo, en una ventana semitransparente con «Cancelar». Un nivel de un
-## solo escalón («Muy difícil») empieza directamente.
+## Al tocar un nivel: sus subniveles, de más fácil a más difícil, en una ventana semitransparente con «Cancelar».
+## Sin el Elo medido (30 nov 2026, decisión de Pablo): es de la escala de los motores y se confundía con el Elo de
+## las personas. Un nivel de un solo escalón («Muy difícil») empieza directamente.
 func _pick_sublevel(g: int) -> void:
 	# «Experto» (Stockfish) es de Premium.
 	if g == Bot.APP_GROUPS and not Premium.active():
@@ -6880,9 +6867,9 @@ func _pick_sublevel(g: int) -> void:
 		return
 	var column := _popup(Loc.t(str(Bot.GROUPS[g])), Loc.t("Elige un subnivel."))
 	var last := int(game_sublevels.get(str(g), -1))
-	for lv: int in levels:
-		var elo := Bot.level_elo(lv)
-		var text := Loc.f("Elo %d", elo) if elo >= 0 else Loc.t("Elo por medir")
+	for i in levels.size():
+		var lv := int(levels[i])
+		var text := Loc.t("El más fácil del grupo.") if i == 0 else (Loc.t("El más difícil del grupo.") if i == levels.size() - 1 else Loc.t("Un paso más difícil."))
 		if Bot.uses_stockfish(lv) and Bot.sf_elo(lv) == 0:
 			text = Loc.t("Fuerza máxima: no cuenta para tu nivel")
 		var icon := "check" if lv == last else str(GROUP_ICONS[g])
@@ -6890,7 +6877,6 @@ func _pick_sublevel(g: int) -> void:
 			_close_confirm()
 			_start_level(lv))
 		column.add_child(b)
-	column.add_child(_para(Loc.f("Elo medido contra %s: escala de motores, no Elo FIDE.", "Stockfish"), F_FOOT, _c("quiet"), font_regular))
 	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
 	column.add_child(_button("back", "Cancelar", _close_confirm, _c("field"), _c("ink"), opts))
 
@@ -6932,9 +6918,6 @@ func _open_game_setup(ask: bool = false) -> void:
 	# Los cinco grupos de siempre (y «Experto» con Stockfish); cada uno abre sus subniveles (Bot.group_levels).
 	for g: int in _level_groups():
 		var text := Loc.t(str(GAME_LEVEL_TEXT[g]))
-		var span := _group_elo_span(g)
-		if span != "":
-			text += "\n" + span
 		body.add_child(_option_button(str(GROUP_ICONS[g]), str(GROUP_TINTS[g]), str(Bot.GROUPS[g]), text, _pick_sublevel.bind(g)))
 		body.add_child(_spacer(14.0))
 	body.add_child(_spacer(10.0, true))
@@ -7005,9 +6988,6 @@ func _open_level_picker() -> void:
 	var column := _popup(Loc.t("Elige el nivel del rival"), "")
 	for g: int in _level_groups():
 		var text := Loc.t(str(GAME_LEVEL_TEXT[g]))
-		var span := _group_elo_span(g)
-		if span != "":
-			text += "\n" + span
 		column.add_child(_option_button(str(GROUP_ICONS[g]), str(GROUP_TINTS[g]), str(Bot.GROUPS[g]), text, _pick_sublevel.bind(g)))
 	column.add_child(_button("back", "Cancelar", _close_confirm, _c("field"), _c("ink"), {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}))
 
