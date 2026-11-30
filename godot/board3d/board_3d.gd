@@ -800,6 +800,10 @@ func set_theme(theme_name: String) -> void:
 		_env.ambient_light_energy = 0.42
 		_key.light_color = Color("fff0dc") if dark else Color("fff5e6")
 		_key.light_energy = 0.9 if dark else 0.76
+		if OS.has_feature(WEB):
+			# Navegador (compatibilidad): las luces suman de más y las casillas claras se quedaban casi blancas.
+			_env.ambient_light_energy = 0.3
+			_key.light_energy = 0.9 if dark else 0.6
 		_fill.light_color = Color("9db4ff") if dark else Color("cfe0ff")
 		_fill.light_energy = 0.2 if dark else 0.16
 		_rim_light.light_energy = 0.0
@@ -807,6 +811,9 @@ func set_theme(theme_name: String) -> void:
 		# Casillas con cuerpo: las claras no llegan al blanco, para que las piezas de marfil destaquen sobre ellas.
 		var light_sq := Color("bfcfea") if dark else Color("bdcdea")
 		var dark_sq := Color("6481b5") if dark else Color("6683b7")
+		if OS.has_feature(WEB):
+			light_sq = light_sq.darkened(0.1)
+			dark_sq = dark_sq.darkened(0.08)
 		_squares_mat.set_shader_parameter("light_sq", light_sq)
 		_squares_mat.set_shader_parameter("dark_sq", dark_sq)
 		# Claras: marfil limpio. Oscuras: azul tinta con el canto más claro.
