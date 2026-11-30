@@ -79,7 +79,7 @@ func _init() -> void:
 						generic += 1
 				else:
 					seen += 1
-					var problem := _check_entry(q, m, entry, w, moves.slice(i + 1))
+					var problem := _check_huidas(q, m, entry, w) if entry.has("h") else _check_entry(q, m, entry, w, moves.slice(i + 1))
 					if problem != "":
 						bad.append("%s/%d: %s" % [p["id"], i, problem])
 					if MoveWhy.has_better_defense(q, m):
@@ -91,6 +91,22 @@ func _init() -> void:
 	_ok(bad.is_empty(), "todas las respuestas analizadas cuadran con el tablero y no afirman de más (%d mal)" % bad.size())
 	_ok(seen >= 150, "hay análisis de las respuestas con pocas jugadas (%d)" % seen)
 	_ok(with_better.size() <= 3, "son raras las respuestas de la solución que no eran la mejor defensa (%d)" % with_better.size())
+
+	# «¿Y por qué no pone a salvo la dama?» con el análisis de Stockfish (problema WHkBk, Pablo, 30-11): antes, con una
+	# búsqueda corta, decía que tras Dd4 y Dc5 bastaba Ae5, que no gana nada; lo que gana es Dd2 y De5 (ataque de mate).
+	var wh := Chess.from_fen("1k2r3/1pp5/p6p/3P2q1/1P6/P2P1BbP/2P2QP1/R4K2 w - - 1 2")
+	var whe := MoveWhy.explain(wh, wh.find_uci("f2g3"), 1, "reply", ["g5g3"])
+	var wht := _text(whe)
+	print("   [WHkBk] ", wht)
+	_ok(wht.contains("No tiene casilla segura: en e3, d2, b6 y e1 se la comen (Dxe3, Dxd2, cxb6, Txe1+)"), "WHkBk: donde se la comen, juntas")
+	_ok(wht.contains("si va a d4, Dd2 y llega el mate") and wht.contains("si va a c5, De5 y llega el mate") and wht.contains("si va a g1, De5 y llega el mate"), "WHkBk: d4, c5 y g1, con la jugada de Stockfish")
+	_ok(not wht.contains("Ae5") and not wht.contains("tampoco se salva"), "WHkBk: sin el Ae5 equivocado")
+	# Stockfish (profundidad 20) ve Te1 un poco mejor que Dxg3: no se dice «es lo que menos pierde».
+	_ok(wht.contains("Con Dxg3, al menos se lleva tu alfil a cambio de la dama.") and not wht.contains("menos pierde"), "WHkBk: y por qué Dxg3, sin afirmar de más")
+	var wh_hidden := _text(MoveWhy.explain(wh, wh.find_uci("f2g3"), 1, "reply", ["g5g3"], false))
+	_ok(not wh_hidden.contains("a cambio"), "WHkBk sin resolver: no cuenta que a la dama se la comen después")
+	# Ninguna explicación usa ya la frase que se rellenaba con la búsqueda corta.
+	_ok(not FileAccess.get_file_as_string("res://core/move_why.gd").contains("tampoco se salva"), "la frase «tampoco se salva … pierde aún más» ya no existe")
 
 	# La continuación que coincide con la jugada siguiente de la solución no se dice (sería dar la respuesta).
 	var fork := Chess.from_fen("Qbq3k1/5pp1/2p4p/2PpP3/3P1B2/5N1P/4nPP1/6K1 w - - 4 35")
@@ -225,6 +241,48 @@ func _check_entry(q: Chess, m: int, entry: Dictionary, w: Dictionary, rest: Arra
 							same_move = true
 					if same_move:
 						return "da la jugada siguiente de la solución"
+	return ""
+
+
+## Comprueba una respuesta con las huidas de una pieza en peligro analizadas («h»): que el análisis cuadre con el
+## tablero y que cada «si va a X, Y …» diga la respuesta de Stockfish y lo que pasa de verdad. "" si todo cuadra.
+func _check_huidas(q: Chess, m: int, entry: Dictionary, w: Dictionary) -> String:
+	if str(entry["j"]) != Chess.uci(m):
+		return "la jugada analizada (%s) no es la de la solución" % entry["j"]
+	var target := Chess.sq_index(str(entry["t"]))
+	var known := {}
+	for h: Array in entry["h"]:
+		var alt := q.find_uci(str(h[0]))
+		if alt < 0 or Chess.move_from(alt) != target or alt == m:
+			return "huida ilegal, de otra pieza o repetida: %s" % h[0]
+		if q.after(alt).find_uci(str(h[2][0])) < 0:
+			return "la continuación de %s no es legal" % h[0]
+		known[str(h[0])] = h
+	for alt in q.legal_moves():
+		if Chess.move_from(alt) == target and alt != m and not known.has(Chess.uci(alt)):
+			return "falta la huida %s" % Chess.uci(alt)
+	var t := _text(w)
+	if (t.contains("la que menos pierde") or t.contains("lo que menos pierde")) and str(entry.get("b", "")) != Chess.uci(m):
+		return "dice que es lo que menos pierde y la mejor del motor es otra (%s)" % entry.get("b", "")
+	if not t.contains("No tiene casilla segura"):
+		return ""
+	for k: String in known:
+		var h: Array = known[k]
+		if DefenseData.compare(entry["v"], h[1]) >= 0:
+			return "dice que no tiene casilla segura y en %s aguantaba igual" % k
+		var alt := q.find_uci(k)
+		var a := q.after(alt)
+		var r := a.find_uci(str(h[2][0]))
+		var sq := Chess.sq_name(Chess.move_to(alt))
+		var head := "si va a %s, %s" % [sq, SanEs.san(a, r)]
+		if not t.contains("si va a %s," % sq):
+			continue  # una de «las demás casillas»
+		if not t.contains(head) and not t.contains("si va a %s, queda todavía peor" % sq):
+			return "la respuesta a %s no es la de Stockfish (%s)" % [k, head]
+		if t.contains(head + " es jaque mate") and not a.after(r).is_checkmate():
+			return "«es jaque mate» tras %s y no lo es" % k
+		if (t.contains(head + " se la come") or t.contains(head + " se lo come")) and Chess.move_to(r) != Chess.move_to(alt):
+			return "«se la come» tras %s y la respuesta no come ahí" % k
 	return ""
 
 

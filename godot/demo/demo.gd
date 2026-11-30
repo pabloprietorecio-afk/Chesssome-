@@ -14007,18 +14007,27 @@ func _detail_line_open() -> void:
 	detail_line_san = [SanEs.san(pos, m)]
 	detail_line_fen = pos.fen()
 	var p := pos.after(m)
-	var bot := Bot.new(4)
-	bot.exact = true
-	bot.time_cap = 0.2
-	for k in 5:
-		if p.legal_moves().is_empty():
-			break
-		var r := bot.choose(p)
-		if r < 0:
-			break
-		detail_line.append(Chess.uci(r))
-		detail_line_san.append(SanEs.san(p, r))
-		p.apply(r)
+	# La continuación de Stockfish, si el análisis se hizo con él (best_line); si no, la del rival de la app.
+	var sf_line := GameDetail.legal_line(pos, e.get("best_line", []), 6)
+	if sf_line.size() >= 2 and str(sf_line[0]) == Chess.uci(m):
+		for u: Variant in sf_line.slice(1):
+			var r := p.find_uci(str(u))
+			detail_line.append(str(u))
+			detail_line_san.append(SanEs.san(p, r))
+			p.apply(r)
+	else:
+		var bot := Bot.new(4)
+		bot.exact = true
+		bot.time_cap = 0.2
+		for k in 5:
+			if p.legal_moves().is_empty():
+				break
+			var r := bot.choose(p)
+			if r < 0:
+				break
+			detail_line.append(Chess.uci(r))
+			detail_line_san.append(SanEs.san(p, r))
+			p.apply(r)
 	view.board.set_arrows([])
 	view.board.set_badge(-1, "")
 	_actions_mode = ""

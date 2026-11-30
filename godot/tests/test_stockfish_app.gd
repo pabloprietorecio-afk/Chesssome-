@@ -52,6 +52,10 @@ func _initialize() -> void:
 	var pre_ce4 := GameDetail.pre_from_engine(pos_ce4, pos_ce4.find_uci("c3e4"), ce4_a, ce4_b, 1500.0)
 	var e_ce4 := GameDetail.entry(null, pos_ce4, pos_ce4.find_uci("c3e4"), 0, 30, 0.6, pre_ce4)
 	_ok(e_ce4["verdict"] == GameDetail.MISTAKE or e_ce4["verdict"] == GameDetail.BLUNDER, "y en el análisis de la partida: %s" % e_ce4["verdict"])
+	# «Ver cómo seguiría» la mejor: la línea de Stockfish (comprobada jugada a jugada), no una rehecha por el rival de
+	# la app con una búsqueda de 0,2 s (Pablo, 30-11: nada de variantes que Stockfish no da por buenas).
+	_ok(e_ce4.get("best_line", []) == ["e2e3", "f5c2", "e3e7", "c2b2"], "la mejor con la línea de Stockfish: %s" % str(e_ce4.get("best_line", [])))
+	_ok(GameDetail.legal_line(pos_ce4, ["e2e3", "f5c2", "a1a8"], 6) == ["e2e3", "f5c2"], "la línea se corta en la primera jugada ilegal")
 	_ok(absf(CoachAI.expected(0.0, 0, 1500.0) - 50.0) < 1.5 and CoachAI.expected(300.0, 0, 1500.0) > CoachAI.expected(100.0, 0, 1500.0), "curva de puntos esperados cargada")
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
