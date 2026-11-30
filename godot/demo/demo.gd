@@ -8967,7 +8967,7 @@ func _start_unit_game(unit_id: String) -> void:
 
 ## Empieza una partida. color: 0 blancas, 1 negras, −1 lo elegido en la página (con «Al azar»).
 func _start_game(cfg: Dictionary, color: int) -> void:
-	if Edicion.demo() and not cfg.has("unit") and float(Bot.LEVELS[clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)].get("elo", 9999.0)) > DEMO_MAX_ELO:
+	if Edicion.demo() and str(cfg.get("unit", "")) == "" and float(Bot.LEVELS[clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)].get("elo", 9999.0)) > DEMO_MAX_ELO:
 		_open_full_app("nivel")
 		return
 	detail_from_over = false
@@ -9129,7 +9129,7 @@ func _game_bot_turn() -> void:
 	if Bot.uses_stockfish(game_bot.level) and str(game.get("variant", "")) == "" and local_engine.available():
 		_game_sf_turn(pos, my_run, started)
 		return
-	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started))
+	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 
 
 ## Rival «Experto»: juega Stockfish del móvil con su Elo. Si falla, el rival de la app.
@@ -9142,7 +9142,7 @@ func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 		return
 	var m := pos.find_uci(uci)
 	if m < 0:
-		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started))
+		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 		return
 	_game_bot_done(pos, m, my_run, started)
 
@@ -9236,6 +9236,14 @@ func _sync_keep_screen(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _blocked_ms > 0.0:
+		delta = maxf(0.0, delta - _blocked_ms / 1000.0)
+		_blocked_ms = 0.0
+	if _blocked_bot_ms > 0.0:
+		if mode == "game" and game_clocked and not bool(game.get("online", false)) and game_state != "over":
+			game_clock[1 - game_color] = maxf(0.0, float(game_clock[1 - game_color]) - _blocked_bot_ms)
+			_show_clocks()
+		_blocked_bot_ms = 0.0
 	ads.tick(delta)
 	_sync_keep_screen(delta)
 	if not film.is_empty():
@@ -11743,13 +11751,28 @@ static func _threads_ok() -> bool:
 	return not OS.has_feature("web") or OS.has_feature("threads")
 
 
-func _spawn(work: Callable) -> Thread:
+func _spawn(work: Callable, bot_clock: bool = false) -> Thread:
 	if _threads_ok():
 		var t := Thread.new()
 		t.start(work)
 		return t
-	work.call_deferred()
+	_run_blocking.call_deferred(work, bot_clock)
 	return null
+
+
+## Sin hilos, el trabajo para la pantalla: lo que tarda no puede contar en el reloj de quien tenga el turno en el
+## fotograma siguiente (sería el jugador). Se descuenta de ese fotograma y, si pensaba el rival, va a su reloj.
+var _blocked_ms := 0.0
+var _blocked_bot_ms := 0.0
+
+
+func _run_blocking(work: Callable, bot_clock: bool) -> void:
+	var t0 := Time.get_ticks_usec()
+	work.call()
+	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	_blocked_ms += ms
+	if bot_clock:
+		_blocked_bot_ms += ms
 
 
 func _stop_game_thread() -> void:

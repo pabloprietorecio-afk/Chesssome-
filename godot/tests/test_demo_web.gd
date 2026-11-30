@@ -45,9 +45,13 @@ func _run() -> void:
 		if str(Bot.LEVELS[i]["name"]) == "Medio" and int(Bot.LEVELS[i]["sub"]) == 1:
 			medio1 = i
 	var runs: int = demo.run_id
-	demo._start_game({"level": hard}, 0)
+	demo._start_level(hard)
 	await process_frame
-	_ok(demo.run_id == runs and demo.confirm_node != null, "rival Difícil 1: no empieza, sale la ventana")
+	_ok(demo.run_id == runs and demo.confirm_node != null, "rival Difícil 1 (desde la lista de niveles): no empieza, sale la ventana")
+	demo._close_confirm()
+	demo._start_level(Bot.LEVELS.size() - 1)
+	await process_frame
+	_ok(demo.run_id == runs and demo.confirm_node != null, "el nivel más alto tampoco")
 	demo._close_confirm()
 	demo._start_game({"level": medio1}, 0)
 	await process_frame
@@ -78,6 +82,9 @@ func _run() -> void:
 		t.wait_to_finish()
 	await process_frame
 	_ok(got == [1], "el trabajo en segundo plano se hace (%s)" % ("hilo" if t != null else "sin hilos"))
+	# Sin hilos (la web): lo que tarda el rival va a su reloj, no al del jugador.
+	demo._run_blocking(func() -> void: OS.delay_msec(120), true)
+	_ok(demo._blocked_ms >= 110.0 and demo._blocked_bot_ms >= 110.0, "sin hilos se apunta lo que tardó el rival (%.0f ms)" % demo._blocked_bot_ms)
 	demo.queue_free()
 
 	print("%d/%d comprobaciones" % [hechos - fallos, hechos])
