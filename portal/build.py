@@ -177,6 +177,13 @@ def main():
     open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(page("es"))
     open(os.path.join(OUT, "en", "index.html"), "w", encoding="utf-8").write(page("en"))
     open(os.path.join(OUT, ".nojekyll"), "w").close()
+    # Buscadores: Google Search Console (verificación por archivo, propiedad https://achessway.com/), robots y mapa.
+    open(os.path.join(OUT, "googlece1890a690dbbe71.html"), "w").write("google-site-verification: googlece1890a690dbbe71.html")
+    open(os.path.join(OUT, "robots.txt"), "w").write("User-agent: *\nAllow: /\n\nSitemap: https://achessway.com/sitemap.xml\n")
+    urls = [("https://achessway.com/", "es"), ("https://achessway.com/en/", "en")]
+    alts = "".join(f'<xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for u, l in urls)
+    body = "".join(f"<url><loc>{u}</loc>{alts}</url>" for u, _ in urls) + "<url><loc>https://achessway.com/demo/</loc></url><url><loc>https://achessway.com/cine/</loc></url>"
+    open(os.path.join(OUT, "sitemap.xml"), "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' + body + "</urlset>\n")
     print("portal en", OUT)
 
 
