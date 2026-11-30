@@ -179,6 +179,13 @@ def main():
     open(os.path.join(OUT, ".nojekyll"), "w").close()
     # Buscadores: Google Search Console (verificación por archivo, propiedad https://achessway.com/), robots y mapa.
     open(os.path.join(OUT, "googlece1890a690dbbe71.html"), "w").write("google-site-verification: googlece1890a690dbbe71.html")
+    # Portada del repositorio público de la web (pabloprietorecio-afk/achessway-web), que GitHub muestra al entrar en él.
+    open(os.path.join(OUT, "README.md"), "w").write(
+        "# achessway.com\n\n"
+        "Web pública de A Chess Way, ya compilada: portal (raíz y `/en/`), demo 3D (`/demo/`), cine de finales (`/cine/`) y\n"
+        "prototipo de pruebas (`/app/`). Se publica con GitHub Pages desde la rama `main`.\n\n"
+        "No se edita a mano: la actualizan los flujos automáticos del repositorio del proyecto (portal, demo y prototipo),\n"
+        "que publican aquí con el secreto `WEB_DEPLOY_TOKEN`.\n")
     open(os.path.join(OUT, "robots.txt"), "w").write("User-agent: *\nAllow: /\n\nSitemap: https://achessway.com/sitemap.xml\n")
     urls = [("https://achessway.com/", "es"), ("https://achessway.com/en/", "en")]
     alts = "".join(f'<xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for u, l in urls)
