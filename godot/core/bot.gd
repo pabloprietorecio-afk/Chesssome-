@@ -146,6 +146,10 @@ const TT_LOWER := 1
 const TT_UPPER := 2
 const TT_MAX := 200000
 var _deadline := 0
+## Navegador (demo web, sin hilos y más lento): profundidad que se acaba siempre aunque pase el tiempo de
+## pensar, para que el nivel juegue como está medido. Como mucho REACH_MS. 0: como siempre.
+var reach_depth := 0
+const REACH_MS := 4000
 var _stopped := false
 ## Ruido fijo por jugada de la raíz (se sortea una vez por decisión): un error humano, no temblor.
 var _noise := {}
@@ -173,7 +177,8 @@ func choose(pos: Chess) -> int:
 	var think := float(cfg["think"])
 	if time_cap > 0.0:
 		think = minf(think, time_cap)
-	_deadline = Time.get_ticks_msec() + int(think * 1000.0)
+	var start := Time.get_ticks_msec()
+	_deadline = start + int(think * 1000.0)
 	_noise = {}
 	var noise := 0 if exact else int(cfg["noise"])
 	for m in moves:
@@ -192,6 +197,7 @@ func choose(pos: Chess) -> int:
 	var best := moves[0]
 	var ordered := _order(pos, moves, int((_tt.get(_key(pos), [0, 0, 0, -1]) as Array)[3]))
 	for depth in range(1, int(cfg["depth"]) + 1):
+		_deadline = maxi(start + int(think * 1000.0), start + REACH_MS) if depth <= reach_depth else start + int(think * 1000.0)
 		var alpha := -INF_SCORE
 		var found := -1
 		for m in ordered:

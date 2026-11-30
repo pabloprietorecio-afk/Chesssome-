@@ -9126,7 +9126,8 @@ func _game_bot_turn() -> void:
 	if game_clocked:
 		game_bot.time_cap = maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8)
 	if not _threads_ok():
-		game_bot.time_cap = minf(game_bot.time_cap, WEB_BOT_CAP) if game_bot.time_cap > 0.0 else WEB_BOT_CAP
+		# Navegador: el nivel acaba siempre su profundidad (si no, en un móvil lento juega mucho peor de lo medido).
+		game_bot.reach_depth = int(Bot.LEVELS[game_bot.level]["depth"])
 	var started := Time.get_ticks_msec()
 	if Bot.uses_stockfish(game_bot.level) and str(game.get("variant", "")) == "" and local_engine.available():
 		_game_sf_turn(pos, my_run, started)
@@ -9977,7 +9978,7 @@ func _coach_trial_over() -> void:
 
 ## En otro hilo: el análisis de la jugada (unos segundos como mucho).
 func _coach_think(fen_before: String, uci: String, ply: int, color: int, run: int, gen: int) -> void:
-	var e := CoachAI.judge(fen_before, uci, color, ply, COACH_SECONDS if _threads_ok() else WEB_COACH_SECONDS)
+	var e := CoachAI.judge(fen_before, uci, color, ply, COACH_SECONDS)
 	_coach_entry_done.call_deferred(e, uci, run, gen)
 
 
@@ -11776,9 +11777,6 @@ func _spawn(work: Callable, bot_clock: bool = false) -> Thread:
 ## Sin hilos: los trabajos esperan a que se vea la animación de la jugada y van de uno en uno, dejando pintar la
 ## pantalla entre ellos (si no, la pieza saltaba sin moverse y no se veía «Piensa el rival…»).
 const BLOCKING_DELAY := 0.4
-## Sin hilos, lo que más piensan el rival y el tutor (la página se queda quieta mientras tanto).
-const WEB_BOT_CAP := 0.7
-const WEB_COACH_SECONDS := 0.4
 var _blocking_queue: Array = []
 var _blocking_busy := false
 

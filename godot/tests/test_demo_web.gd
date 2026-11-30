@@ -87,6 +87,16 @@ func _run() -> void:
 		t.wait_to_finish()
 	await process_frame
 	_ok(got == [1], "el trabajo en segundo plano se hace (%s)" % ("hilo" if t != null else "sin hilos"))
+	# En el navegador el rival acaba siempre la profundidad de su nivel, aunque vaya lento.
+	var fen := "r2q1rk1/pp2bppp/2np1n2/2p1p3/2P1P1b1/2NP1NP1/PP2QPBP/R1B2RK1 w - - 0 9"
+	var short := Bot.new(medio1)
+	short.time_cap = 0.02
+	short.choose(Chess.from_fen(fen))
+	var full := Bot.new(medio1)
+	full.time_cap = 0.02
+	full.reach_depth = 3
+	full.choose(Chess.from_fen(fen))
+	_ok(full.nodes > short.nodes * 3, "con reach_depth el rival busca entero (%d nodos frente a %d)" % [full.nodes, short.nodes])
 	# Sin hilos (la web): lo que tarda el rival va a su reloj, no al del jugador.
 	demo._run_blocking(func() -> void: OS.delay_msec(120), true)
 	_ok(demo._blocked_ms >= 110.0 and demo._blocked_bot_ms >= 110.0, "sin hilos se apunta lo que tardó el rival (%.0f ms)" % demo._blocked_bot_ms)
