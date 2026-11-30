@@ -16,7 +16,7 @@ func _initialize() -> void:
 			loaded += 1
 	_ok(loaded == KnightWait.CLIPS.size() and loaded == 3, "los tres vídeos del caballo se cargan (%d)" % loaded)
 	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
-	_ok(presets.count("espera/*.ogv") == 2, "los vídeos van en el filtro de exportación de los dos perfiles")
+	_ok(presets.count("espera/*.ogv") == 3, "los vídeos van en el filtro de exportación de los tres perfiles (Android depuración, Play y Steam)")
 
 	# En ciclo: 0, 1, 2, 0…
 	_ok(KnightWait.next_clip(0) == 1 and KnightWait.next_clip(1) == 2 and KnightWait.next_clip(2) == 0, "los vídeos van en ciclo")
