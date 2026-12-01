@@ -6,8 +6,8 @@ import json, os, sys, chess, chess.engine
 
 SF = sys.argv[1] if len(sys.argv) > 1 else "/usr/games/stockfish"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-APP = os.path.join(HERE, "..", "godot", "data", "demo_puzzles.json")
-IDS = ["b7Hv2", "Zj9jV"]  # Ataque doble (916) y Atracción (1246); en los dos juegan las blancas
+APP = os.environ.get("ACW_PUZZLES", os.path.join(HERE, "..", "godot", "data", "demo_puzzles.json"))
+IDS = ["b7Hv2", "Zj9jV", "4dmtJ", "n2e8Q", "Eo8cN", "Tkp4W"]  # ataque doble, atracción, clavada, descubierta, pasillo, desviación (juegan las blancas)
 
 src = {p["id"]: p for p in json.load(open(APP, encoding="utf-8"))["puzzles"]}
 eng = chess.engine.SimpleEngine.popen_uci(SF)
