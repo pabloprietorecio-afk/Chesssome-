@@ -6123,11 +6123,25 @@ func _home_items() -> Array:
 		items.append(["chick", "butter", "Aprende desde cero", Loc.f("%d de %d lecciones hechas.", [done, lessons.size()]) if done > 0 else "Cómo se mueve cada pieza.", _open_course])
 	if Edicion.demo():
 		items.append(["party", "peach", "La app completa", "Lo que trae la versión entera y dónde conseguirla.", _open_full_app])
+		# En la lista, la vuelta a la web va en el pie, junto a Opciones; la rejilla no tiene pie.
+		if home_style != "lista":
+			items.append(["back", "sky", "Volver a achessway.com", "La web de A Chess Way.", _open_portal])
 	return items
 
 
 ## Demo web: qué trae la app completa y dónde conseguirla (el portal, con los enlaces a las tiendas).
 const FULL_APP_URL := "https://achessway.com/#app"
+## La portada de la web (en inglés, la versión inglesa).
+const PORTAL_URL := "https://achessway.com/"
+
+
+## Demo web: vuelve a la web en la misma pestaña (la demo se abre desde ella); fuera del navegador, en otra.
+func _open_portal() -> void:
+	var url := PORTAL_URL + ("en/" if language == "en" else "")
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.location.href = %s;" % JSON.stringify(url))
+	else:
+		OS.shell_open(url)
 
 
 const PLAY_URL := "https://play.google.com/store/apps/details?id=com.pabloprieto.chessome"

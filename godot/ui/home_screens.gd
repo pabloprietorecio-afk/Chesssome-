@@ -500,6 +500,31 @@ static func build_list(d: Variant, items: Array) -> void:
 	flag.offset_bottom = u(22.0)
 	flag.custom_minimum_size = Vector2(u(44.0), u(44.0))
 	foot.add_child(flag)
+	# Demo web: a la izquierda, la vuelta a la web (Pablo, 1 dic: «echo de menos un enlace para volver a
+	# achessway.com»).
+	if Edicion.demo():
+		var web := _card(_box(Color(paper.r, paper.g, paper.b, 0.9), u(22.0), Color(1, 1, 1, 0.9 if not dark else 0.08), 3, d._c("shadow"), 18, 8.0), Callable(d, "_open_portal"), "achessway.com", u(44.0))
+		var web_row := _hbox(u(6.0))
+		web_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		web_row.add_child(_center_v(d._icon("back", u(17.0), ink)))
+		var web_text: Label = d._line("Web", int(u(15.5)), ink, d.font_medium)
+		web_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		web_row.add_child(web_text)
+		web.add_child(_fill(web_row, u(14.0), 0.0, u(16.0), 0.0))
+		web.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+		web.offset_left = 0.0
+		web.offset_top = -u(22.0)
+		web.offset_bottom = u(22.0)
+		var fit_web := func() -> void:
+			if not is_instance_valid(web) or not is_instance_valid(web_row):
+				return
+			var w := web_row.get_combined_minimum_size().x + u(30.0)
+			web.custom_minimum_size = Vector2(w, u(44.0))
+			web.offset_right = w
+		web_row.minimum_size_changed.connect(fit_web)
+		fit_web.call()
+		fit_web.call_deferred()
+		foot.add_child(web)
 
 
 ## Tarjeta del nivel de la lista: insignia, nivel de táctica con su barra, lo que falta y el nivel de juego.

@@ -28,6 +28,17 @@ func _run() -> void:
 	for it: Array in demo._home_items():
 		titles.append(str(it[2]))
 	_ok(titles.has("Campeonato") and titles.has("Partida online") and titles.back() == "La app completa", "se ven todas las opciones y, al final, la app completa (%s)" % str(titles))
+	# La vuelta a achessway.com (Pablo, 1 dic): en la lista, en el pie junto a Opciones; en la rejilla, una fila más.
+	demo._open_home()
+	for i in 4:
+		await process_frame
+	var web := demo.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta("label") and str(b.get_meta("label")) == "achessway.com")
+	_ok(demo.home_style != "lista" or web.size() == 1, "inicio en lista: botón «Web» en el pie")
+	var was_style: String = demo.home_style
+	demo.home_style = "rejilla"
+	var grid_titles: Array = demo._home_items().map(func(x: Array) -> String: return str(x[2]))
+	_ok(grid_titles.back() == "Volver a achessway.com", "inicio en rejilla: «Volver a achessway.com» al final (%s)" % str(grid_titles))
+	demo.home_style = was_style
 	# Lo de la app completa se puede mirar, pero al empezarlo sale la ventana de Google Play.
 	demo._open_campeonato()
 	await process_frame
