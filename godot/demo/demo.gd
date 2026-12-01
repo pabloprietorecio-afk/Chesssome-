@@ -11765,11 +11765,25 @@ func _drain_blocking() -> void:
 	_blocking_busy = true
 	await get_tree().create_timer(BLOCKING_DELAY).timeout
 	while not _blocking_queue.is_empty() and is_inside_tree():
+		await _wait_board_still()
+		if _blocking_queue.is_empty() or not is_inside_tree():
+			break
 		var job: Array = _blocking_queue.pop_front()
 		_run_blocking(job[0], job[1])
 		await get_tree().process_frame
 		await get_tree().process_frame
 	_blocking_busy = false
+
+
+## Sin hilos, un trabajo largo congela la pantalla: no se empieza mientras el tablero anima (la jugada, la insignia
+## que la clasifica…). Tope de 3 s por si una animación no acabara; dos fotogramas de margen para ver el resultado.
+func _wait_board_still() -> void:
+	var t0 := Time.get_ticks_msec()
+	while is_inside_tree() and view != null and is_instance_valid(view) and view.board != null and view.board.has_method("is_animating") \
+			and view.board.is_animating() and Time.get_ticks_msec() - t0 < 3000:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().process_frame
 
 
 ## Sin hilos, el trabajo para la pantalla: lo que tarda no puede contar en el reloj de quien tenga el turno en el
