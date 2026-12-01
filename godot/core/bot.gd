@@ -47,8 +47,12 @@ const LEVELS := [
 	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 672.0, "rd": 44.5},
 	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 867.0, "rd": 48.0},
 	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "think": 1.0, "elo": 1009.0, "rd": 41.0},
-	{"name": "Medio", "sub": 1, "depth": 3, "noise": 110, "random": 0.05, "think": 1.5, "elo": 1229.0, "rd": 36.5},
-	{"name": "Medio", "sub": 2, "depth": 3, "noise": 45, "random": 0.01, "think": 1.5, "elo": 1442.0, "rd": 45.5},
+	# «guard» (1 dic, Pablo: «que Medio 1 no se deje comer piezas grandes ni deje de comer piezas por error»): la
+	# jugada al azar se elige solo entre las que no pierden más de `guard` centipeones frente a la mejor (vista corta:
+	# una jugada y las capturas). El ruido ya no llega a tanto (como mucho 2 × noise). Medio 2 lo lleva también, para
+	# que no sea más descuidado que Medio 1. El Elo es el medido antes del cambio: hay que volver a medirlos.
+	{"name": "Medio", "sub": 1, "depth": 3, "noise": 110, "random": 0.05, "guard": 250, "think": 1.5, "elo": 1229.0, "rd": 36.5},
+	{"name": "Medio", "sub": 2, "depth": 3, "noise": 45, "random": 0.01, "guard": 250, "think": 1.5, "elo": 1442.0, "rd": 45.5},
 	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 0, "random": 0.0, "think": 2.5, "elo": 1733.0, "rd": 42.0},
 	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/), con la fuerza
 	# limitada por UCI_Elo («sf_elo»; 0 = sin límite). Es la misma escala con la que se midieron los niveles de arriba
@@ -193,7 +197,7 @@ func choose(pos: Chess) -> int:
 		elif c.is_checkmate():
 			return m
 	if not exact and rng.randf() < float(cfg["random"]):
-		return moves[rng.randi() % moves.size()]
+		return _random_move(pos, moves, int(cfg.get("guard", 0)))
 	var best := moves[0]
 	var ordered := _order(pos, moves, int((_tt.get(_key(pos), [0, 0, 0, -1]) as Array)[3]))
 	for depth in range(1, int(cfg["depth"]) + 1):
@@ -217,6 +221,29 @@ func choose(pos: Chess) -> int:
 		ordered.erase(best)
 		ordered.insert(0, best)
 	return best
+
+
+## La jugada «despistada» de los niveles con azar. Con `guard` > 0, solo entre las que no pierden más de `guard`
+## centipeones frente a la mejor con una vista corta (una jugada y las capturas que siguen): así no se deja una pieza
+## a tiro, no se le escapa una pieza que se podía comer gratis y no permite un mate en una.
+func _random_move(pos: Chess, moves: PackedInt32Array, guard: int) -> int:
+	if guard <= 0:
+		return moves[rng.randi() % moves.size()]
+	var saved := _deadline
+	_deadline = Time.get_ticks_msec() + 60000
+	_stopped = false
+	var scores := {}
+	var top := -INF_SCORE
+	for m in moves:
+		var sc := -_search(pos.after(m), 1, -INF_SCORE, INF_SCORE, 1)
+		scores[m] = sc
+		top = maxi(top, sc)
+	_deadline = saved
+	var ok: Array = []
+	for m in moves:
+		if int(scores[m]) >= top - guard:
+			ok.append(m)
+	return int(ok[rng.randi() % ok.size()])
 
 
 ## Para el detalle de una partida: la mejor jugada (sin ruido) y el valor de la jugada hecha, a la misma
