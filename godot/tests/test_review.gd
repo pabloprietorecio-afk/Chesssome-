@@ -19,6 +19,13 @@ func _init() -> void:
 	# Apertura: el rey sin enrocar; el mismo caballo tres veces con las demás piezas en casa.
 	_partida(["e2e4", "e7e5", "e1e2"], 0, "king")
 	_partida(["b1c3", "h7h6", "c3e4", "h6h5", "e4g3"], 0, "repeat")
+	# El mismo alfil por tercera vez, pero salvándolo del peón que lo ataca (Pablo, 1 dic: «está salvando el alfil»):
+	# lo que se señala es la jugada que lo dejó a tiro (Ab6), no la que lo salva (Ae3).
+	var salva := GameReview.analyze(_fens(["d2d3", "e7e5", "c1e3", "a7a6", "e3b6", "h7h6", "b6e3"]), ["d2d3", "e7e5", "c1e3", "a7a6", "e3b6", "h7h6", "b6e3"], 0)
+	_comprueba(salva.filter(func(x: Dictionary) -> bool: return str(x["kind"]) == "repeat").is_empty(), "salvar una pieza atacada no es «la misma pieza otra vez»: %s" % str(salva.map(func(x: Dictionary) -> String: return str(x["kind"]))))
+	_comprueba(salva.filter(func(x: Dictionary) -> bool: return str(x["kind"]) == "hang" and str(x["played"]) == "e3b6").size() == 1, "sí se señala Ab6, que dejó el alfil a tiro")
+	# Sin amenaza, la tercera vez sí se señala.
+	_partida(["d2d3", "e7e5", "c1e3", "a7a6", "e3d2", "h7h6", "d2e3"], 0, "repeat")
 	# Una apertura normal: nada que señalar.
 	_partida(["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6", "e1g1"], 0, "")
 	# Negras también.
@@ -40,6 +47,15 @@ func _caso(fen: String, moves: Array, player: int, kind: String, better: String)
 		fens.append(pos.fen())
 	var found := GameReview.analyze(fens, moves, player)
 	_mira(found, kind, better, fen)
+
+
+func _fens(moves: Array) -> Array:
+	var pos := Chess.from_fen(Board3D.START_FEN)
+	var out := [pos.fen()]
+	for u: String in moves:
+		pos.apply(pos.find_uci(u))
+		out.append(pos.fen())
+	return out
 
 
 func _partida(moves: Array, player: int, kind: String) -> void:

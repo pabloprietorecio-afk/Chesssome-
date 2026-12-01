@@ -10,6 +10,8 @@ extends RefCounted
 ##                   casilla, «SEE»), y otra jugada no perdía nada (vista de una jugada y media: no ve más lejos)
 ##   missed_capture  podías ganar material capturando una pieza mal defendida y no lo hiciste
 ##   repeat          en la apertura, moviste la misma pieza por tercera vez con dos o más piezas menores sin sacar
+##                   (no si la pieza estaba atacada y el rival ganaba material comiéndola: entonces moverla era
+##                   obligado, como Ad4 con el alfil de b6 atacado por el peón de c7; Pablo, 1 dic)
 ##   king            moviste el rey (sin enrocar y sin estar en jaque) cuando aún podías enrocar
 ## Cada momento: {ply, kind, fen (antes de tu jugada), played (uci), better (uci o ""), square, text, lesson,
 ## themes}. Los textos de adultos nombran piezas y casillas; los del nivel Kids son frases fijas (llevan voz).
@@ -146,7 +148,7 @@ static func _opening(before: Chess, m: int, ply: int, moved_count: Dictionary, m
 		return {"kind": "king", "better": "", "square": from,
 			"text": Loc.f("En la jugada %d moviste el rey (%s) sin enrocar: ya no podrás enrocar. El enroque esconde al rey y saca la torre a la vez.", [n, san])}
 	# La misma pieza por tercera vez con piezas menores sin sacar.
-	if int(moved_count.get(from, 0)) >= 2 and t != Chess.PAWN and t != Chess.KING and Chess.move_flag(m) == Chess.F_NORMAL and before.b[Chess.move_to(m)] == 0:
+	if int(moved_count.get(from, 0)) >= 2 and t != Chess.PAWN and t != Chess.KING and Chess.move_flag(m) == Chess.F_NORMAL and before.b[Chess.move_to(m)] == 0 and not under_attack(before, from):
 		var home := [1, 6, 2, 5] if me == 0 else [57, 62, 58, 61]
 		var undeveloped := 0
 		for s: int in home:
@@ -157,6 +159,17 @@ static func _opening(before: Chess, m: int, ply: int, moved_count: Dictionary, m
 			return {"kind": "repeat", "better": "", "square": from,
 				"text": Loc.f("En la jugada %d moviste tu %s por tercera vez (%s) mientras %d de tus caballos y alfiles seguían sin salir. En la apertura conviene sacar primero todas las piezas: cada jugada con la misma pieza es una que no usas para desarrollar otra.", [n, NAME[t], san, undeveloped])}
 	return {}
+
+
+## ¿El rival ganaba material comiendo la pieza de `sq` si le tocara mover? (Entonces moverla no es perder el tiempo:
+## hay que salvarla.)
+static func under_attack(pos: Chess, sq: int) -> bool:
+	var other := pos.copy()
+	other.turn = 1 - pos.turn
+	other.ep = -1
+	if other.in_check():
+		return false
+	return see(other, sq) >= MIN_GAIN
 
 
 ## Lo que dice el texto, dibujado en el tablero (posición de antes de tu jugada): tu jugada en rojo, la otra en
