@@ -10,6 +10,9 @@ from contenido import T, HISTORY, GAMES, LINKS, PUZZLES, PLAY_URL, CINE_URL  # n
 
 OUT = os.path.join(HERE, "out")
 PRIVACY = "https://pabloprietorecio-afk.github.io/AChessWay-Privacy/"
+SITE = "https://achessway.com/"
+INDEXNOW_KEY = "c03760765f9e4a98bb8547db6158690a"  # clave pública de IndexNow (Bing y otros); el archivo <clave>.txt la verifica
+OG_IMAGE = SITE + "assets/img/pc-inicio.jpg"
 e = html.escape
 
 
@@ -61,6 +64,14 @@ def page(lang):
     feats = "\n".join(f"<div><h3>{e(x[0])}</h3><p>{e(x[1])}</p></div>" for x in t["app_items"])
     links = "\n".join(f'<li><a href="{e(l["href"])}" rel="noopener" target="_blank">{e(l[lang][0])}</a><p>{e(l[lang][1])}</p></li>' for l in LINKS)
     alt_href = t["other_href"]
+    self_path = "" if lang == "es" else "en/"
+    jsonld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "WebSite", "@id": SITE + "#web", "url": SITE, "name": "A Chess Way", "inLanguage": ["es", "en"]},
+        {"@type": "SoftwareApplication", "@id": SITE + "#app", "name": "A Chess Way",
+         "description": t["desc"], "url": SITE + self_path, "image": OG_IMAGE,
+         "applicationCategory": "EducationalApplication", "operatingSystem": "Web",
+         "inLanguage": lang, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+         "author": {"@type": "Person", "name": "Pablo Prieto Recio"}}]}
     return f"""<!DOCTYPE html>
 <html lang="{lang}">
 <head>
@@ -68,10 +79,24 @@ def page(lang):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(t["title"])}</title>
 <meta name="description" content="{e(t["desc"])}">
+<link rel="canonical" href="{SITE}{self_path}">
+<link rel="alternate" hreflang="es" href="{SITE}">
+<link rel="alternate" hreflang="en" href="{SITE}en/">
+<link rel="alternate" hreflang="x-default" href="{SITE}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="A Chess Way">
+<meta property="og:url" content="{SITE}{self_path}">
+<meta property="og:locale" content="{"es_ES" if lang == "es" else "en_US"}">
 <meta property="og:title" content="{e(t["title"])}">
 <meta property="og:description" content="{e(t["desc"])}">
-<meta property="og:image" content="{a}img/pc-inicio.jpg">
-<link rel="alternate" hreflang="{t["other"]}" href="{alt_href}">
+<meta property="og:image" content="{OG_IMAGE}">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="900">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{e(t["title"])}">
+<meta name="twitter:description" content="{e(t["desc"])}">
+<meta name="twitter:image" content="{OG_IMAGE}">
+<script type="application/ld+json">{json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/")}</script>
 <link rel="icon" href="{a}img/icono.png">
 <link rel="stylesheet" href="{root}style.css">
 </head>
@@ -188,6 +213,7 @@ def main():
         "prototipo de pruebas (`/app/`). Se publica con GitHub Pages desde la rama `main`.\n\n"
         "No se edita a mano: la actualizan los flujos automáticos del repositorio del proyecto (portal, demo y prototipo),\n"
         "que publican aquí con el secreto `WEB_DEPLOY_TOKEN`. El código del juego está en un repositorio privado.\n")
+    open(os.path.join(OUT, INDEXNOW_KEY + ".txt"), "w").write(INDEXNOW_KEY)
     open(os.path.join(OUT, "robots.txt"), "w").write("User-agent: *\nAllow: /\n\nSitemap: https://achessway.com/sitemap.xml\n")
     urls = [("https://achessway.com/", "es"), ("https://achessway.com/en/", "en")]
     alts = "".join(f'<xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for u, l in urls)
