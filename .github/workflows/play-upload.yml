@@ -1,0 +1,52 @@
+name: Subir el AAB a Google Play (prueba interna)
+
+# Sube a la prueba interna el AAB firmado que produce la CI (artefacto AChessWay-play-aab), sin recompilar.
+# Usa la cuenta de servicio del secret GOOGLE_PLAY_SA: necesita en Play Console el permiso «Publicar versiones en pistas
+# de prueba». «comprobar» solo verifica el acceso, sin subir nada. Producción no está en esta lista a propósito.
+on:
+  workflow_dispatch:
+    inputs:
+      pista:
+        description: 'Pista de Google Play'
+        type: choice
+        options: [comprobar, internal]
+        default: comprobar
+      run_id:
+        description: 'Id de la ejecución de CI de la que tomar el AAB (vacío: la última de main que acabó bien)'
+        type: string
+        default: ''
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descargar el AAB de la CI
+        if: ${{ inputs.pista != 'comprobar' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN="${{ inputs.run_id }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh run list -w CI -b main -s success -L 1 --json databaseId -q '.[0].databaseId')
+          fi
+          echo "AAB de la ejecución $RUN"
+          mkdir -p dl
+          gh run download "$RUN" -n AChessWay-play-aab -D dl
+          ls -la dl
+          echo "AAB=$(ls dl/*.aab | head -n 1)" >> "$GITHUB_ENV"
+      - id: gauth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GOOGLE_PLAY_SA }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+      - name: Subir a Google Play
+        env:
+          PLAY_TOKEN: ${{ steps.gauth.outputs.access_token }}
+          PLAY_TRACK: ${{ inputs.pista }}
+          NOTES_DIR: play/whatsnew
+        run: python3 .github/scripts/play_upload.py
