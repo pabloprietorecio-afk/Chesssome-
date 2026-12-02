@@ -17,6 +17,14 @@ PACKAGE_NAME = "com.pabloprieto.chessome"
 REQUIRE_ACCOUNT = "0"
 # Probadores: cuentas (Opciones → Premium del APK de pruebas) tratadas como premium sin compra. Separadas por comas.
 PROBADORES = "8d56f67a7d3f5a71b9ee05f819ac84b3"
+# Explicaciones o preguntas al mes de la suscripción Tutor IA («tutor_mensual»). El Premium antiguo conserva 300.
+# Ajustar tras medir el coste real (líneas «uso_ia» del registro, ver más abajo).
+CUPO_TUTOR = "200"
+
+# Registro de Cloudflare (Workers Logs): ahí salen las líneas {"evento":"uso_ia", …} con los tokens de cada
+# explicación, para calcular su coste medio. Panel de Cloudflare → Workers → achessway-profesor → Logs.
+[observability]
+enabled = true
 
 # Como mucho 10 peticiones por minuto por IP (más que suficiente para corregir errores de una partida).
 [[ratelimits]]

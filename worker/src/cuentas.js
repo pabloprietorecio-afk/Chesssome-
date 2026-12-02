@@ -1,6 +1,11 @@
 // Cuentas y cupo de las explicaciones (lecciones «Explícamelo» y preguntas al tutor), 22 nov (Pablo: «hazlo como has
-// propuesto»):
-//   - Premium (suscripción «premium_mensual», 4,99 €/mes): 300 explicaciones o preguntas al mes (mes natural, UTC).
+// propuesto»). Desde el 2 dic, la monetización va en dos productos (Pablo):
+//   - «Juego completo» («juego_completo», compra única): campeonatos, gran hotel y rival Experto. Es contenido del
+//     móvil sin coste de servidor: lo comprueba la app con Google Play y aquí no pasa nada.
+//   - Tutor IA (suscripción «tutor_mensual»): TUTOR_MONTHLY explicaciones o preguntas al mes (mes natural, UTC). El
+//     cupo se cambia sin tocar el código con la variable CUPO_TUTOR (wrangler.toml), tras medir el coste real.
+//   - Premium antiguo («premium_mensual», 4,99 €/mes, ya no se vende): quien lo tenga conserva sus 300 al mes y el
+//     juego completo mientras siga suscrito («juego» en el estado).
 //   - Recarga («explicaciones_100», 1,99 €): 100 más, que no caducan; se gastan cuando se acaba el cupo del mes.
 //   - Gratis: un cupo pequeño de por vida (la app da 5 partidas con tutor; esto es la red del servidor).
 // La cuenta es un identificador anónimo que genera la app (no hay nombre ni correo). Cada compra se verifica con
@@ -8,9 +13,18 @@
 // compras. El estado de cada cuenta vive en un Durable Object (uno por cuenta: sin carreras al descontar).
 
 export const PREMIUM_MONTHLY = 300;
+export const TUTOR_MONTHLY = 200;
 export const FREE_TOTAL = 40;
 export const PACK_SIZE = 100;
-export const PRODUCTS = { sub: "premium_mensual", pack: "explicaciones_100" };
+export const PRODUCTS = { sub: "tutor_mensual", legacy: "premium_mensual", pack: "explicaciones_100", full: "juego_completo" };
+const SUBS = [PRODUCTS.sub, PRODUCTS.legacy];
+
+// El cupo al mes de una suscripción: el Premium antiguo conserva el suyo; el Tutor, el de CUPO_TUTOR (o el de serie).
+export function tutorMonthly(env) {
+  const n = Number(env?.CUPO_TUTOR);
+  return Number.isInteger(n) && n > 0 ? n : TUTOR_MONTHLY;
+}
+export const monthlyFor = (rec, env) => (rec.sub?.product === PRODUCTS.legacy ? PREMIUM_MONTHLY : tutorMonthly(env));
 
 const ACCOUNT = /^[a-f0-9]{32}$/;
 export const cleanAccount = (v) => (ACCOUNT.test(String(v ?? "")) ? String(v) : null);
@@ -25,7 +39,7 @@ export function isTester(env, account) {
 }
 
 export function testerStatus(now) {
-  return { premium: true, quedan: PREMIUM_MONTHLY, extra: 0, gratis: FREE_TOTAL, caduca: now + 30 * 24 * 3600 * 1000, mes: PREMIUM_MONTHLY, probador: true };
+  return { premium: true, tutor: true, juego: true, quedan: PREMIUM_MONTHLY, extra: 0, gratis: FREE_TOTAL, caduca: now + 30 * 24 * 3600 * 1000, mes: PREMIUM_MONTHLY, probador: true };
 }
 
 export const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
@@ -34,26 +48,30 @@ export function emptyRecord() {
   return { free_used: 0, month: "", used: 0, extra: 0, sub: null };
 }
 
-// Lo que se le enseña a la app.
-export function status(rec, now) {
+// Lo que se le enseña a la app. «premium» y «tutor» dicen lo mismo (suscripción activa): «premium» se queda para
+// las versiones de la app anteriores al 2 dic. «juego»: el Premium antiguo trae también el juego completo.
+export function status(rec, now, env) {
   const premium = Boolean(rec.sub && rec.sub.expiry > now);
   const used = rec.month === monthOf(now) ? rec.used : 0;
+  const monthly = monthlyFor(rec, env);
   return {
     premium,
-    quedan: premium ? Math.max(0, PREMIUM_MONTHLY - used) : 0,
+    tutor: premium,
+    juego: premium && rec.sub.product === PRODUCTS.legacy,
+    quedan: premium ? Math.max(0, monthly - used) : 0,
     extra: rec.extra,
     gratis: Math.max(0, FREE_TOTAL - rec.free_used),
     caduca: premium ? rec.sub.expiry : 0,
-    mes: PREMIUM_MONTHLY,
+    mes: monthly,
   };
 }
 
 // Gasta una explicación. Devuelve { ok, rec, from } o { ok: false, reason: "cupo" | "premium" }.
-export function spend(rec, now) {
+export function spend(rec, now, env) {
   const r = { ...rec };
   const month = monthOf(now);
   if (r.month !== month) { r.month = month; r.used = 0; }
-  if (r.sub && r.sub.expiry > now && r.used < PREMIUM_MONTHLY) { r.used += 1; return { ok: true, rec: r, from: "mes" }; }
+  if (r.sub && r.sub.expiry > now && r.used < monthlyFor(r, env)) { r.used += 1; return { ok: true, rec: r, from: "mes" }; }
   if (r.extra > 0) { r.extra -= 1; return { ok: true, rec: r, from: "extra" }; }
   if (!(r.sub && r.sub.expiry > now) && r.free_used < FREE_TOTAL) { r.free_used += 1; return { ok: true, rec: r, from: "gratis" }; }
   return { ok: false, reason: r.sub && r.sub.expiry > now ? "cupo" : "premium" };
@@ -71,34 +89,35 @@ export function refund(rec, from, now) {
 // Durable Object: una instancia por cuenta (idFromName), y otra por compra («compra:<token>») para que una recarga
 // no se cobre dos veces ni la usen dos cuentas.
 export class Cuentas {
-  constructor(state) {
+  constructor(state, env) {
     this.storage = state.storage;
+    this.env = env;
   }
 
   async fetch(request) {
     const { op, now = Date.now(), ...arg } = await request.json();
     const rec = { ...emptyRecord(), ...((await this.storage.get("rec")) || {}) };
     const reply = (o) => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
-    if (op === "estado") return reply({ rec, status: status(rec, now) });
+    if (op === "estado") return reply({ rec, status: status(rec, now, this.env) });
     if (op === "gastar") {
-      const s = spend(rec, now);
+      const s = spend(rec, now, this.env);
       if (s.ok) await this.storage.put("rec", s.rec);
-      return reply(s.ok ? { ok: true, from: s.from, status: status(s.rec, now) } : { ok: false, reason: s.reason, status: status(rec, now) });
+      return reply(s.ok ? { ok: true, from: s.from, status: status(s.rec, now, this.env) } : { ok: false, reason: s.reason, status: status(rec, now, this.env) });
     }
     if (op === "devolver") {
       const r = refund(rec, arg.from, now);
       await this.storage.put("rec", r);
-      return reply({ status: status(r, now) });
+      return reply({ status: status(r, now, this.env) });
     }
     if (op === "suscripcion") {
       rec.sub = { token: arg.token, product: arg.product, expiry: Number(arg.expiry) || 0, checked: now };
       await this.storage.put("rec", rec);
-      return reply({ status: status(rec, now) });
+      return reply({ status: status(rec, now, this.env) });
     }
     if (op === "recarga") {
       rec.extra += PACK_SIZE;
       await this.storage.put("rec", rec);
-      return reply({ status: status(rec, now) });
+      return reply({ status: status(rec, now, this.env) });
     }
     // Registro de una compra: la primera cuenta que la reclama se la queda.
     if (op === "reclamar") {
@@ -156,14 +175,15 @@ async function play(env, path) {
   return j;
 }
 
-// Suscripción: activa (o en periodo de gracia) y hasta cuándo.
+// Suscripción (Tutor o Premium antiguo): activa (o en periodo de gracia), hasta cuándo y cuál es.
 export async function checkSubscription(env, token) {
   const j = await play(env, `subscriptionsv2/tokens/${encodeURIComponent(token)}`);
   const items = Array.isArray(j.lineItems) ? j.lineItems : [];
-  const mine = items.filter((i) => i.productId === PRODUCTS.sub);
+  const mine = items.filter((i) => SUBS.includes(i.productId));
   const expiry = Math.max(0, ...mine.map((i) => Date.parse(i.expiryTime) || 0));
   const active = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(j.subscriptionState);
-  return { valid: mine.length > 0, active, expiry: active ? expiry : 0 };
+  const product = mine.some((i) => i.productId === PRODUCTS.sub) ? PRODUCTS.sub : PRODUCTS.legacy;
+  return { valid: mine.length > 0, active, expiry: active ? expiry : 0, product };
 }
 
 // Recarga: comprada (purchaseState 0).
@@ -192,7 +212,7 @@ export async function premiumRoute(path, input, env) {
     if (rec.sub && !st.premium && rec.sub.token && env.GOOGLE_PLAY_SA && Date.now() - (rec.sub.checked || 0) > 60 * 60 * 1000) {
       try {
         const s = await checkSubscription(env, rec.sub.token);
-        return (await call(env, account, { op: "suscripcion", token: rec.sub.token, product: PRODUCTS.sub, expiry: s.expiry })).status;
+        return (await call(env, account, { op: "suscripcion", token: rec.sub.token, product: s.valid ? s.product : rec.sub.product, expiry: s.expiry })).status;
       } catch {
         // Sin respuesta de Google: vale lo guardado.
       }
@@ -203,8 +223,8 @@ export async function premiumRoute(path, input, env) {
   if (!token) throw Object.assign(new Error("compra no válida"), { status: 400 });
   if (path === "/premium/alta") {
     const s = await checkSubscription(env, token);
-    if (!s.valid) throw Object.assign(new Error("no es la suscripción premium"), { status: 400 });
-    return (await call(env, account, { op: "suscripcion", token, product: PRODUCTS.sub, expiry: s.expiry })).status;
+    if (!s.valid) throw Object.assign(new Error("no es una suscripción de A Chess Way"), { status: 400 });
+    return (await call(env, account, { op: "suscripcion", token, product: s.product, expiry: s.expiry })).status;
   }
   if (path === "/premium/recarga") {
     const s = await checkPack(env, token);
@@ -221,18 +241,41 @@ export async function premiumRoute(path, input, env) {
 // Sin cuenta (versiones de la app anteriores al cupo) se deja pasar mientras REQUIRE_ACCOUNT no sea "1".
 export async function withQuota(input, env, run) {
   const account = cleanAccount(input?.cuenta);
-  if (isTester(env, account)) return { ...(await run()), cupo: testerStatus(Date.now()) };
+  if (isTester(env, account)) return { ...logUsage(await run(), input?._ruta), cupo: testerStatus(Date.now()) };
   if (!account || !env.CUENTAS) {
     if (env.REQUIRE_ACCOUNT === "1") throw Object.assign(new Error("actualiza la app"), { status: 426 });
-    return run();
+    return logUsage(await run(), input?._ruta);
   }
   const s = await call(env, account, { op: "gastar" });
   if (!s.ok) throw Object.assign(new Error(s.reason === "cupo" ? "cupo agotado" : "hace falta premium"), { status: 402, detail: { motivo: s.reason, cupo: s.status } });
   try {
-    const out = await run();
+    const out = logUsage(await run(), input?._ruta);
     return { ...out, cupo: s.status };
   } catch (e) {
     await call(env, account, { op: "devolver", from: s.from }).catch(() => {});
     throw e;
   }
+}
+
+// Coste real de cada explicación (Pablo, 2 dic: «calcular el coste medio de cada explicación»): cada lección o
+// pregunta deja en el registro de Cloudflare (Workers Logs, [observability] en wrangler.toml) una línea
+// {"evento":"uso_ia", ruta, modelo, entrada, salida, cache_lectura, cache_escritura, llamadas} con los tokens de todas
+// las llamadas a la API. No lleva la cuenta ni el texto. «_uso» no llega a la app.
+export function logUsage(out, ruta) {
+  if (!out || typeof out !== "object" || !out._uso) return out;
+  const { _uso, ...rest } = out;
+  console.log(JSON.stringify({ evento: "uso_ia", ruta: ruta || "", ..._uso }));
+  return rest;
+}
+
+// Suma el «usage» de una respuesta de la API a lo acumulado de una explicación.
+export function addUsage(acc, model, usage) {
+  const a = acc || { modelo: model, entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0, llamadas: 0 };
+  const u = usage || {};
+  a.entrada += Number(u.input_tokens) || 0;
+  a.salida += Number(u.output_tokens) || 0;
+  a.cache_lectura += Number(u.cache_read_input_tokens) || 0;
+  a.cache_escritura += Number(u.cache_creation_input_tokens) || 0;
+  a.llamadas += 1;
+  return a;
 }

@@ -474,7 +474,7 @@ test("sin saldo en la API de Claude: 503 «tutor no disponible», sin reintentar
   assert.equal(calls, 1);
 });
 
-import { spend, refund, status, emptyRecord, Cuentas, withQuota, premiumRoute, PREMIUM_MONTHLY, FREE_TOTAL, PACK_SIZE, monthOf, isTester } from "./src/cuentas.js";
+import { spend, refund, status, emptyRecord, Cuentas, withQuota, premiumRoute, PREMIUM_MONTHLY, TUTOR_MONTHLY, FREE_TOTAL, PACK_SIZE, monthOf, isTester, logUsage, addUsage } from "./src/cuentas.js";
 
 test("probadores: premium sin compra ni cupo (lista PROBADORES)", async () => {
   const acc = "a".repeat(32);
@@ -510,20 +510,53 @@ test("cupo: gratis, premium al mes, recargas y devolución", () => {
   let rec = emptyRecord();
   for (let i = 0; i < FREE_TOTAL; i++) rec = spend(rec, now).rec;
   assert.deepEqual(spend(rec, now), { ok: false, reason: "premium" });
-  rec = { ...rec, sub: { token: "t", expiry: now + 86400000 } };
+  rec = { ...rec, sub: { token: "t", product: "tutor_mensual", expiry: now + 86400000 } };
   const s = spend(rec, now);
   assert.equal(s.from, "mes");
-  assert.equal(status(s.rec, now).quedan, PREMIUM_MONTHLY - 1);
-  assert.equal(status(refund(s.rec, "mes", now), now).quedan, PREMIUM_MONTHLY);
-  rec = { ...s.rec, used: PREMIUM_MONTHLY };
+  assert.equal(status(s.rec, now).quedan, TUTOR_MONTHLY - 1);
+  assert.equal(status(refund(s.rec, "mes", now), now).quedan, TUTOR_MONTHLY);
+  rec = { ...s.rec, used: TUTOR_MONTHLY };
   assert.deepEqual(spend(rec, now), { ok: false, reason: "cupo" });
   rec = { ...rec, extra: PACK_SIZE };
   assert.equal(spend(rec, now).from, "extra");
   // Mes nuevo: el cupo vuelve.
   const next = Date.parse("2026-12-01T00:00:01Z");
-  rec = { ...rec, sub: { token: "t", expiry: next + 86400000 } };
+  rec = { ...rec, sub: { token: "t", product: "tutor_mensual", expiry: next + 86400000 } };
   assert.equal(spend(rec, next).from, "mes");
   assert.equal(monthOf(next), "2026-12");
+});
+
+test("dos productos (2 dic): Tutor con su cupo (CUPO_TUTOR), Premium antiguo con 300 y el juego completo", () => {
+  const now = Date.parse("2026-12-02T10:00:00Z");
+  const tutor = { ...emptyRecord(), sub: { token: "t", product: "tutor_mensual", expiry: now + 86400000 } };
+  const st = status(tutor, now);
+  assert.equal(st.tutor, true);
+  assert.equal(st.premium, true);
+  assert.equal(st.juego, false);
+  assert.equal(st.mes, TUTOR_MONTHLY);
+  assert.equal(status(tutor, now, { CUPO_TUTOR: "150" }).mes, 150);
+  assert.equal(status(tutor, now, { CUPO_TUTOR: "nada" }).mes, TUTOR_MONTHLY);
+  assert.deepEqual(spend({ ...tutor, month: monthOf(now), used: 150 }, now, { CUPO_TUTOR: "150" }), { ok: false, reason: "cupo" });
+  const legacy = { ...emptyRecord(), sub: { token: "t", product: "premium_mensual", expiry: now + 86400000 } };
+  assert.equal(status(legacy, now, { CUPO_TUTOR: "150" }).mes, PREMIUM_MONTHLY);
+  assert.equal(status(legacy, now).juego, true);
+  // Caducada: nada.
+  const old = status({ ...legacy, sub: { ...legacy.sub, expiry: now - 1 } }, now);
+  assert.equal(old.juego || old.tutor, false);
+});
+
+test("coste de la IA: «_uso» suma los tokens, sale en el registro y no llega a la app", () => {
+  let acc = addUsage(null, "claude-sonnet-5-5", { input_tokens: 1000, output_tokens: 300, cache_read_input_tokens: 50 });
+  acc = addUsage(acc, "claude-sonnet-5-5", { input_tokens: 500, output_tokens: 100 });
+  assert.deepEqual(acc, { modelo: "claude-sonnet-5-5", entrada: 1500, salida: 400, cache_lectura: 50, cache_escritura: 0, llamadas: 2 });
+  const logged = [];
+  const orig = console.log;
+  console.log = (x) => logged.push(x);
+  const out = logUsage({ answer: "hola", _uso: acc }, "/tutor/pregunta");
+  console.log = orig;
+  assert.deepEqual(out, { answer: "hola" });
+  assert.deepEqual(JSON.parse(logged[0]), { evento: "uso_ia", ruta: "/tutor/pregunta", ...acc });
+  assert.deepEqual(logUsage({ x: 1 }), { x: 1 });
 });
 
 test("cuentas: las explicaciones gastan cupo; si fallan, se devuelve; sin cupo, 402", async () => {
@@ -558,11 +591,22 @@ test("compras: suscripción y recarga verificadas con Google; la recarga no vale
   const st = await premiumRoute("/premium/alta", { cuenta: a, token: "x".repeat(40) }, env);
   assert.equal(st.premium, true);
   assert.equal(st.quedan, PREMIUM_MONTHLY);
+  assert.equal(st.juego, true);
   const r1 = await premiumRoute("/premium/recarga", { cuenta: a, token: "y".repeat(40) }, env);
   assert.equal(r1.extra, PACK_SIZE);
   const r2 = await premiumRoute("/premium/recarga", { cuenta: a, token: "y".repeat(40) }, env);
   assert.equal(r2.extra, PACK_SIZE);
   await assert.rejects(premiumRoute("/premium/recarga", { cuenta: b, token: "y".repeat(40) }, env), (e) => e.status === 409);
+  // La suscripción nueva (Tutor IA): su cupo y sin juego completo.
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (url) => (String(url).includes("subscriptionsv2")
+    ? new Response(JSON.stringify({ subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", lineItems: [{ productId: "tutor_mensual", expiryTime: new Date(expiry).toISOString() }] }))
+    : prev(url));
+  const t = await premiumRoute("/premium/alta", { cuenta: "d".repeat(32), token: "w".repeat(40) }, env);
+  assert.equal(t.tutor, true);
+  assert.equal(t.juego, false);
+  assert.equal(t.quedan, TUTOR_MONTHLY);
+  globalThis.fetch = prev;
   // Sin cuenta de servicio, no se dan de alta compras.
   await assert.rejects(premiumRoute("/premium/alta", { cuenta: b, token: "z".repeat(40) }, { CUENTAS: env.CUENTAS }), (e) => e.status === 503);
 });

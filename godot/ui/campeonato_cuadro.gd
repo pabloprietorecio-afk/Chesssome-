@@ -142,7 +142,7 @@ func _ready() -> void:
 	for lv in LEVELS:
 		var title := Loc.t("Campeón") if lv == LEVELS - 1 else Campeonato.round_title(tour, lv)
 		if lv < LEVELS - 1 and lv >= Campeonato.premium_from(key):
-			title += " · Premium"
+			title += " · " + Loc.t("Juego completo")
 		var playing := str(tour.get("estado", "")) == "en_curso" and int(tour.get("ronda", 0)) == lv
 		var col := Color("c8d0ff") if hotel else Color("5b3a1e")
 		if playing:

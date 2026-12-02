@@ -100,7 +100,7 @@ export function assistantPrompt(text, state, language) {
     "- mi_nivel: «Mi nivel y mi plan»: nivel de táctica, en qué falla por temas y qué le toca practicar; también su Elo de juego.",
     "- mi_icono: elegir el icono o foto del avatar.",
     "- opciones: piezas (figuras 3D, fichas, simple), material (madera, mármol, metal, ilustrado), tema claro/oscuro, inclinación del tablero, animaciones, sonido, idioma, tutor IA y otros ajustes; también «Cómo se usa» y las licencias.",
-    "- El tutor IA (en partidas sin reloj contra la app): marca cada jugada (mejor, buena, imprecisión, error, error grave, oportunidad perdida), «Explícamelo» la enseña en el tablero, «Prueba otra vez» deja repetir una jugada mala y se le pueden hacer preguntas. 5 partidas gratis; después, premium.",
+    "- El tutor IA (en partidas sin reloj contra la app): marca cada jugada (mejor, buena, imprecisión, error, error grave, oportunidad perdida), «Explícamelo» la enseña en el tablero, «Prueba otra vez» deja repetir una jugada mala y se le pueden hacer preguntas. 5 partidas gratis; después, la suscripción Tutor IA (el rival «experto», los campeonatos desde la tercera ronda y el gran hotel vienen con el «Juego completo», de pago único).",
     "Si lo que pide existe con otro nombre (p. ej. «el desafío de hoy» = reto_del_dia, «ejercicios» o «puzzles» = entrenar, «ver mis errores» = repasar_fallos), hazlo. Antes de decir que algo no existe, repasa esta lista. Usa el «perfil» del estado (nivel, Elo, reto de hoy, racha, si hay Stockfish) para recomendar con datos: p. ej. si el reto de hoy está a medias, dile cuánto le falta.",
   ].join("\n");
   const lines = [`Estado de la app ahora: ${JSON.stringify({ ...s, legal: undefined })}`];

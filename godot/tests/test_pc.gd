@@ -21,7 +21,7 @@ func _run() -> void:
 	_ok(DesktopStockfish.parse("info depth 9 score mate 2 pv a1a8", "bestmove a1a8") == "move=a1a8;depth=9;mate=2;pv=a1a8", "mate")
 
 	_ok(Edicion.steam(), "ACW_STEAM=1: edición de Steam")
-	_ok(Premium.active(), "Steam: lo de Premium va incluido")
+	_ok(Premium.full_game(), "Steam: el juego completo va incluido")
 	_ok(not Premium.test_allowed(), "Steam: sin pruebas de Premium")
 	var coach := CoachAI.new()
 	_ok(CoachAI.tutor_url(coach.cfg) == "" and CoachAI.assistant_url(coach.cfg) == "" and CoachAI.endpoint_mode(coach.cfg, "", true) == "", "Steam: sin servidor ni IA")

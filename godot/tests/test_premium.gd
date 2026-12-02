@@ -1,6 +1,7 @@
 extends SceneTree
-## Premium y cupo (22 nov): compras de Google Play (simuladas) verificadas por el servidor (simulado), la ventana de
-## Premium cuando no hay cupo y el rival «Experto» reservado a Premium.
+## Compras (22 nov; dos productos desde el 2 dic): el Tutor IA (suscripción) y las recargas, verificados por el servidor
+## (simulado); el juego completo (compra única), solo con Google Play (simulado); la ventana de compras con las dos
+## opciones; el rival «Experto» con el juego completo; y lo reembolsado deja de valer.
 ## Uso: godot --headless --path godot -s tests/test_premium.gd
 
 var fallos := 0
@@ -10,7 +11,9 @@ var hechos := 0
 class FakePlay extends Object:
 	var calls: Array = []
 	func conectar() -> void: calls.append("conectar")
-	func productos(a: String, b: String) -> void: calls.append("productos")
+	func productos(a: String, b: String) -> void:
+		calls.append("productos")
+		calls.append("productos:%s|%s" % [a, b])
 	func consultar() -> void: calls.append("consultar")
 	func comprar(id: String, cuenta: String) -> void: calls.append("comprar:%s:%d" % [id, cuenta.length()])
 	func reconocer(t: String) -> void: calls.append("reconocer:" + t)
@@ -25,6 +28,7 @@ func _initialize() -> void:
 	demo.gesture_hint = false
 	Premium._loaded = true
 	Premium.purchased = false
+	Premium.full_owned = false
 	Premium.test_on = false
 	Premium.server = {}
 	var play := FakePlay.new()
@@ -41,20 +45,21 @@ func _initialize() -> void:
 
 	# Precios de Google Play.
 	demo.pagos._on_connected(true)
-	demo.pagos._on_products('[{"id":"premium_mensual","precio":"4,99 €"},{"id":"explicaciones_100","precio":"1,99 €"}]')
-	_ok(play.calls.has("productos") and play.calls.has("consultar") and demo.pagos.prices["premium_mensual"] == "4,99 €", "al conectar: precios y compras pendientes")
+	demo.pagos._on_products('[{"id":"tutor_mensual","precio":"2,99 €"},{"id":"juego_completo","precio":"3,99 €"},{"id":"explicaciones_100","precio":"1,99 €"}]')
+	_ok(play.calls.has("productos:tutor_mensual,premium_mensual|explicaciones_100,juego_completo") and play.calls.has("consultar") and demo.pagos.prices["tutor_mensual"] == "2,99 €", "al conectar: los cuatro productos, precios y compras pendientes")
 
-	# La ventana de Premium (sin cupo) y comprar.
+	# La ventana (sin explicaciones): las dos opciones, primero el Tutor IA.
 	demo._open_premium_offer("premium")
 	await _frames(2)
-	_ok(_has_text(demo.confirm_node, "Hazte Premium · 4,99 €/mes") and _has_text(demo.confirm_node, "Restaurar compras"), "ventana de Premium con el precio de Google Play")
-	demo._buy("premium_mensual")
-	_ok(play.calls.has("comprar:premium_mensual:32"), "comprar: abre Google Play con la cuenta anónima")
+	_ok(_has_text(demo.confirm_node, "Tutor IA · 2,99 €/mes") and _has_text(demo.confirm_node, "Juego completo · 3,99 €") and _has_text(demo.confirm_node, "Restaurar compras"), "ventana con las dos opciones y los precios de Google Play")
+	_ok(_order(demo.confirm_node, "Tutor IA · 2,99 €/mes", "Juego completo · 3,99 €"), "sin explicaciones: el Tutor IA sale primero")
+	demo._buy("tutor_mensual")
+	_ok(play.calls.has("comprar:tutor_mensual:32"), "comprar: abre Google Play con la cuenta anónima")
 
 	# Google Play confirma la compra: el servidor la verifica; después se reconoce.
-	await demo.pagos._on_purchases('[{"productos":["premium_mensual"],"token":"tok-sub","pagada":true,"reconocida":false}]')
+	await demo.pagos._on_purchases('[{"productos":["tutor_mensual"],"token":"tok-sub","pagada":true,"reconocida":false}]')
 	await _frames(2)
-	_ok(server_calls.has("/premium/alta") and Premium.active() and play.calls.has("reconocer:tok-sub"), "suscripción: el servidor la verifica, ya es Premium y se reconoce")
+	_ok(server_calls.has("/premium/alta") and Premium.tutor() and not Premium.full_game() and play.calls.has("reconocer:tok-sub"), "Tutor IA: el servidor lo verifica, se reconoce y no trae el juego completo")
 
 	# Recarga: el servidor la apunta y se consume.
 	demo._close_confirm()
@@ -74,13 +79,45 @@ func _initialize() -> void:
 	await _frames(2)
 	_ok(demo.confirm_node == demo._premium_offer_node and _has_text(demo.confirm_node, "Has usado las explicaciones de este mes.") and _has_text(demo.confirm_node, "100 explicaciones más · 1,99 €"), "sin cupo: ofrece una recarga")
 
-	# «Experto», solo Premium.
+	# «Experto», con el juego completo: la ventana empieza por él.
 	demo._close_confirm()
-	Premium.set_status({"premium": false, "quedan": 0, "extra": 0, "gratis": 0, "caduca": 0, "mes": 300})
+	Premium.set_status({"premium": false, "tutor": false, "quedan": 0, "extra": 0, "gratis": 0, "caduca": 0, "mes": 200})
 	demo._pick_sublevel(Bot.APP_GROUPS)
 	await _frames(2)
-	_ok(demo._premium_offer_reason == "experto" and demo.confirm_node == demo._premium_offer_node, "«Experto» sin Premium: ventana de Premium")
+	_ok(demo._premium_offer_reason == "experto" and demo.confirm_node == demo._premium_offer_node, "«Experto» sin el juego completo: ventana de compras")
+	_ok(_order(demo.confirm_node, "Juego completo · 3,99 €", "Tutor IA · 2,99 €/mes"), "«Experto»: el juego completo sale primero")
 	demo._close_confirm()
+
+	# El juego completo: lo da Google Play, sin servidor; se reconoce y queda guardado.
+	server_calls.clear()
+	await demo.pagos._on_purchases('[{"productos":["juego_completo"],"token":"tok-full","pagada":true,"reconocida":false}]')
+	await _frames(2)
+	_ok(Premium.full_game() and Premium.full_owned and server_calls.is_empty() and play.calls.has("reconocer:tok-full"), "juego completo: sin servidor, se reconoce y vale")
+	_ok(not Premium.tutor(), "el juego completo no trae el Tutor IA")
+	demo._close_confirm()
+	demo._pick_sublevel(Bot.APP_GROUPS)
+	await _frames(2)
+	_ok(demo.confirm_node != demo._premium_offer_node or demo._premium_offer_reason != "experto" or not is_instance_valid(demo.confirm_node), "con el juego completo, «Experto» no pide nada")
+	demo._close_confirm()
+	# Sin pagar (pendiente): no vale.
+	Premium.set_full(false)
+	await demo.pagos._on_purchases('[{"productos":["juego_completo"],"token":"tok-full2","pagada":false,"reconocida":false}]')
+	_ok(not Premium.full_owned, "juego completo pendiente de pago: no vale")
+	# Restaurar: vuelve; y si Google ya no lo tiene (reembolso), se quita. Una consulta incompleta no quita nada.
+	await demo.pagos._on_purchases('[{"productos":["juego_completo"],"token":"tok-full","pagada":true,"reconocida":true}]')
+	demo.pagos._on_inventory('[{"productos":["juego_completo"],"token":"tok-full","pagada":true,"reconocida":true}]')
+	_ok(Premium.full_owned, "restaurar: el juego completo vuelve")
+	demo.pagos._on_purchases('[]')
+	_ok(Premium.full_owned, "una lista de compras sin inventario completo no lo quita")
+	demo.pagos._on_inventory('[]')
+	_ok(not Premium.full_owned and not Premium.full_game(), "reembolsado: deja de valer")
+
+	# Premium antiguo: el servidor da tutor y juego completo mientras dure.
+	var later := int(Time.get_unix_time_from_system() * 1000.0) + 86400000
+	Premium.set_status({"premium": true, "tutor": true, "juego": true, "quedan": 300, "extra": 0, "gratis": 40, "caduca": later, "mes": 300})
+	_ok(Premium.tutor() and Premium.full_game(), "Premium antiguo: tutor y juego completo")
+	Premium.set_status({"premium": false, "tutor": false, "juego": true, "quedan": 0, "extra": 0, "gratis": 40, "caduca": 0, "mes": 300})
+	_ok(not Premium.full_game(), "Premium antiguo caducado: sin juego completo")
 
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)
@@ -98,6 +135,29 @@ func _has_text(node: Node, text: String) -> bool:
 		if _has_text(c, text):
 			return true
 	return false
+
+
+## Si el texto `a` sale antes que `b` en la ventana.
+func _order(node: Node, a: String, b: String) -> bool:
+	var seen: Array = []
+	_collect(node, seen)
+	var ia := -1
+	var ib := -1
+	for i in seen.size():
+		if ia < 0 and str(seen[i]).contains(a):
+			ia = i
+		if ib < 0 and str(seen[i]).contains(b):
+			ib = i
+	return ia >= 0 and ib >= 0 and ia < ib
+
+
+func _collect(node: Node, out: Array) -> void:
+	if node is Label:
+		out.append((node as Label).text)
+	elif node is Button:
+		out.append(str(node.get_meta("label", "")))
+	for c in node.get_children():
+		_collect(c, out)
 
 
 func _frames(n: int) -> void:

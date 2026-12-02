@@ -77,10 +77,11 @@ func _init() -> void:
 
 	# Premium y cuándo comenta.
 	Premium.purchased = false
+	Premium.full_owned = false
 	Premium.test_on = false
 	Premium.coach_on = true
 	Premium._loaded = true
-	_ok(not Premium.active(), "sin compra ni prueba: no es premium")
+	_ok(not Premium.tutor() and not Premium.full_game(), "sin compra ni prueba: no es premium")
 	# Las 5 partidas gratis (para todos).
 	Premium.trial_used = 0
 	Premium.trial_run = -1
@@ -95,13 +96,13 @@ func _init() -> void:
 	_ok(Premium.explain_allowed(106), "con recargas, explicaciones aunque no sea premium")
 	Premium.server = {}
 	Premium.set_status({"premium": true, "quedan": 299, "extra": 0, "gratis": 0, "caduca": 0, "mes": 300})
-	_ok(Premium.purchased and Premium.active(), "el servidor dice premium: premium")
+	_ok(Premium.purchased and Premium.tutor(), "el servidor dice premium: premium")
 	Premium.set_status({"premium": false, "quedan": 0, "extra": 0, "gratis": 0, "caduca": 0, "mes": 300})
 	_ok(not Premium.purchased, "y si deja de serlo, deja de serlo")
 	_ok(Premium.account_id().length() == 32 and Premium.account_id() == Premium.account, "cuenta anónima de 32 cifras, siempre la misma")
 	_ok(not Premium.coach_applies(true, false, false, "", 105), "Kids: nunca, tampoco gratis")
 	Premium.test_on = true
-	_ok(Premium.active() == OS.is_debug_build(), "premium de prueba: solo en depuración")
+	_ok(Premium.tutor() == OS.is_debug_build() and Premium.full_game() == OS.is_debug_build(), "premium de prueba: solo en depuración")
 	Premium.purchased = true
 	_ok(Premium.coach_applies(false, false, false, ""), "premium y partida normal: comenta")
 	_ok(not Premium.coach_applies(true, false, false, ""), "nivel Kids: nunca")

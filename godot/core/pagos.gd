@@ -1,17 +1,22 @@
 class_name Pagos
 extends Node
-## Compras en Google Play (complemento Android «PagosGoogle», android_pagos/): Premium («premium_mensual») y recargas
-## de 100 explicaciones («explicaciones_100»). Cada compra se manda al servidor, que la verifica con Google y lleva
-## el cupo (worker/src/cuentas.js, por CoachAI.premium_call); después se reconoce (suscripción) o se consume
-## (recarga), para que Google no la devuelva a los 3 días. Sin el complemento (escritorio, pruebas): `available()`
-## es false y la app lo dice.
+## Compras en Google Play (complemento Android «PagosGoogle», android_pagos/). Desde el 2 dic (Pablo):
+##   - «juego_completo» (compra única, no consumible): campeonatos, gran hotel y rival «Experto». No gasta servidor:
+##     vale lo que diga Google Play; se reconoce (si no, Google la devuelve a los 3 días) y queda guardada en el móvil
+##     (Premium.full_owned). Al consultar todas las compras, si ya no está (reembolso), se quita.
+##   - «tutor_mensual» (suscripción) y el Premium antiguo («premium_mensual», ya no se vende): los verifica el
+##     servidor, que lleva el cupo (worker/src/cuentas.js, por CoachAI.premium_call); después se reconocen.
+##   - «explicaciones_100» (recarga): el servidor la apunta y se consume.
+## Sin el complemento (escritorio, pruebas): `available()` es false y la app lo dice.
 
 signal changed
 ## Mensaje para el jugador (compra hecha, error…).
 signal note(text: String)
 
-const SUB := "premium_mensual"
+const SUB := "tutor_mensual"
+const LEGACY := "premium_mensual"
 const PACK := "explicaciones_100"
+const FULL := "juego_completo"
 
 ## Precios de Google Play (en la moneda del jugador), cuando llegan: {id: "4,99 €"}.
 var prices := {}
@@ -31,6 +36,9 @@ func setup(coach_ai: CoachAI) -> void:
 		_plugin.connect("conectado", _on_connected)
 		_plugin.connect("productos", _on_products)
 		_plugin.connect("compras", _on_purchases)
+		# Versiones del complemento anteriores al 2 dic no tienen «inventario».
+		if _plugin.has_signal("inventario"):
+			_plugin.connect("inventario", _on_inventory)
 		_plugin.connect("fallo", _on_failed)
 		_plugin.connect("hecho", _on_done)
 
@@ -61,7 +69,8 @@ func start() -> void:
 func _on_connected(ok: bool) -> void:
 	connected = ok
 	if ok:
-		_p().call("productos", SUB, PACK)
+		# Listas separadas por comas: suscripciones y compras únicas.
+		_p().call("productos", SUB + "," + LEGACY, PACK + "," + FULL)
 		_p().call("consultar")
 	changed.emit()
 
@@ -111,10 +120,21 @@ func _on_purchases(json: String) -> void:
 func _confirm(p: Dictionary) -> void:
 	var products: Array = p.get("productos", []) if p.get("productos") is Array else []
 	var token := str(p.get("token", ""))
-	if token == "" or coach == null:
+	if token == "":
+		return
+	# El juego completo: sin servidor.
+	if products.has(FULL):
+		var fresh := not Premium.full_owned
+		Premium.set_full(true)
+		if not bool(p.get("reconocida", false)):
+			_p().call("reconocer", token)
+		if fresh:
+			note.emit(Loc.t("¡Ya tienes el juego completo! Gracias por apoyar A Chess Way."))
+		return
+	if coach == null:
 		return
 	busy = true
-	if products.has(SUB):
+	if products.has(SUB) or products.has(LEGACY):
 		var st := await coach.premium_call("/premium/alta", {"token": token})
 		busy = false
 		if st.has("_error"):
@@ -122,7 +142,7 @@ func _confirm(p: Dictionary) -> void:
 			return
 		if not bool(p.get("reconocida", false)):
 			_p().call("reconocer", token)
-			note.emit(Loc.t("¡Ya eres Premium! Gracias por apoyar A Chess Way."))
+			note.emit(Loc.t("¡Tutor IA activado! Gracias por apoyar A Chess Way."))
 	elif products.has(PACK):
 		var st := await coach.premium_call("/premium/recarga", {"token": token})
 		busy = false
@@ -132,6 +152,21 @@ func _confirm(p: Dictionary) -> void:
 		_p().call("consumir", token)
 		note.emit(Loc.f("Recarga hecha: tienes %d explicaciones extra.", int(st.get("extra", 0))))
 	busy = false
+
+
+## Todas las compras vigentes de la cuenta de Google Play (las dos consultas bien hechas): si el juego completo ya no
+## está (reembolso o cancelación del pedido), deja de valer.
+func _on_inventory(json: String) -> void:
+	var list: Variant = JSON.parse_string(json)
+	if not (list is Array):
+		return
+	var owned := false
+	for p: Variant in list:
+		if p is Dictionary and bool(p.get("pagada", false)) and p.get("productos") is Array and (p["productos"] as Array).has(FULL):
+			owned = true
+	if not owned and Premium.full_owned:
+		Premium.set_full(false)
+		changed.emit()
 
 
 func _server_error(code: int) -> String:

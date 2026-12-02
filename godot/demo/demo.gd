@@ -6856,8 +6856,8 @@ var game_sublevels := {}
 ## Sin el Elo medido (30 nov 2026, decisión de Pablo): es de la escala de los motores y se confundía con el Elo de
 ## las personas. Un nivel de un solo escalón («Muy difícil») empieza directamente.
 func _pick_sublevel(g: int) -> void:
-	# «Experto» (Stockfish) es de Premium.
-	if g == Bot.APP_GROUPS and not Premium.active():
+	# «Experto» (Stockfish) viene con el juego completo.
+	if g == Bot.APP_GROUPS and not Premium.full_game():
 		_close_confirm()
 		_open_premium_offer("experto")
 		return
@@ -9619,8 +9619,8 @@ func _fill_camp_options(key: String) -> void:
 		box.add_child(_stepper("Segundos más por jugada", camp_inc, _camp_step_increment.bind(key)))
 	var tc := _camp_clock(key)
 	box.add_child(_para(Loc.f("%d minutos por jugador%s. Con reloj no hay deshacer ni pistas, como en una partida oficial; si se te acaba el tiempo, pierdes.", [tc[0], Loc.t(" y %d segundos más por jugada") % tc[1] if tc[1] > 0 else ""]), F_FOOT, quiet, font_regular))
-	if not Premium.active():
-		box.add_child(_para("Todo este torneo es de Premium (juega Stockfish)." if Campeonato.premium_from(key) == 0 else "Las dos primeras rondas son gratis; desde la tercera, Premium.", F_FOOT, quiet, font_regular))
+	if not Premium.full_game():
+		box.add_child(_para("Todo este torneo viene con el juego completo (juega Stockfish)." if Campeonato.premium_from(key) == 0 else "Las dos primeras rondas son gratis; desde la tercera, con el juego completo.", F_FOOT, quiet, font_regular))
 	_fit_camp_options.call_deferred()
 
 
@@ -9792,7 +9792,7 @@ func _campeonato_play(key: String) -> void:
 	if tour.is_empty() or Campeonato.current_match(tour, key).is_empty():
 		_open_campeonato_room(key)
 		return
-	if Campeonato.needs_premium(tour, Premium.active(), key):
+	if Campeonato.needs_premium(tour, Premium.full_game(), key):
 		_open_premium_offer("campeonato")
 		return
 	_close_progress()
@@ -9916,7 +9916,7 @@ func _coach_move(fen_before: String, uci: String, ply: int) -> void:
 		view.board.set_badge(-1, "")
 		_coach_badge_sq = -1
 	if Premium.test_allowed():
-		coach_debug = "Profesor (prueba) · %s · premium %s · activo %s · kids %s · online %s · reloj %s · variante «%s»" % [uci, Premium.active(), Premium.coach_on, kids, bool(game.get("online", false)), game_clocked, str(game.get("variant", ""))]
+		coach_debug = "Profesor (prueba) · %s · premium %s · activo %s · kids %s · online %s · reloj %s · variante «%s»" % [uci, Premium.tutor(), Premium.coach_on, kids, bool(game.get("online", false)), game_clocked, str(game.get("variant", ""))]
 	if not Premium.coach_applies(kids, bool(game.get("online", false)), game_clocked, str(game.get("variant", "")), game_serial):
 		coach_debug += " → no se aplica"
 		return
@@ -9951,7 +9951,7 @@ func _coach_trial_over() -> void:
 	Premium.save_state()
 	coach_trial_game = 0
 	# Debajo de la chapa de la jugada (las chapas siguen siendo gratis).
-	var told := Loc.f("Has jugado tus %d partidas gratis con explicaciones. Las chapas de cada jugada siguen gratis; para las explicaciones y las preguntas, hazte Premium.", [Premium.TRIAL_GAMES])
+	var told := Loc.f("Has jugado tus %d partidas gratis con explicaciones. Las chapas de cada jugada siguen gratis; para las explicaciones y las preguntas, suscríbete al Tutor IA.", [Premium.TRIAL_GAMES])
 	coach_note = (coach_note + "\n\n" + told) if coach_note != "" else told
 	coach_full = coach_note
 
@@ -10097,10 +10097,8 @@ func _coach_apply_remote(data: Dictionary) -> void:
 		coach_note = (Loc.f("La mejor era %s", SanEs.san(pos, bm)) + ".") if bm >= 0 else ""
 		if verdict == "miss" and bm >= 0:
 			coach_note = Loc.f("No pierdes nada, pero el rival te había dejado algo mucho mejor: %s.", SanEs.san(pos, bm))
-		# Premium: el profesor prepara ya la explicación (estará lista al abrirla). En las partidas gratis, solo si
-		# se pide con «Explícamelo» (decisión de Pablo, 21 nov: cada lección cuesta ~0,6 céntimos).
-		if Premium.active():
-			_coach_request_lesson()
+		# La explicación de la IA se pide solo con «Explícamelo», también con la suscripción (2 dic): antes se
+		# preparaba sola en cada fallo y gastaba cupo y dinero aunque nadie la abriera.
 	else:
 		coach_note = Loc.t({"brilliant": "¡Brillante! Era la mejor jugada, y entregando material.", "best": "La mejor jugada.", "excellent": "Excelente jugada.", "good": "Buena jugada."}.get(verdict, "Buena jugada."))
 	_coach_retry_after(fen, verdict, str(data.get("best", "")))
@@ -10522,7 +10520,7 @@ func _assistant_state() -> Dictionary:
 
 ## Lo que el asistente sabe del jugador para recomendar con datos (sin nada personal: niveles, reto y racha).
 func _assistant_profile() -> Dictionary:
-	var p := {"stockfish_en_el_movil": local_engine.available(), "premium": Premium.active(), "tutor_partidas_gratis_quedan": Premium.trial_left()}
+	var p := {"stockfish_en_el_movil": local_engine.available(), "juego_completo": Premium.full_game(), "tutor_ia": Premium.tutor(), "tutor_partidas_gratis_quedan": Premium.trial_left()}
 	if _has_player():
 		var r := float(player["rating"]["r"])
 		p["tactica"] = {"nivel": Assessment.level_of(r), "de": Assessment.LEVEL_FLOORS.size() - 1, "puntos": roundi(r), "escala": "problemas de Lichess (no es Elo)", "test_hecho": bool(player.get("done", false))}
@@ -10598,9 +10596,9 @@ func _run_assistant_action(action: String, a: Dictionary) -> String:
 			if kids:
 				return Loc.t("En el modo Kids las partidas se eligen desde el curso.")
 			var g := maxi(0, ["muy fácil", "fácil", "medio", "difícil", "muy difícil", "experto"].find(str(a.get("nivel", "medio"))))
-			if g == Bot.APP_GROUPS and _level_groups().has(g) and not Premium.active():
+			if g == Bot.APP_GROUPS and _level_groups().has(g) and not Premium.full_game():
 				_open_premium_offer("experto")
-				return Loc.t("El rival «Experto» (Stockfish) es de Premium.")
+				return Loc.t("El rival «Experto» (Stockfish) viene con el juego completo.")
 			if g == Bot.APP_GROUPS and not _level_groups().has(g):
 				return Loc.t("El nivel «Experto» es Stockfish y necesita la app instalada desde el APK completo, en una partida normal (no en War Chess). Prueba con «Muy difícil».")
 			var levels := Bot.group_levels(g)
@@ -11581,12 +11579,13 @@ func _on_pagos_changed() -> void:
 
 
 func _on_pagos_note(text: String) -> void:
-	var column := _popup("A Chess Way Premium", text)
+	var column := _popup("A Chess Way", text)
 	column.add_child(_button("check", "Entendido", _close_confirm, _c("field"), _c("ink"), {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}))
 
 
-## Ventana de Premium: qué trae, precio (el de Google Play) y comprar, recargar o restaurar. `reason`: «premium»
-## (no tiene explicaciones), «cupo» (ha gastado las del mes), «experto» (el rival Stockfish) u «opciones».
+## Ventana de compras: el juego completo (pago único) y el Tutor IA (suscripción), con el precio de Google Play, las
+## recargas y «Restaurar compras». `reason`: «premium» (no tiene explicaciones), «cupo» (ha gastado las del mes),
+## «experto» (el rival Stockfish), «campeonato» u «opciones». Sale primero lo que el jugador acaba de pedir.
 var _premium_offer_node: Control
 var _premium_offer_reason := ""
 
@@ -11594,40 +11593,65 @@ var _premium_offer_reason := ""
 func _open_premium_offer(reason: String = "opciones") -> void:
 	_premium_offer_reason = reason
 	var head: String = {
-		"premium": "Las explicaciones y las preguntas al tutor son de Premium.",
+		"premium": "Las explicaciones y las preguntas al tutor vienen con la suscripción Tutor IA.",
 		"cupo": "Has usado las explicaciones de este mes.",
-		"experto": "El rival «Experto» (Stockfish) es de Premium.",
-		"campeonato": "Desde la tercera ronda, el Campeonato (y el torneo del gran hotel, con Stockfish) es de Premium.",
+		"experto": "El rival «Experto» (Stockfish) viene con el juego completo.",
+		"campeonato": "Desde la tercera ronda, el Campeonato (y el torneo del gran hotel, con Stockfish) viene con el juego completo.",
 	}.get(reason, "")
-	var column := _popup("A Chess Way Premium", head)
-	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
+	var column := _popup("A Chess Way", head)
 	# APK de pruebas: el interruptor aquí mismo, para probarlo todo sin comprar (Pablo, 23 nov).
 	if Premium.test_allowed():
 		column.add_child(_switch_row("party", "butter", "Premium de prueba", "Solo en el APK de pruebas: activa la versión premium sin comprarla.", Premium.test_on, func(on: bool) -> void:
 			_set_premium_test(on)
 			_open_premium_offer(reason)))
-	var st := Premium.server
-	if Premium.active():
-		column.add_child(_para(Loc.f("Premium activo: te quedan %d explicaciones este mes.", int(st.get("quedan", 0))) + (" " + Loc.f("Y %d de recargas.", int(st.get("extra", 0))) if int(st.get("extra", 0)) > 0 else ""), F_BODY, _c("ink"), font_semibold))
+	if reason == "premium" or reason == "cupo":
+		_offer_tutor(column, reason)
+		_offer_full(column)
 	else:
-		for line: String in ["%d explicaciones o preguntas al tutor cada mes", "Rival «Experto»: Stockfish, de muy fuerte a imbatible", "Las chapas de cada jugada y el asistente, gratis para todos"]:
-			column.add_child(_para("• " + (Loc.f(line, _premium_monthly()) if line.contains("%d") else Loc.t(line)), F_BODY, _c("ink"), font_regular))
-		var price := str(pagos.prices.get(Pagos.SUB, ""))
-		var label := Loc.f("Hazte Premium · %s/mes", price) if price != "" else Loc.t("Hazte Premium")
-		column.add_child(_button("party", label, _buy.bind(Pagos.SUB), _c("accent"), _c("accent_ink"), opts))
-		column.add_child(_para(Loc.t("Se renueva cada mes. Puedes cancelarla cuando quieras en Google Play."), F_FOOT, _c("quiet"), font_regular))
-	if Premium.active() or reason == "cupo" or int(st.get("extra", 0)) > 0:
-		var pack := str(pagos.prices.get(Pagos.PACK, ""))
-		var tint := _tint("sky")
-		column.add_child(_button("bulb", Loc.f("100 explicaciones más · %s", pack) if pack != "" else Loc.t("100 explicaciones más"), _buy.bind(Pagos.PACK), tint[0], tint[1], opts))
-	column.add_child(_button("retry", "Restaurar compras", _restore_purchases, _c("field"), _c("ink"), opts))
+		_offer_full(column)
+		_offer_tutor(column, reason)
+	column.add_child(_button("retry", "Restaurar compras", _restore_purchases, _c("field"), _c("ink"), _offer_opts()))
 	if not pagos.available():
 		column.add_child(_para(Loc.t("Las compras solo funcionan en la app instalada desde Google Play."), F_FOOT, _c("quiet"), font_regular))
 	_premium_offer_node = confirm_node
 
 
+func _offer_opts() -> Dictionary:
+	return {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
+
+
+## Juego completo: lo que trae y el botón de compra (pago único), o que ya se tiene.
+func _offer_full(column: Control) -> void:
+	if Premium.full_game():
+		column.add_child(_para(Loc.t("Tienes el juego completo."), F_BODY, _c("ink"), font_semibold))
+		return
+	column.add_child(_para(Loc.t("Campeonatos completos, el torneo del gran hotel y el rival «Experto» (Stockfish)."), F_BODY, _c("ink"), font_regular))
+	var price := str(pagos.prices.get(Pagos.FULL, ""))
+	var label := Loc.f("Juego completo · %s", price) if price != "" else Loc.t("Juego completo")
+	column.add_child(_button("crown", label, _buy.bind(Pagos.FULL), _c("accent"), _c("accent_ink"), _offer_opts()))
+	column.add_child(_para(Loc.t("Pago único: es tuyo para siempre."), F_FOOT, _c("quiet"), font_regular))
+
+
+## Tutor IA: el cupo que queda, o lo que trae y la suscripción; y las recargas cuando hacen falta.
+func _offer_tutor(column: Control, reason: String) -> void:
+	var st := Premium.server
+	if Premium.tutor():
+		column.add_child(_para(Loc.f("Tutor IA activo: te quedan %d explicaciones este mes.", int(st.get("quedan", 0))) + (" " + Loc.f("Y %d de recargas.", int(st.get("extra", 0))) if int(st.get("extra", 0)) > 0 else ""), F_BODY, _c("ink"), font_semibold))
+	else:
+		column.add_child(_para(Loc.f("Tutor IA: %d explicaciones o preguntas al tutor cada mes. Las chapas de cada jugada siguen gratis para todos.", _premium_monthly()), F_BODY, _c("ink"), font_regular))
+		var price := str(pagos.prices.get(Pagos.SUB, ""))
+		var label := Loc.f("Tutor IA · %s/mes", price) if price != "" else Loc.t("Tutor IA")
+		var tint := _tint("lilac")
+		column.add_child(_button("bulb", label, _buy.bind(Pagos.SUB), tint[0], tint[1], _offer_opts()))
+		column.add_child(_para(Loc.t("Se renueva cada mes. Puedes cancelarla cuando quieras en Google Play."), F_FOOT, _c("quiet"), font_regular))
+	if Premium.tutor() or reason == "cupo" or int(st.get("extra", 0)) > 0:
+		var pack := str(pagos.prices.get(Pagos.PACK, ""))
+		var tint := _tint("sky")
+		column.add_child(_button("bulb", Loc.f("100 explicaciones más · %s", pack) if pack != "" else Loc.t("100 explicaciones más"), _buy.bind(Pagos.PACK), tint[0], tint[1], _offer_opts()))
+
+
 func _premium_monthly() -> int:
-	return int(Premium.server.get("mes", 300))
+	return int(Premium.server.get("mes", 200))
 
 
 func _buy(id: String) -> void:
@@ -11658,7 +11682,7 @@ func _premium_rows(box: VBoxContainer) -> void:
 		box.add_child(_caption("Tutor"))
 		box.add_child(_switch_row("bulb", "lilac", "Tutor en las partidas", "Te marca cada jugada y te explica tus errores mientras juegas contra el rival (partidas sin reloj).", Premium.coach_on, _set_coach_on))
 		return
-	box.add_child(_caption("Premium"))
+	box.add_child(_caption("Compras"))
 	if Premium.test_allowed():
 		box.add_child(_switch_row("party", "butter", "Premium de prueba", "Solo en el APK de pruebas: activa la versión premium sin comprarla.", Premium.test_on, _set_premium_test))
 		# La cuenta, para darla de alta como probador en el servidor (explicaciones sin cupo).
@@ -11668,13 +11692,15 @@ func _premium_rows(box: VBoxContainer) -> void:
 			DisplayServer.clipboard_set(Premium.account_id())
 			_prog_toast(Premium.account_id(), "", false), tc[0], tc[1], {"font_size": F_SUB, "height": 96.0, "icon": 44.0}))
 	var st := Premium.server
-	var state := Loc.f("Premium activo: te quedan %d explicaciones este mes.", int(st.get("quedan", 0))) if Premium.active() \
+	var state := Loc.f("Tutor IA activo: te quedan %d explicaciones este mes.", int(st.get("quedan", 0))) if Premium.tutor() \
 		else Loc.f("Te quedan %d de %d partidas gratis con explicaciones.", [Premium.trial_left(), Premium.TRIAL_GAMES])
 	if int(st.get("extra", 0)) > 0:
 		state += " " + Loc.f("Y %d de recargas.", int(st.get("extra", 0)))
+	if Premium.full_game():
+		state = Loc.t("Tienes el juego completo.") + " " + state
 	box.add_child(_para(state, F_SUB, _c("ink"), font_semibold))
 	var tint := _tint("butter")
-	box.add_child(_button("party", "Ver Premium" if not Premium.active() else "Premium y recargas", _open_premium_offer.bind("opciones"), tint[0], tint[1], {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
+	box.add_child(_button("party", "Juego completo y Tutor IA", _open_premium_offer.bind("opciones"), tint[0], tint[1], {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 	var sub := "Te marca cada jugada y te explica tus errores mientras juegas contra el rival (partidas sin reloj)."
 	box.add_child(_switch_row("bulb", "lilac", "Profesor IA en las partidas", sub, Premium.coach_on, _set_coach_on))
 	box.add_child(_switch_row("sound", "sky", "Voz del tutor", "Lee en voz alta sus respuestas, sus explicaciones y la lección en el tablero.", tutor_speech_on, _set_tutor_speech))

@@ -1,21 +1,25 @@
-# Compras en Google Play (Premium y recargas)
+# Compras en Google Play (juego completo, Tutor IA y recargas)
 
-Qué hay (22 nov):
+Qué hay (2 dic; antes, una sola suscripción Premium):
 
 - **Gratis para todos**: las chapas de cada jugada (Stockfish) y el asistente. Las explicaciones («Explícamelo») y las
   preguntas al tutor, en las 5 primeras partidas con tutor (y un cupo de 40 en el servidor, como red).
-- **Premium** (`premium_mensual`, suscripción mensual, 4,99 €): 300 explicaciones o preguntas al mes y el rival
-  «Experto» (Stockfish).
-- **Recarga** (`explicaciones_100`, producto de compra única consumible, 1,99 €): 100 explicaciones más, que no
-  caducan.
+- **Juego completo** (`juego_completo`, producto de compra única **no consumible**): campeonatos desde la tercera
+  ronda, el torneo del gran hotel y el rival «Experto» (Stockfish). Funciona en el móvil sin servidor: lo da Google
+  Play, la app lo **reconoce** y lo guarda sin fecha. Si Google deja de devolverlo (reembolso), se quita.
+- **Tutor IA** (`tutor_mensual`, suscripción mensual): un cupo de explicaciones o preguntas al mes (`CUPO_TUTOR` en
+  `worker/wrangler.toml`, 200 de serie).
+- **Recarga** (`explicaciones_100`, producto de compra única consumible): 100 explicaciones más, que no caducan.
+- **Premium antiguo** (`premium_mensual`, 4,99 €): ya no se vende. Quien lo tenga conserva 300 al mes y el juego
+  completo mientras siga suscrito.
 
 Cómo funciona:
 
 1. La app (complemento `PagosGoogle.java`, Play Billing Library 8.3.0) abre la compra de Google Play.
-2. La compra pagada va al servidor (`/premium/alta` o `/premium/recarga`), que la **verifica con Google** (Android
+2. La suscripción o la recarga pagada va al servidor (`/premium/alta` o `/premium/recarga`), que la **verifica con Google** (Android
    Publisher API) y apunta el cupo en la cuenta anónima del móvil (`worker/src/cuentas.js`, un Durable Object por
-   cuenta). La app nunca se da a sí misma por Premium.
-3. Después la app reconoce la suscripción o consume la recarga (si no, Google la devuelve a los 3 días).
+   cuenta). La app nunca se da a sí misma el tutor. El juego completo no pasa por el servidor (no gasta nada en él).
+3. Después la app reconoce la suscripción y el juego completo, o consume la recarga (si no, Google la devuelve a los 3 días).
 4. Cada explicación o pregunta gasta una del cupo; si falla, se devuelve. Sin cupo, el servidor contesta 402 y la app
    ofrece Premium o una recarga.
 
@@ -23,12 +27,14 @@ Cómo funciona:
 
 ### 1. Productos en Play Console
 
-Play Console → A Chess Way → **Monetizar** → Productos:
+Play Console → A Chess Way → **Monetizar con Play** → Productos:
 
-- **Suscripciones** → Crear suscripción: ID `premium_mensual`, nombre «A Chess Way Premium». Añadir un **plan base**
-  de renovación automática **mensual**, precio 4,99 € (Play calcula el resto de países), y **activarlo**.
-- **Productos de compra única** → Crear producto: ID `explicaciones_100`, nombre «100 explicaciones», precio 1,99 €,
-  y **activarlo**.
+- **Productos de compra única** → Crear producto: ID `juego_completo`, nombre «Juego completo», precio de compra
+  única (entre 2,99 y 4,99 €, por decidir), y **activarlo**.
+- **Suscripciones** → Crear suscripción: ID `tutor_mensual`, nombre «Tutor IA». Añadir un **plan base** de renovación
+  automática **mensual** (precio por decidir, unos 2,99 €) y **activarlo**.
+- `explicaciones_100` (1,99 €) ya existe. `premium_mensual`: desactivar su plan base para que no se venda más (los
+  suscriptores actuales siguen).
 
 Los ID tienen que ser exactamente esos.
 

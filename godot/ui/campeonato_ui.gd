@@ -319,7 +319,7 @@ static func _room_card(d: Variant, t: Dictionary, st: Dictionary, you: float) ->
 	elif state != "":
 		chips.add_child(d._chip(state, d._tint("butter")[0], d._tint("butter")[1], "crown" if state.begins_with(Loc.t("Campeón")) else "flag"))
 	if Campeonato.premium_from(key) == 0:
-		chips.add_child(d._chip("Premium", d._tint("lilac")[0], d._tint("lilac")[1], "spark"))
+		chips.add_child(d._chip("Juego completo", d._tint("lilac")[0], d._tint("lilac")[1], "spark"))
 	col.add_child(d._spacer(6.0))
 	col.add_child(chips)
 	return card
@@ -477,7 +477,7 @@ static func open_room(d: Variant, key: String, news: String = "", animate: bool 
 			label = Loc.t("Jugar el armagedón")
 		var b: Button = d._button("play", label, Callable(d, "_campeonato_play").bind(key), d._c("accent"), d._c("accent_ink"), go)
 		footer.add_child(b)
-		if Campeonato.needs_premium(tour, Premium.active(), key):
+		if Campeonato.needs_premium(tour, Premium.full_game(), key):
 			footer.add_child(d._para(_premium_note(key, tour), d.F_FOOT, quiet, d.font_medium))
 		var leave := {"font_size": d.F_FOOT, "height": 84.0, "icon": 38.0, "font": d.font_medium}
 		footer.add_child(d._button("close", "Abandonar el torneo", Callable(d, "_campeonato_abandon").bind(key), d._c("field"), Color("b03224"), leave))
@@ -622,7 +622,7 @@ static func _round_block(d: Variant, key: String, tour: Dictionary, r: int, anim
 	var playing := str(tour.get("estado", "")) == "en_curso" and int(tour.get("ronda", 0)) == r
 	var title := Campeonato.round_title(tour, r)
 	if r >= Campeonato.premium_from(key):
-		title += " · Premium"
+		title += " · " + Loc.t("Juego completo")
 	col.add_child(d._line(title.to_upper(), d.F_CAP, d._c("accent_text") if playing else d._c("quiet"), d.font_semibold))
 	var winners: Array = (tour["ganadores"] as Array)[r]
 	var pairs := Campeonato.pairs(tour, r) if r == 0 or not ((tour["ganadores"] as Array)[r - 1] as Array).is_empty() else []
@@ -741,8 +741,8 @@ static func pts_text(p: float) -> String:
 
 static func _premium_note(key: String, tour: Dictionary) -> String:
 	if Campeonato.premium_from(key) == 0:
-		return "Todo este torneo es de Premium (juega Stockfish)."
-	return "La final es de Premium." if not Campeonato.is_table(tour) else "Desde la tercera ronda es de Premium."
+		return "Todo este torneo viene con el juego completo (juega Stockfish)."
+	return "La final viene con el juego completo." if not Campeonato.is_table(tour) else "Desde la tercera ronda, con el juego completo."
 
 
 ## Tarjeta blanca redondeada para las filas de un torneo.

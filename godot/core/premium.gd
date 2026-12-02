@@ -1,12 +1,17 @@
 class_name Premium
 extends RefCounted
-## Versión premium de A Chess Way (22 nov, decisión de Pablo):
+## Lo que se paga en A Chess Way. Desde el 2 dic (decisión de Pablo) son dos productos independientes:
 ##   - Gratis para todos: las chapas de cada jugada (Stockfish) y el asistente. Las explicaciones («Explícamelo») y las
 ##     preguntas al tutor, en las 5 primeras partidas con tutor.
-##   - Premium (suscripción «premium_mensual»): 300 explicaciones o preguntas al mes y el rival «Experto» (Stockfish).
+##   - Juego completo («juego_completo», compra única): campeonatos desde la tercera ronda, el torneo del gran hotel
+##     y el rival «Experto» (Stockfish). Todo es del móvil, sin servidor: lo da Google Play (core/pagos.gd) y se
+##     guarda aquí sin fecha (`full_owned`), para jugar sin conexión. `full_game()`.
+##   - Tutor IA (suscripción «tutor_mensual»): un cupo de explicaciones o preguntas al mes. La verifica el servidor,
+##     que lleva el cupo (worker/src/cuentas.js): la app nunca se da a sí misma el tutor. `purchased` viene del
+##     servidor. `tutor()`.
 ##   - Recargas («explicaciones_100»): 100 más, para quien agote el cupo (o sin suscripción).
-## La compra es de Google Play (core/pagos.gd, android_pagos/) y la verifica el servidor, que lleva el cupo
-## (worker/src/cuentas.js): la app nunca se da a sí misma por premium. `purchased` viene del servidor.
+##   - Premium antiguo («premium_mensual», ya no se vende): el servidor lo da como Tutor y, mientras dure, también el
+##     juego completo («juego» en su estado).
 ##   - «Premium de prueba»: un interruptor en Opciones que solo sale en las compilaciones de depuración (el APK de
 ##     la CI). En el AAB de publicación no aparece y no cuenta aunque quede guardado.
 ##
@@ -15,7 +20,10 @@ extends RefCounted
 
 const PATH := "user://premium.cfg"
 
+## Suscripción del tutor activa (lo dice el servidor).
 static var purchased := false
+## Juego completo comprado en Google Play (no caduca; si Google lo devuelve, Pagos lo quita).
+static var full_owned := false
 ## Cuenta anónima de este móvil para el servidor (cupo y compras): 32 cifras hexadecimales al azar.
 static var account := ""
 ## Último estado que dio el servidor: {premium, quedan, extra, gratis, caduca, mes}.
@@ -43,6 +51,7 @@ static func load_state() -> void:
 		_ensure_account()
 		return
 	purchased = bool(cfg.get_value("premium", "comprado", false))
+	full_owned = bool(cfg.get_value("juego", "comprado", false))
 	# Premium guardado de otra sesión: vale hasta su fecha (luego lo confirma el servidor).
 	var until := int((cfg.get_value("cuenta", "estado", {}) as Dictionary).get("caduca", 0)) if cfg.get_value("cuenta", "estado", {}) is Dictionary else 0
 	if purchased and until > 0 and until < int(Time.get_unix_time_from_system() * 1000.0):
@@ -74,6 +83,7 @@ static func _ensure_account() -> void:
 static func save_state() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("premium", "comprado", purchased)
+	cfg.set_value("juego", "comprado", full_owned)
 	cfg.set_value("premium", "prueba", test_on)
 	cfg.set_value("premium", "clave_prueba", test_key)
 	cfg.set_value("profesor", "activo", coach_on)
@@ -89,13 +99,38 @@ static func test_allowed() -> bool:
 	return OS.is_debug_build() and not Edicion.offline()
 
 
-static func active() -> bool:
-	# Steam: el juego se compra entero (Edicion); lo de Premium que no es IA va incluido.
+## Juego completo: campeonatos enteros, gran hotel y rival «Experto».
+static func full_game() -> bool:
+	# Steam: el juego se compra entero (Edicion).
+	if Edicion.steam():
+		return true
+	if not _loaded:
+		load_state()
+	return full_owned or _legacy_full() or (test_on and test_allowed())
+
+
+## Suscripción del tutor (o Premium antiguo) activa. En Steam no hay IA: el tutor usa los textos de la app, sin cupo.
+static func tutor() -> bool:
 	if Edicion.steam():
 		return true
 	if not _loaded:
 		load_state()
 	return purchased or (test_on and test_allowed())
+
+
+## El Premium antiguo trae el juego completo mientras siga activo.
+static func _legacy_full() -> bool:
+	return bool(server.get("juego", false)) and int(server.get("caduca", 0)) > int(Time.get_unix_time_from_system() * 1000.0)
+
+
+## Google Play dice si el juego completo está comprado (compra nueva, restaurada o devuelta).
+static func set_full(on: bool) -> void:
+	if not _loaded:
+		load_state()
+	if full_owned == on:
+		return
+	full_owned = on
+	save_state()
 
 
 ## Partidas gratis con profesor que quedan.
@@ -113,7 +148,7 @@ static func coach_allowed(_run: int = -1) -> bool:
 ## Explicaciones y preguntas (gastan IA): premium, una partida gratis (la que ya cuenta o una que quede) o recargas.
 ## El servidor tiene la última palabra (cupo: 402 si no hay).
 static func explain_allowed(run: int = -1) -> bool:
-	return active() or (run >= 0 and trial_run == run) or trial_left() > 0 or int(server.get("extra", 0)) > 0
+	return tutor() or (run >= 0 and trial_run == run) or trial_left() > 0 or int(server.get("extra", 0)) > 0
 
 
 ## El estado que manda el servidor (tras una explicación, una compra o al abrir la app).
@@ -123,14 +158,14 @@ static func set_status(st: Dictionary) -> void:
 	if not st.has("premium"):
 		return
 	server = st
-	purchased = bool(st["premium"])
+	purchased = bool(st.get("tutor", st["premium"]))
 	save_state()
 
 
 ## La partida `run` empieza a usar el profesor: sin premium, gasta una de las gratis (una vez por partida).
 ## Devuelve qué partida gratis es (1…5), o 0 si no cuenta (premium, o ya no quedan).
 static func use_trial(run: int) -> int:
-	if active():
+	if tutor():
 		return 0
 	if trial_run == run:
 		return trial_used

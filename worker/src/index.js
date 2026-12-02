@@ -113,7 +113,7 @@ export default {
         if (url.pathname === "/tutor") return json(await judge(body, env, url.searchParams.get("debug") === "1"));
         if (url.pathname.startsWith("/premium/")) return json(await premiumRoute(url.pathname, body, env));
         // Las explicaciones gastan cupo (cuentas.js); si fallan, se devuelve.
-        return json(await withQuota(body, env, () => (url.pathname === "/tutor/pregunta" ? answerQuestion(body, env) : lesson(body, env))));
+        return json(await withQuota({ ...body, _ruta: url.pathname }, env, () => (url.pathname === "/tutor/pregunta" ? answerQuestion(body, env) : lesson(body, env))));
       } catch (e) {
         return json({ error: String(e?.message || e), ...(e?.detail ? { detail: e.detail } : {}) }, e?.status || 502);
       }

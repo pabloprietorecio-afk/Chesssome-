@@ -58,6 +58,8 @@ public class PagosGoogle extends GodotPlugin implements PurchasesUpdatedListener
 		s.add(new SignalInfo("conectado", Boolean.class));
 		s.add(new SignalInfo("productos", String.class));
 		s.add(new SignalInfo("compras", String.class));
+		// Todas las compras vigentes (solo si las dos consultas salen bien): sirve para quitar lo reembolsado.
+		s.add(new SignalInfo("inventario", String.class));
 		s.add(new SignalInfo("fallo", Integer.class, String.class));
 		s.add(new SignalInfo("hecho", String.class, String.class));
 		return s;
@@ -121,22 +123,34 @@ public class PagosGoogle extends GodotPlugin implements PurchasesUpdatedListener
 		});
 	}
 
-	/** Precios y ofertas de los productos (los pone Google, en la moneda del jugador). */
+	/**
+	 * Precios y ofertas de los productos (los pone Google, en la moneda del jugador). `subs` y `inapp`: ID separados
+	 * por comas (suscripciones y compras únicas).
+	 */
 	@UsedByGodot
-	public void productos(String subId, String packId) {
+	public void productos(String subs, String inapp) {
 		if (client == null || !client.isReady()) {
 			emitSignal("fallo", -1, "sin conexión con Google Play");
 			return;
 		}
 		final JSONArray out = new JSONArray();
 		final int[] pending = {2};
-		query(subId, BillingClient.ProductType.SUBS, out, pending);
-		query(packId, BillingClient.ProductType.INAPP, out, pending);
+		query(subs, BillingClient.ProductType.SUBS, out, pending);
+		query(inapp, BillingClient.ProductType.INAPP, out, pending);
 	}
 
-	private void query(String id, String type, JSONArray out, int[] pending) {
-		List<QueryProductDetailsParams.Product> list = Collections.singletonList(
-				QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(type).build());
+	private void query(String ids, String type, JSONArray out, int[] pending) {
+		List<QueryProductDetailsParams.Product> list = new ArrayList<>();
+		for (String id : ids.split(",")) {
+			if (!id.trim().isEmpty()) list.add(QueryProductDetailsParams.Product.newBuilder().setProductId(id.trim()).setProductType(type).build());
+		}
+		if (list.isEmpty()) {
+			synchronized (out) {
+				pending[0] -= 1;
+				if (pending[0] == 0) emitSignal("productos", out.toString());
+			}
+			return;
+		}
 		client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(list).build(), (r, result) -> {
 			synchronized (out) {
 				if (r.getResponseCode() == BillingClient.BillingResponseCode.OK) {
@@ -212,12 +226,18 @@ public class PagosGoogle extends GodotPlugin implements PurchasesUpdatedListener
 		}
 		final List<Purchase> all = new ArrayList<>();
 		final int[] pending = {2};
+		final boolean[] complete = {true};
 		for (String type : new String[]{BillingClient.ProductType.SUBS, BillingClient.ProductType.INAPP}) {
 			client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type).build(), (res, list) -> {
 				synchronized (all) {
 					if (res.getResponseCode() == BillingClient.BillingResponseCode.OK && list != null) all.addAll(list);
+					else complete[0] = false;
 					pending[0] -= 1;
-					if (pending[0] == 0) emitSignal("compras", toJson(all));
+					if (pending[0] == 0) {
+						String json = toJson(all);
+						emitSignal("compras", json);
+						if (complete[0]) emitSignal("inventario", json);
+					}
 				}
 			});
 		}

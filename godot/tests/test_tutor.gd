@@ -92,7 +92,8 @@ func _initialize() -> void:
 	demo._game_move("g1e2")
 	demo._on_coach_judged(demo.run_id, demo._coach_gen, _fake("blunder"))
 	_ok(demo.coach_verdict == "blunder" and not demo.coach_waiting and not demo._coach_pending, "valoración de Stockfish: error grave")
-	_ok(not demo.coach_lesson.is_empty() and bool(demo.coach_lesson["asked"]), "con lección, y pedida ya al profesor")
+	# Desde el 2 dic la lección de la IA solo se pide con «Explícamelo», también con la suscripción (gasta cupo).
+	_ok(not demo.coach_lesson.is_empty() and not bool(demo.coach_lesson["asked"]), "con lección, sin pedirla aún a la IA")
 	_ok(str(demo.coach_note).contains("f4"), "mientras llega: «La mejor era f4» (%s)" % demo.coach_note)
 	_ok(demo._coach_badge_sq == Chess.sq_index("e2"), "chapa en la casilla de la jugada")
 	var gen: int = demo._coach_gen
@@ -183,7 +184,7 @@ func _initialize() -> void:
 	good["lines"]["played"][0]["uci"] = "f3f4"
 	demo._coach_apply_remote(good)
 	_ok(demo.coach_retry_line == Loc.t("¡Ahora sí! Era la mejor jugada.") and not demo._retry_ready(), "si ahora aciertas, el tutor lo celebra")
-	_ok(Premium.active() or Premium.trial_left() == used_before, "deshacer no gasta otra partida gratis (%d → %d)" % [used_before, Premium.trial_left()])
+	_ok(Premium.tutor() or Premium.trial_left() == used_before, "deshacer no gasta otra partida gratis (%d → %d)" % [used_before, Premium.trial_left()])
 	await _until(func() -> bool: return demo.game_state == "play")
 	var helped_log := {"partidas": [{"rival_id": "bot:3", "resultado": 1, "ayudas": true}, {"rival_id": "bot:3", "resultado": 1}], "rivales": {}}
 	_ok(int(GameLog.game_rating(helped_log, [{}, {}, {}, {"elo": 1500.0, "rd": 60.0}])["n"]) == 1, "las partidas con ayudas no cuentan para el nivel de juego")
@@ -429,7 +430,7 @@ func _initialize() -> void:
 	demo.view.show_move("g1e2")
 	demo._game_move("g1e2")
 	demo._coach_apply_remote(_fake("blunder"))
-	_ok(demo.coach_note.contains("Premium") and demo.coach_verdict == "blunder" and Premium.trial_told, "sexta: chapa (gratis) y, una vez, el aviso de que las explicaciones son de Premium")
+	_ok(demo.coach_note.contains("Tutor IA") and demo.coach_verdict == "blunder" and Premium.trial_told, "sexta: chapa (gratis) y, una vez, el aviso de que las explicaciones son del Tutor IA")
 	await _until(func() -> bool: return demo.game_state == "play")
 	demo._open_lesson()
 	await _frames(2)
