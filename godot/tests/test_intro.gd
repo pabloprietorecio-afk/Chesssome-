@@ -77,6 +77,16 @@ func _en_la_app() -> void:
 	demo.use_settings = false
 	await process_frame
 	await process_frame
+	# Primero sale el sello de OsoStudio; al saltarlo, entra la intro del caballo.
+	var splash: OsoSplash = null
+	for child in demo.get_children():
+		if child is OsoSplash:
+			splash = child
+	_ok(splash != null, "la app pone primero el sello de OsoStudio")
+	if splash != null:
+		splash.skip_now()
+	await process_frame
+	await process_frame
 	var intro: Intro = null
 	for child in demo.get_children():
 		if child is Intro:

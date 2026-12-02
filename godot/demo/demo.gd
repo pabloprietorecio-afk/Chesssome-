@@ -6158,10 +6158,19 @@ func _set_intro_mode(i: int) -> void:
 
 ## Intro del arranque: encima de todo, una sola vez por arranque y según la opción (nunca en las pruebas).
 func _play_intro() -> void:
-	if not use_settings or intro_mode == "never" or (intro_mode == "once" and intro_seen) or not Intro.available():
+	if not use_settings or intro_mode == "never" or (intro_mode == "once" and intro_seen):
 		return
 	intro_seen = true
 	_save_settings()
+	# Primero el sello de OsoStudio y, al acabar (o al saltarlo), la intro del caballo.
+	var splash := OsoSplash.new()
+	add_child(splash)
+	splash.finished.connect(_play_horse_intro)
+
+
+func _play_horse_intro() -> void:
+	if not is_inside_tree() or not Intro.available():
+		return
 	var intro := Intro.new()
 	intro.sound = sound_on
 	add_child(intro)
@@ -6201,7 +6210,7 @@ func _ads_start_later() -> void:
 
 func _intro_on_screen() -> bool:
 	for c in get_children():
-		if c is Intro:
+		if c is Intro or c is OsoSplash:
 			return true
 	return false
 

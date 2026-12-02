@@ -18,3 +18,5 @@ Archivos tomados sin modificar del paquete npm `inter-ui` 4.1.1 (subconjunto lat
   Authors, licencia SIL OFL 1.1. Respaldo solo en hindi.
 
 Caveat Bold (The Caveat Project Authors), SIL OFL 1.1 (`OFL-Caveat.txt`), del paquete npm `@fontsource/caveat`: solo para la nota manuscrita de la pantalla de inicio «Rejilla».
+
+Poppins Bold (The Poppins Project Authors, https://github.com/itfoundry/Poppins), SIL OFL 1.1: solo sus contornos de «so» y «Studio» en el sello de OsoStudio (`ui/oso_splash.gd`, datos en `ui/oso_data.gd`, generados con `tools/oso/gen_gd.py`). No se incluye el archivo de la fuente.
