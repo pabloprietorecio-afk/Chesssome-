@@ -3,7 +3,7 @@
 Sube el AAB de A Chess Way a Google Play (API oficial v3). Aquí solo «comprobar» o «internal»: producción se hace a mano.
 
 Variables de entorno:
-  PLAY_TOKEN   token de acceso OAuth (lo da google-github-actions/auth con la federación de identidades)
+  PLAY_TOKEN   (opcional) token OAuth; si falta, se saca de GOOGLE_APPLICATION_CREDENTIALS (clave JSON)
   PLAY_TRACK   comprobar | internal | production
   VERSION_CODE (opcional) versionCode de un AAB que ya está en Google Play: se asigna a la pista sin subirlo otra vez
   AAB          ruta del .aab
@@ -22,7 +22,20 @@ import urllib.request
 PKG = "com.pabloprieto.chessome"
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PKG}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PKG}"
-TOKEN = os.environ["PLAY_TOKEN"]
+
+
+def _token():
+    if os.environ.get("PLAY_TOKEN"):
+        return os.environ["PLAY_TOKEN"]
+    # Con la clave JSON de la cuenta de servicio (sin la API IAM Credentials): se firma el JWT aquí.
+    import google.auth
+    import google.auth.transport.requests as tr
+    cred, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/androidpublisher"])
+    cred.refresh(tr.Request())
+    return cred.token
+
+
+TOKEN = _token()
 TRACK = os.environ.get("PLAY_TRACK", "comprobar")
 
 

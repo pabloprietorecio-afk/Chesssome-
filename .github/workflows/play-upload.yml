@@ -42,11 +42,12 @@ jobs:
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GOOGLE_PLAY_SA }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: true
+          export_environment_variables: true
       - name: Subir a Google Play
         env:
-          PLAY_TOKEN: ${{ steps.gauth.outputs.access_token }}
           PLAY_TRACK: ${{ inputs.pista }}
           NOTES_DIR: play/whatsnew
-        run: python3 .github/scripts/play_upload.py
+        run: |
+          pip install -q google-auth requests
+          python3 .github/scripts/play_upload.py
