@@ -30,9 +30,9 @@ Cómo funciona:
 Play Console → A Chess Way → **Monetizar con Play** → Productos:
 
 - **Productos de compra única** → Crear producto: ID `juego_completo`, nombre «Juego completo», precio de compra
-  única (entre 2,99 y 4,99 €, por decidir), y **activarlo**.
+  única de 3,99 € en España (en bloque, 3,29 € sin IVA: Play convierte al resto de países), y **activarlo**.
 - **Suscripciones** → Crear suscripción: ID `tutor_mensual`, nombre «Tutor IA». Añadir un **plan base** de renovación
-  automática **mensual** (precio por decidir, unos 2,99 €) y **activarlo**.
+  automática **mensual** (`mensual`) de 3,99 €/mes en España (en bloque, 3,29 € sin IVA) y **activarlo**.
 - `explicaciones_100` (1,99 €) ya existe. `premium_mensual`: desactivar su plan base para que no se venda más (los
   suscriptores actuales siguen).
 
