@@ -57,7 +57,18 @@ func _initialize() -> void:
 	await process_frame
 	_ok(quiet._audio == null, "con el sonido apagado, la intro va en silencio")
 	quiet.queue_free()
+	# En espera (debajo del sello de OsoStudio): montada y tapando la pantalla, pero el vídeo no corre hasta begin().
+	var held := Intro.new()
+	held.hold = true
+	holder.add_child(held)
+	await create_timer(0.6).timeout
+	_ok(held.size == holder.size and not held._player.is_playing() and not held._started and held._wash.size == holder.size, "en espera: tapa la pantalla con su fondo y el vídeo no ha arrancado")
+	held.begin()
+	await create_timer(0.7).timeout
+	_ok(held._player.is_playing() and held._started, "al darle paso, arranca")
+	held.queue_free()
 	await _en_la_app()
+	await _sin_asomar_el_inicio()
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
 		print("TODO OK")
@@ -104,6 +115,53 @@ func _en_la_app() -> void:
 	demo._play_intro()
 	demo.use_settings = false
 	_ok(demo.get_child_count() == antes, "con «Nunca», no sale")
+	demo.queue_free()
+
+
+## Del sello a la intro del caballo no puede verse el inicio (Pablo, 3 dic): cuando el sello empieza a fundirse, la
+## intro ya está debajo, tapándolo todo, y arranca cuando el sello se ha ido.
+func _sin_asomar_el_inicio() -> void:
+	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
+	demo.use_settings = false
+	root.add_child(demo)
+	await process_frame
+	await process_frame
+	demo.intro_mode = "always"
+	demo.use_settings = true
+	demo._play_intro()
+	demo.use_settings = false
+	await process_frame
+	var splash: OsoSplash = null
+	for child in demo.get_children():
+		if child is OsoSplash:
+			splash = child
+	if splash == null:
+		_ok(false, "el sello de OsoStudio está")
+		return
+	# Un toque: empieza el fundido.
+	var tap := InputEventMouseButton.new()
+	tap.pressed = true
+	tap.button_index = MOUSE_BUTTON_LEFT
+	splash._gui_input(tap)
+	await process_frame
+	var intro: Intro = null
+	for child in demo.get_children():
+		if child is Intro:
+			intro = child
+	_ok(intro != null and is_instance_valid(splash) and intro.get_index() == splash.get_index() - 1, "al empezar a irse el sello, la intro del caballo ya está justo debajo")
+	if intro == null:
+		demo.queue_free()
+		return
+	await process_frame
+	_ok(intro.size == demo.size and intro._wash.size == demo.size and is_equal_approx(intro.modulate.a, 1.0) and intro.hold and not intro._player.is_playing(),
+		"y tapa el inicio entero, en espera, mientras el sello se funde")
+	await create_timer(OsoSplash.FADE + 0.5).timeout
+	var intros := 0
+	for child in demo.get_children():
+		if child is Intro:
+			intros += 1
+	_ok(not is_instance_valid(splash) and intros == 1 and not intro.hold and intro._player.is_playing() and intro.get_index() == demo.get_child_count() - 1,
+		"cuando el sello se ha ido, arranca esa misma intro (una sola) y queda encima de todo")
 	demo.queue_free()
 
 
