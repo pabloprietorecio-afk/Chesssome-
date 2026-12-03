@@ -1,0 +1,50 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+libspeechd.so.2: cannot open shared object file: No such file or directory
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+SHOT p1_inicio
+SHOT p1b_oscuro_opciones
+OSCURO chrome=12 inicio=16 hoja=options
+SHOT p1c_inicio_oscuro
+SHOT p1d_inicio_reto
+SHOT p1e_tu_dia
+SHOT p1f_aviso_reto
+RETO racha=4 objetivos=["problemas:3/3", "leccion:0/1", "partida:0/1"] semana={ "idx": 2970, "familia": "doble", "meta": 5, "hecho": 3, "completo": false, "ids": ["s20790_0", "s20790_1", "s20790_2"] } insignias=["racha3"]
+ENGANCHES problema=1/1 lecciones=1 partidas=1 ganadas=1
+CAMINOS REALES problemas=1 partidas=1 ganadas=1
+ABANDONO partidas=1 (antes 1)
+SHOT p2_entrenar
+SHOT p3_entrenar_bloqueado
+SHOT p3b_nivel_4
+SHOT p4_online
+SHOT p5_online_buscando
+SHOT p6_online_lamina_cae
+SHOT p7_online_lamina_asienta
+SHOT p14_online_partida
+SHOT p15_online_atras
+ONLINE atrás=1 pendientes=0
+SHOT p15b_online_reloj
+SHOT p15c_online_avisos
+SHOT p15d_sigues_ahi
+SHOT p15e_rival_no_contesta
+SHOT p23_comidas
+SHOT p32_configurar_partida
+SHOT p24_reloj_te_toca
+SHOT p25_reloj_pulsa
+RELOJ estado=press
+SHOT p26_reloj_bajando
+SHOT p27_reloj_rival_pulso
+SHOT p27b_reloj_atras
+ATRAS back=1
+DIRECTO back=0
+SHOT p28_confirmar_rendirse
+CONFIRMAR abierta=true
+SHOT p16a_final_partida
+SHOT p16b_jugada_a_jugada_desde_final
+VUELTA estado=over
+SHOT p16_analisis_resumen
+DETALLE e5 · Buena · e5 lleva tu peón a e5. / Gana espacio en el centro: desde e5, el peón controla d4 y f4. / Ocupa el centro, donde las piezas tienen más casillas.
+DETALLE Cc6 · Buena · Cc6 lleva tu caballo a c6. / Desarrolla tu caballo: sale de su casilla inicial y entra en juego. Quedan 3 piezas menores sin desarrollar. / Desarrolla una pieza: sale de su casilla inicial y entra en juego.
+DETALLE Cf6 · Error grave · Cf6 lleva tu caballo a f6. / Permite jaque mate: Dxf7#. / La mejor era g6: ataca la dama.
+SHOT p17a_detalle_buena
+SHOT p17b_detalle_respuesta
