@@ -12,6 +12,8 @@ var hechos := 0
 var answers := {}
 ## Veces que se le ha preguntado.
 var calls := 0
+## Valoración (centipeones, desde el bando que mueve) que el Stockfish simulado da en una posición; si no, 30.
+var scores := {}
 
 
 func _fake(fen: String, _ms: int) -> String:
@@ -21,7 +23,7 @@ func _fake(fen: String, _ms: int) -> String:
 	var mv := str(answers.get(key, ""))
 	if mv == "":
 		mv = Chess.uci(pos.legal_moves()[0])
-	return "move=%s;depth=20;cp=30;nodes=203;pv=%s" % [mv, mv]
+	return "move=%s;depth=20;cp=%d;nodes=203;pv=%s" % [mv, int(scores.get(key, 30)), mv]
 
 
 func _initialize() -> void:
@@ -61,6 +63,12 @@ func _initialize() -> void:
 	_ok(e_ce4.get("best_line", []) == ["e2e3", "f5c2", "e3e7", "c2b2"], "la mejor con la línea de Stockfish: %s" % str(e_ce4.get("best_line", [])))
 	_ok(GameDetail.legal_line(pos_ce4, ["e2e3", "f5c2", "a1a8"], 6) == ["e2e3", "f5c2"], "la línea se corta en la primera jugada ilegal")
 	_ok(absf(CoachAI.expected(0.0, 0, 1500.0) - 50.0) < 1.5 and CoachAI.expected(300.0, 0, 1500.0) > CoachAI.expected(100.0, 0, 1500.0), "curva de puntos esperados cargada")
+	# El remate de «Experto» 1 a 3 (3 dic): cuándo se da la partida por ganada y cómo se lee la valoración.
+	_ok(LocalEngine.finishes(Board3D.START_FEN, 400) and not LocalEngine.finishes(Board3D.START_FEN, 399), "con una pieza de ventaja (400) ya remata; con menos, no")
+	_ok(LocalEngine.finishes("8/8/8/4k3/8/8/2BN4/4K3 w - - 0 1", 150) and not LocalEngine.finishes("8/8/8/4k3/8/8/2BN4/4K3 w - - 0 1", 149)
+		and not LocalEngine.finishes("4k3/8/5p2/7p/8/2nr1K2/8/8 b - - 6 81", 399), "en un final de cinco piezas o menos basta con 150; con seis, no")
+	_ok(LocalEngine.score_of("move=a1a8;depth=9;mate=2;pv=a1a8") == LocalEngine.MATE_CP and LocalEngine.score_of("move=a1a2;mate=-3;pv=a1a2") == -LocalEngine.MATE_CP
+		and LocalEngine.score_of("move=e7e5;depth=18;cp=-34;nodes=1;pv=e7e5") == -34 and LocalEngine.score_of("move=e7e5") == 0, "valoración de la respuesta del motor: mate a favor, mate en contra, centipeones y sin dato")
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
 	root.add_child(demo)
@@ -202,6 +210,60 @@ func _initialize() -> void:
 	demo._game_move("g1f3")
 	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 4)
 	_ok(demo.game_moves.size() == 4 and calls == before + 1 and demo.sf_played == played_before + 1, "desde la segunda jugada ya decide Stockfish (%s)" % str(demo.game_moves))
+
+	# El remate: cuando la jugada cortada ya ve la partida ganada, «Experto» pregunta otra vez a toda fuerza (sin
+	# límite) y juega esa; mientras siga ganada, las siguientes van directas a toda fuerza, sin cortar; y si la
+	# ventaja se va, vuelve al cálculo cortado.
+	var after_gift := "r3kbnr/1bqppp1p/p5p1/p1pPP3/2B5/2N2P2/PPP1N1PP/R2QK2R b KQkq -"
+	demo._start_game({"variant": "", "level": 13, "title": "Partida", "text": "", "kids": "", "unit": "", "fen": GIFT}, 0)
+	await _frames(4)
+	scores[after_gift] = 900
+	answers[after_gift] = "c7e5"
+	before = calls
+	demo.view.show_move("g1e2")
+	demo._game_move("g1e2")
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
+	var cut_asked: int = demo.local_engine.last_play_nodes
+	_ok(demo.game_moves.size() == 2 and str(demo.game_moves[1]) == "c7e5" and calls == before + 2 and demo.local_engine.last_play_elo == 0 and demo.local_engine.last_finished,
+		"con la partida ganada, «Experto 1» remata: jugada cortada y otra a toda fuerza (%d preguntas)" % (calls - before))
+	var foot := Label.new()
+	root.add_child(foot)
+	await demo._engine_check(foot)
+	_ok(foot.text.contains(" · n=max"), "y al pie de Opciones se ve que la última fue de remate (%s)" % foot.text.strip_edges())
+	foot.queue_free()
+	# Siguiente jugada: sigue ganada → directa a toda fuerza (una sola pregunta, sin pedir nodos).
+	var white_move := Chess.uci(demo.view.board.chess.legal_moves()[0])
+	var probe: Chess = demo.view.board.chess.copy()
+	probe.apply(probe.find_uci(white_move))
+	var next_key := " ".join(Array(probe.fen().split(" ")).slice(0, 4))
+	scores[next_key] = 900
+	demo.local_engine.last_play_nodes = -7
+	before = calls
+	demo.view.show_move(white_move)
+	demo._game_move(white_move)
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 4)
+	_ok(demo.game_moves.size() == 4 and calls == before + 1 and demo.local_engine.last_play_nodes == -7 and demo.local_engine.last_finished, "mientras siga ganada, la siguiente va directa a toda fuerza (%d pregunta)" % (calls - before))
+	# La ventaja se va (valoración 30): esa jugada aún es a toda fuerza, y la de después vuelve a ir cortada.
+	for step in 2:
+		white_move = Chess.uci(demo.view.board.chess.legal_moves()[0])
+		before = calls
+		demo.view.show_move(white_move)
+		demo._game_move(white_move)
+		await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 6 + step * 2)
+	_ok(demo.game_moves.size() == 8 and calls == before + 1 and demo.local_engine.last_play_nodes >= 480 and not demo.local_engine.last_finished, "si la ventaja se va, vuelve al cálculo cortado (%d nodos)" % demo.local_engine.last_play_nodes)
+	# Deshacer rompe la racha de remate: la siguiente empieza cortada aunque antes estuviera rematando. (Sin
+	# deshacer, con esta marca la siguiente iría directa a toda fuerza: es el caso de arriba.)
+	demo._sf_finish_at = demo.game_moves.size() - 1
+	demo._game_undo()
+	await _frames(2)
+	white_move = Chess.uci(demo.view.board.chess.legal_moves()[0])
+	demo.local_engine.last_play_nodes = -7
+	demo.view.show_move(white_move)
+	demo._game_move(white_move)
+	await _until(func() -> bool: return demo.game_state == "play" and demo.view.board.chess.turn == 0 and demo.local_engine.last_play_nodes != -7)
+	_ok(demo.local_engine.last_play_nodes >= 480, "tras deshacer una jugada, «Experto» vuelve a empezar cortado")
+	scores.clear()
+	answers.clear()
 
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)

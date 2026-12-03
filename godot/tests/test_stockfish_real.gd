@@ -84,8 +84,11 @@ func _initialize() -> void:
 	root.add_child(fresh)
 	await process_frame
 	var cold := await fresh.play_nodes(DEEP, 1500, 30)
-	_ok(str(deep.get("move", "")) == "c3d5" and after_deep == cold and cold != "c3d5",
+	_ok(str(deep.get("move", "")) == "c3d5" and after_deep == cold,
 		"la memoria del motor se vacía antes de jugar (30 nodos: %s tras el análisis, %s recién abierto; el análisis daba %s)" % [after_deep, cold, str(deep.get("move", ""))])
+	if cold == "c3d5":
+		# Con otras versiones (Stockfish 16) los 30 nodos ya dan Cd5 y esta posición no distingue; la de abajo sí.
+		print("     (con este Stockfish la posición no distingue una memoria llena de una vacía)")
 	# Con un hilo y la memoria vacía, la jugada cortada no depende de lo que el motor hiciera antes: da lo mismo
 	# tras un análisis a dos hilos que con un motor recién abierto.
 	var same := 0
@@ -97,6 +100,20 @@ func _initialize() -> void:
 			if await engine.play_nodes(fen, 1500, n) == await fresh.play_nodes(fen, 1500, n):
 				same += 1
 	_ok(same == tried, "la jugada cortada es la misma tras un análisis que con el motor recién abierto (%d de %d)" % [same, tried])
+	# El remate: con el cálculo cortado y la memoria vacía Stockfish no sabe ganar lo ganado (con torre y rey da
+	# vueltas hasta las tablas). «Experto» 1 a 3 rematan a toda fuerza cuando ya ven la partida ganada: aquí, contra
+	# la mejor defensa (otro Stockfish entero), tienen que dar mate.
+	for lvl in Bot.LEVELS.size():
+		var cut_nodes := Bot.sf_nodes(lvl)
+		if cut_nodes <= 0:
+			continue
+		for end: Array in [["torre y rey", "8/8/8/4k3/8/8/1R6/4K3 w - - 0 1", 32], ["dama y rey", "8/8/8/4k3/8/8/1Q6/4K3 w - - 0 1", 20],
+				["alfil y caballo", "8/8/8/4k3/8/8/2BN4/4K3 w - - 0 1", 50], ["torre, caballo y dos peones (partida contra «Muy difícil»)", "4k3/8/5p2/7p/8/2nr1K2/8/8 b - - 6 81", 25]]:
+			var moves := await _mate_in(engine, fresh, str(end[1]), cut_nodes, int(end[2]))
+			_ok(moves > 0, "%s remata con %s: mate en %d jugadas (tope %d)" % [Bot.level_name(lvl), end[0], moves, int(end[2])])
+	# Y si no va ganando, no remata: sigue cortado.
+	var even: Dictionary = await engine.play_cut(PABLO_B, 1500, 600, false)
+	_ok(not bool(even["finishing"]) and not engine.last_finished and engine.last_nodes_used <= 800, "sin la partida ganada sigue cortado (%s, %d nodos)" % [str(even["move"]), engine.last_nodes_used])
 	# «Experto 4»: sin límite.
 	var top := await engine.play(ROOK_FOR_QUEEN, 300, 0)
 	_ok(top == "d1d4", "sin límite: cambia la torre por la dama (%s)" % top)
@@ -106,6 +123,29 @@ func _initialize() -> void:
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	print("TODO OK" if fallos == 0 else "HAY FALLOS: %d" % fallos)
 	quit(0 if fallos == 0 else 1)
+
+
+## Juega `fen` hasta el mate: el bando que mueve, como «Experto» con `nodes` nodos (play_cut, con su remate); el otro,
+## Stockfish entero (otro motor). Devuelve las jugadas que tarda en dar mate, o −1 si no lo da en `limit`.
+func _mate_in(engine: LocalEngine, defender: LocalEngine, fen: String, nodes: int, limit: int) -> int:
+	var pos := Chess.from_fen(fen)
+	var side := pos.turn
+	var finishing := false
+	for ply in limit * 2:
+		if pos.legal_moves().is_empty():
+			return (ply + 1) / 2 if pos.in_check() and pos.turn != side else -1
+		var uci := ""
+		if pos.turn == side:
+			var r: Dictionary = await engine.play_cut(pos.fen(), 1500, nodes, finishing)
+			uci = str(r["move"])
+			finishing = bool(r["finishing"])
+		else:
+			uci = await defender.play(pos.fen(), 50, 0)
+		var m := pos.find_uci(uci)
+		if m < 0:
+			return -1
+		pos.apply(m)
+	return -1
 
 
 func _ok(cond: bool, msg: String) -> void:

@@ -9005,6 +9005,7 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	game_inc_ms = float(clock[1]) * 1000.0 if game_clocked else 0.0
 	clock_up = 1.0 if game_color == 0 else 0.0
 	game_bot = Bot.new(int(cfg.get("level", 0)), str(cfg.get("variant", "")))
+	_sf_finish_at = -10
 	var fen := str(cfg.get("fen", ""))
 	if fen == "":
 		fen = Board3D.START_FEN
@@ -9141,17 +9142,22 @@ func _game_bot_turn() -> void:
 ## el rival de la app, y antes no había forma de saberlo). Se ve al pie de Opciones, junto a la versión.
 var sf_played := 0
 var sf_failed := 0
+## Jugadas que llevaba la partida cuando «Experto» hizo su última jugada de remate (−10: no está rematando).
+var _sf_finish_at := -10
 
 
 ## Al pie de Opciones: si Stockfish responde en este aparato (y hasta dónde calcula en 0,3 s) y las jugadas de
-## «Experto» que ha contestado. «Stockfish: OK (d21) · 34/34 · n=203» = responde, profundidad 21, 34 jugadas de 34 y
-## en la última jugada cortada («Experto» 1 a 3) calculó 203 posiciones: tiene que quedar cerca de las de su nivel
+## «Experto» que ha contestado. «Stockfish: OK (d21) · 34/34 · n=612» = responde, profundidad 21, 34 jugadas de 34 y
+## en la última jugada cortada («Experto» 1 a 3) calculó 612 posiciones: tiene que quedar cerca de las de su nivel
 ## (Bot.sf_nodes, con su vaivén del 80 al 125 %). Si saliera mucho mayor, el corte no funciona en ese aparato.
+## «n=max»: su última jugada fue de remate, a toda fuerza, porque ya tenía la partida ganada.
 func _engine_check(label: Label) -> void:
 	var a: Dictionary = await local_engine.analyze(Board3D.START_FEN, 300)
 	if not is_instance_valid(label):
 		return
 	var cut := " · n=%d" % local_engine.last_nodes_used if local_engine.last_nodes_used >= 0 else ""
+	if local_engine.last_finished:
+		cut = " · n=max"
 	if a.is_empty():
 		label.text += "\nStockfish: ✗ · %d/%d%s" % [sf_played, sf_played + sf_failed, cut]
 	else:
@@ -9159,8 +9165,8 @@ func _engine_check(label: Label) -> void:
 
 
 ## Rival «Experto»: juega Stockfish del móvil. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
-## de su nivel (con un vaivén del 80 al 125 %, para que la misma posición no dé siempre la misma jugada); el 4, sin
-## límite. Si falla, el rival de la app.
+## de su nivel (con un vaivén del 80 al 125 %, para que la misma posición no dé siempre la misma jugada) y, con la
+## partida ya ganada, de remate; el 4, sin límite. Si falla, el rival de la app.
 func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 	var ms := int(float(Bot.LEVELS[game_bot.level]["think"]) * 1000.0)
 	if game_clocked:
@@ -9173,7 +9179,14 @@ func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 	var nodes := Bot.sf_nodes(game_bot.level)
 	var uci := ""
 	if nodes > 0:
-		uci = await local_engine.play_nodes(pos.fen(), maxi(100, ms), maxi(1, int(nodes * _rng.randf_range(0.8, 1.25))))
+		# Cortado por nodos; con la partida ya ganada, remata a toda fuerza (LocalEngine.play_cut). El remate sigue de
+		# una jugada suya a la siguiente; si entre medias se deshace una jugada, vuelve a empezar cortado.
+		var played := game_moves.size()
+		var cut: Dictionary = await local_engine.play_cut(pos.fen(), maxi(100, ms), maxi(1, int(nodes * _rng.randf_range(0.8, 1.25))), _sf_finish_at == played - 2)
+		if my_run != run_id or mode != "game":
+			return
+		uci = str(cut["move"])
+		_sf_finish_at = played if bool(cut["finishing"]) else -10
 	else:
 		uci = await local_engine.play(pos.fen(), maxi(100, ms), 0)
 	if my_run != run_id or mode != "game":

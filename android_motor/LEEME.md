@@ -34,6 +34,9 @@ antes de publicar):
     límite 200 gastaba 2.000 nodos de mediana y hasta 12.000) y con la memoria llena aprovecharía el análisis del
     tutor; en los dos casos jugaría más fuerte de lo medido y distinto en cada móvil. Así la fuerza no depende de
     lo rápido que sea el móvil.
+  - Con la partida ya ganada (para Stockfish, una pieza de ventaja o más), «Experto» 1 a 3 **rematan**: la app pide
+    la jugada con `play(id, fen, 300, 0)`, a toda fuerza y sin vaciar la memoria (`LocalEngine.play_cut`). Cortado y
+    con la memoria vacía, Stockfish no sabe dar mate ni con torre y rey: da vueltas hasta las tablas.
   - «Experto 4»: `play(id, fen, millis, 0)`, sin límite (2 s).
   - `play(id, fen, millis, elo)` con `elo` > 0 (`UCI_LimitStrength` y `UCI_Elo`) sigue en el complemento, pero la
     app ya no lo usa: ese modo elige adrede jugadas peores, también las evidentes.
@@ -56,4 +59,5 @@ falta un JDK. Lo mismo para el PC (`core/desktop_stockfish.gd`):
 
 En el móvil, al pie de Opciones se ve `Stockfish: OK (d21) · 34/34 · n=612`: responde, llega a profundidad 21 en
 0,3 s, ha contestado 34 de las 34 jugadas de «Experto» de la sesión y en la última jugada cortada calculó 612
-posiciones (tiene que quedar cerca de las del escalón: 600, 2.000 o 6.000, con su vaivén).
+posiciones (tiene que quedar cerca de las del escalón: 600, 2.000 o 6.000, con su vaivén). `n=max`: la última fue
+de remate.

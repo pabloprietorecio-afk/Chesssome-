@@ -8,8 +8,9 @@ extends SceneTree
 ## Stockfish juega con reloj de 60 s + 0,6 s por jugada, el ritmo con el que está calibrado su UCI_Elo.
 ##   --a      nivel del bot (índice de Bot.LEVELS: 0–12)
 ##   --b      otro nivel («2»), Stockfish con un Elo («sf:1320») o Stockfish a toda fuerza con el cálculo cortado por
-##            nodos («sfn:200»: así juegan los escalones 1 a 3 de «Experto» desde el 3 dic 2026; vacía la memoria del
-##            motor antes de cada jugada, como la app)
+##            nodos («sfn:600»: así juegan los escalones 1 a 3 de «Experto» desde el 3 dic 2026; como la app, vacía
+##            la memoria del motor antes de cada jugada cortada y, con la partida ya ganada, remata a toda fuerza:
+##            LocalEngine.finishes)
 ##   --pa     (opcional) parámetros de prueba para A, en JSON ({"depth":3,"noise":60,"random":0.04,"think":1.5}):
 ##            para probar candidatos antes de fijar un nivel; el resultado lleva «pa» y «etiqueta».
 ## Colores alternos y aperturas variadas (líneas conocidas de unas pocas jugadas), para que los niveles sin ruido
@@ -34,6 +35,8 @@ var _sf_pipe: FileAccess
 var _sf_pid := -1
 ## Con «sfn:N»: nodos por jugada (0: Stockfish juega con su Elo y su reloj).
 var _sf_nodes := 0
+## Con «sfn:N»: Stockfish está rematando (su jugada anterior ya vio la partida ganada).
+var _sf_finishing := false
 ## Cómo acabó la última partida (mate, ahogado, repetición, 50 jugadas, sin material, límite de 160 jugadas…) y su
 ## última posición: unas tablas por el límite de jugadas pueden esconder una posición ganada.
 var _end := ""
@@ -121,6 +124,7 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 		played.append(u)
 	var start := Board3D.START_FEN
 	var sf_ms := SF_START_MS
+	_sf_finishing = false
 	_end = "límite de 160 jugadas"
 	for ply in 160:
 		_end_fen = pos.fen()
@@ -146,7 +150,7 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 			m = bot_b.choose(pos)
 		else:
 			var t0 := Time.get_ticks_msec()
-			m = pos.find_uci(_sf_move(start, played, sf_ms))
+			m = pos.find_uci(_sf_move(start, played, sf_ms, pos.fen()))
 			sf_ms -= float(Time.get_ticks_msec() - t0)
 			if sf_ms <= 0.0:
 				# Stockfish pierde por tiempo (no debería pasar).
@@ -213,17 +217,46 @@ func _sf_wait(prefix: String) -> String:
 	return ""
 
 
-func _sf_move(start: String, played: Array, clock_ms: float) -> String:
-	_sf_send("position fen %s moves %s" % [start, " ".join(PackedStringArray(played))] if not played.is_empty() else "position fen %s" % start)
+func _sf_move(start: String, played: Array, clock_ms: float, fen: String = "") -> String:
+	var position := "position fen %s moves %s" % [start, " ".join(PackedStringArray(played))] if not played.is_empty() else "position fen %s" % start
 	var c := int(clock_ms)
 	if _sf_nodes > 0:
-		# Como la app: memoria vacía y un vaivén del 80 al 125 % en los nodos.
-		_sf_send("ucinewgame")
-		_sf_send("isready")
-		_sf_wait("readyok")
-		_sf_send("position fen %s moves %s" % [start, " ".join(PackedStringArray(played))] if not played.is_empty() else "position fen %s" % start)
-		_sf_send("go nodes %d" % maxi(1, int(_sf_nodes * randf_range(0.8, 1.25))))
-	else:
-		_sf_send("go wtime %d btime %d winc %d binc %d" % [c, c, int(SF_INC_MS), int(SF_INC_MS)])
+		# Como la app (LocalEngine.play_cut): cortado por nodos, con la memoria vacía y un vaivén del 80 al 125 %; con la
+		# partida ya ganada, remata a toda fuerza sin vaciar la memoria, hasta que la ventaja desaparezca.
+		var move := ""
+		if not _sf_finishing:
+			_sf_send("ucinewgame")
+			_sf_send("isready")
+			_sf_wait("readyok")
+			_sf_send(position)
+			var cut := _sf_go("go nodes %d" % maxi(1, int(_sf_nodes * randf_range(0.8, 1.25))))
+			move = str(cut[0])
+			_sf_finishing = LocalEngine.finishes(fen, int(cut[1]))
+		if _sf_finishing:
+			_sf_send(position)
+			var sure := _sf_go("go movetime %d" % LocalEngine.FINISH_MS)
+			move = str(sure[0])
+			_sf_finishing = LocalEngine.finishes(fen, int(sure[1]))
+		return move
+	_sf_send(position)
+	_sf_send("go wtime %d btime %d winc %d binc %d" % [c, c, int(SF_INC_MS), int(SF_INC_MS)])
 	var line := _sf_wait("bestmove")
 	return line.split(" ")[1] if line.split(" ").size() > 1 else ""
+
+
+## Manda un «go …» y espera la jugada. Devuelve [jugada, valoración en centipeones desde el bando que mueve].
+func _sf_go(command: String) -> Array:
+	_sf_send(command)
+	var last := ""
+	var until := Time.get_ticks_msec() + 30000
+	while Time.get_ticks_msec() < until:
+		var line := _sf_pipe.get_line()
+		if line == "":
+			OS.delay_msec(1)
+			continue
+		if line.begins_with("info ") and line.contains(" pv ") and line.contains(" score ") and not line.contains(" upperbound") and not line.contains(" lowerbound"):
+			last = line
+		elif line.begins_with("bestmove"):
+			return [line.split(" ")[1] if line.split(" ").size() > 1 else "", LocalEngine.score_of(DesktopStockfish.parse(last, line))]
+	print("ERROR: Stockfish no responde (bestmove)")
+	return ["", 0]
