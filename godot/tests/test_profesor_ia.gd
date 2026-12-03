@@ -90,10 +90,20 @@ func _init() -> void:
 	for r in [102, 103, 104, 105]:
 		Premium.use_trial(r)
 	_ok(Premium.trial_left() == 0 and Premium.coach_applies(false, false, false, "", 105), "la quinta sigue con profesor hasta el final")
-	_ok(Premium.explain_allowed(105) and not Premium.explain_allowed(106), "la quinta sigue con explicaciones; la sexta ya no")
+	# Acabada la prueba queda la consulta gratis del día (3 dic): una en las partidas y otra en el entrenamiento.
+	Premium.server = {}
+	_ok(Premium.explain_allowed(105) and Premium.in_trial(105) and not Premium.in_trial(106) and Premium.trial_over(106) and not Premium.trial_over(105), "la quinta sigue de prueba; la sexta ya no")
+	_ok(Premium.explain_allowed(106) and Premium.train_ask_allowed() and Premium.on_daily("partida", 106) and Premium.on_daily("entrenamiento") and not Premium.on_daily("partida", 105), "la sexta: la consulta gratis de hoy (sin noticias del servidor, se pregunta)")
+	Premium.server = {"hoy": {"dia": Premium.today(), "partida": 0, "entrenamiento": 1}}
+	_ok(Premium.explain_allowed(105) and not Premium.explain_allowed(106) and Premium.train_ask_allowed(), "gastada la de las partidas: la sexta ya no explica; la del entrenamiento sigue")
+	Premium.server = {"hoy": {"dia": Premium.today(), "partida": 1, "entrenamiento": 0}}
+	_ok(Premium.explain_allowed(106) and not Premium.train_ask_allowed(), "y al revés")
+	Premium.server = {"hoy": {"dia": "2001-01-01", "partida": 0, "entrenamiento": 0}}
+	_ok(Premium.explain_allowed(106) and Premium.train_ask_allowed() and Premium.today().length() == 10, "lo gastado otro día no cuenta hoy")
+	Premium.server = {"hoy": {"dia": Premium.today(), "partida": 0, "entrenamiento": 0}}
 	_ok(Premium.coach_applies(false, false, false, "", 106) and Premium.use_trial(106) == 0, "la sexta: chapas sí (gratis para todos), sin gastar partida gratis")
-	Premium.server = {"extra": 20}
-	_ok(Premium.explain_allowed(106), "con recargas, explicaciones aunque no sea premium")
+	Premium.server = {"extra": 20, "hoy": {"dia": Premium.today(), "partida": 0, "entrenamiento": 0}}
+	_ok(Premium.explain_allowed(106) and Premium.train_ask_allowed() and not Premium.on_daily("partida", 106) and not Premium.trial_over(106), "con recargas, explicaciones aunque no sea premium (y sin el aviso de la consulta gratis)")
 	Premium.server = {}
 	Premium.set_status({"premium": true, "quedan": 299, "extra": 0, "gratis": 0, "caduca": 0, "mes": 300})
 	_ok(Premium.purchased and Premium.tutor(), "el servidor dice premium: premium")

@@ -430,12 +430,35 @@ func _initialize() -> void:
 	demo.view.show_move("g1e2")
 	demo._game_move("g1e2")
 	demo._coach_apply_remote(_fake("blunder"))
-	_ok(demo.coach_note.contains("Tutor IA") and demo.coach_verdict == "blunder" and Premium.trial_told, "sexta: chapa (gratis) y, una vez, el aviso de que las explicaciones son del Tutor IA")
+	_ok(demo.coach_note.contains("Tutor IA") and demo.coach_note.contains("cada día tienes una explicación o pregunta gratis") and demo.coach_verdict == "blunder" and Premium.trial_told, "sexta: chapa (gratis) y, una vez, el aviso: queda una consulta gratis al día; para más, el Tutor IA")
 	await _until(func() -> bool: return demo.game_state == "play")
+	# La consulta gratis de hoy (3 dic): «Explícamelo» abre la lección y se pide como partida que ya no es de prueba.
+	Premium.server = {}
 	demo._open_lesson()
 	await _frames(2)
-	_ok(not demo.lesson_open and demo.confirm_node == demo._premium_offer_node and demo._premium_offer_reason == "premium", "sexta: «Explícamelo» abre la ventana de Premium")
+	_ok(demo.lesson_open and bool(demo.coach_lesson["asked"]) and demo.coach.last_sent.get("modo", "") == "partida" and demo.coach.last_sent.get("prueba", true) == false, "sexta: «Explícamelo» gasta la consulta gratis de hoy (modo «partida», sin prueba)")
+	demo._close_lesson()
+	await _frames(2)
+	# El servidor dice que ya está gastada: la lección ya pedida se puede volver a abrir…
+	Premium.set_status({"premium": false, "tutor": false, "quedan": 0, "extra": 0, "gratis": 40, "caduca": 0, "mes": 200, "hoy": {"dia": Premium.today(), "partida": 0, "entrenamiento": 1}})
+	demo._open_lesson()
+	await _frames(2)
+	_ok(demo.lesson_open, "gastada la de hoy, la lección que ya se pidió se vuelve a abrir")
+	demo._close_lesson()
+	await _frames(2)
+	# … pero una nueva (o una pregunta) ya es la oferta de la suscripción.
+	demo.coach_lesson["asked"] = false
+	demo._open_lesson()
+	await _frames(2)
+	_ok(not demo.lesson_open and demo.confirm_node == demo._premium_offer_node and demo._premium_offer_reason == "hoy", "otra explicación el mismo día: la ventana de la suscripción («hoy»)")
 	demo._close_confirm()
+	demo.coach.cfg = {"endpoint": "", "tutor": "http://127.0.0.1:9/tutor", "tutor_timeout_s": 1, "ask_timeout_s": 1}
+	demo._open_ask()
+	await _frames(2)
+	_ok(demo.confirm_node == demo._premium_offer_node and demo._premium_offer_reason == "hoy" and _has_text(demo.confirm_node, "Ya has usado tu consulta gratis de hoy al tutor."), "y preguntar al tutor, lo mismo")
+	demo._close_confirm()
+	demo.coach.cfg = {"endpoint": ""}
+	Premium.server = {}
 	await _until(func() -> bool: return demo.game_state == "play")
 	demo.view.show_move("h2h3")
 	demo._game_move("h2h3")

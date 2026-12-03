@@ -59,3 +59,23 @@ static func san(pos: Chess, m: int) -> String:
 	if after.in_check():
 		out += "#" if after.legal_moves().is_empty() else "+"
 	return out
+
+
+## Una línea de jugadas (UCI) desde `fen`, escrita con sus números: «34… Ac5 35. Cd3 Axd4+». Se corta en la
+## primera jugada que no sea legal.
+static func line_text(fen: String, ucis: Array) -> String:
+	var pos := Chess.from_fen(fen)
+	var fields := fen.split(" ", false)
+	var number := int(fields[5]) if fields.size() > 5 else 1
+	var parts: Array[String] = []
+	for i in ucis.size():
+		var m := pos.find_uci(str(ucis[i]))
+		if m < 0:
+			break
+		if pos.turn == 0:
+			parts.append("%d. %s" % [number, san(pos, m)])
+		else:
+			parts.append(("%d… %s" % [number, san(pos, m)]) if i == 0 else san(pos, m))
+			number += 1
+		pos.apply(m)
+	return " ".join(parts)

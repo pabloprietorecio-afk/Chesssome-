@@ -10,6 +10,9 @@ extends RefCounted
 ##     que lleva el cupo (worker/src/cuentas.js): la app nunca se da a sí misma el tutor. `purchased` viene del
 ##     servidor. `tutor()`.
 ##   - Recargas («explicaciones_100»): 100 más, para quien agote el cupo (o sin suscripción).
+##   - Una consulta gratis al día (decisión de Pablo, 3 dic): sin suscripción, acabadas las 5 partidas de prueba queda
+##     una explicación o pregunta al día en las partidas, y otra pregunta al día en el entrenamiento (desde el primer
+##     día). Las cuenta el servidor («hoy» en su estado, por día UTC): a la siguiente, la app ofrece la suscripción.
 ##   - Premium antiguo («premium_mensual», ya no se vende): el servidor lo da como Tutor y, mientras dure, también el
 ##     juego completo («juego» en su estado).
 ##   - «Premium de prueba»: un interruptor en Opciones que solo sale en las compilaciones de depuración (el APK de
@@ -26,8 +29,11 @@ static var purchased := false
 static var full_owned := false
 ## Cuenta anónima de este móvil para el servidor (cupo y compras): 32 cifras hexadecimales al azar.
 static var account := ""
-## Último estado que dio el servidor: {premium, quedan, extra, gratis, caduca, mes}.
+## Último estado que dio el servidor: {premium, quedan, extra, gratis, caduca, mes, hoy: {dia, partida, entrenamiento}}.
 static var server := {}
+## Sitios con consulta gratis al día (los nombres que entiende el servidor).
+const PLACE_GAME := "partida"
+const PLACE_TRAIN := "entrenamiento"
 static var test_on := false
 ## Clave de la API de Claude para probar sin servidor propio. Solo en depuración (ver CoachAI.endpoint_mode).
 static var test_key := ""
@@ -145,10 +151,48 @@ static func coach_allowed(_run: int = -1) -> bool:
 	return true
 
 
-## Explicaciones y preguntas (gastan IA): premium, una partida gratis (la que ya cuenta o una que quede) o recargas.
-## El servidor tiene la última palabra (cupo: 402 si no hay).
+## Explicaciones y preguntas (gastan IA): premium, una partida gratis (la que ya cuenta o una que quede), recargas
+## o la consulta gratis de hoy. El servidor tiene la última palabra (cupo: 402 si no hay).
 static func explain_allowed(run: int = -1) -> bool:
-	return tutor() or (run >= 0 and trial_run == run) or trial_left() > 0 or int(server.get("extra", 0)) > 0
+	return tutor() or in_trial(run) or int(server.get("extra", 0)) > 0 or daily_left(PLACE_GAME)
+
+
+## La partida `run` va con las explicaciones de prueba: es una de las 5 gratis, o todavía queda alguna.
+static func in_trial(run: int = -1) -> bool:
+	return (run >= 0 and trial_run == run) or trial_left() > 0
+
+
+## Se acabó la prueba para la partida `run`: ni suscripción, ni recargas, ni partidas gratis. Queda la consulta del día.
+static func trial_over(run: int = -1) -> bool:
+	return not tutor() and not in_trial(run) and int(server.get("extra", 0)) <= 0
+
+
+## Preguntar al tutor en el entrenamiento: premium, recargas o la consulta gratis de hoy.
+static func train_ask_allowed() -> bool:
+	return tutor() or int(server.get("extra", 0)) > 0 or daily_left(PLACE_TRAIN)
+
+
+## El día de hoy como lo cuenta el servidor (UTC).
+static func today() -> String:
+	return Time.get_date_string_from_system(true)
+
+
+## Queda la consulta gratis de hoy en ese sitio. Solo es «no» cuando el servidor ya ha dicho que la de hoy está
+## gastada: sin noticias (o con las de otro día) se pregunta, y el servidor decide.
+static func daily_left(place: String) -> bool:
+	if not _loaded:
+		load_state()
+	var hoy: Variant = server.get("hoy")
+	if not (hoy is Dictionary) or str((hoy as Dictionary).get("dia", "")) != today():
+		return true
+	return int((hoy as Dictionary).get(place, 0)) > 0
+
+
+## Quien pregunta va con lo gratis del día: sin suscripción ni recargas (y, en una partida, sin partidas de prueba).
+static func on_daily(place: String, run: int = -1) -> bool:
+	if tutor() or int(server.get("extra", 0)) > 0:
+		return false
+	return place == PLACE_TRAIN or not in_trial(run)
 
 
 ## El estado que manda el servidor (tras una explicación, una compra o al abrir la app).

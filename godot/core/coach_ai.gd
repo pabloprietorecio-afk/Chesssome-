@@ -48,6 +48,8 @@ var busy := false
 var calls := 0
 ## Pruebas: las preguntas no salen a la red y la respuesta la pone la prueba (llamando a la app directamente).
 var hold_questions := false
+## Pruebas: lo último que se mandó (o se iba a mandar) al pedir una lección o hacer una pregunta.
+var last_sent := {}
 
 
 func _init() -> void:
@@ -659,6 +661,7 @@ static func _line(fen: String, ucis: Array, player: int, kind: String, bad: bool
 
 ## Pide a Claude (por el servidor) la lección de una jugada ya valorada. Siempre acaba emitiendo `lesson_ready`.
 func lesson_remote(payload: Dictionary, run: int, gen: int) -> void:
+	last_sent = payload
 	var url := tutor_url(cfg)
 	if url == "":
 		lesson_ready.emit(run, gen, {})
@@ -714,6 +717,7 @@ static func question_ok(data: Dictionary) -> bool:
 
 ## Pregunta al tutor (Claude, con Stockfish como herramienta). Siempre acaba emitiendo `asked`.
 func ask_remote(payload: Dictionary, run: int, gen: int) -> void:
+	last_sent = payload
 	var url := tutor_url(cfg)
 	if url == "":
 		asked.emit(run, gen, {"_error": -1})

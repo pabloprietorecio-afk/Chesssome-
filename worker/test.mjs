@@ -474,7 +474,111 @@ test("sin saldo en la API de Claude: 503 «tutor no disponible», sin reintentar
   assert.equal(calls, 1);
 });
 
-import { spend, refund, status, emptyRecord, Cuentas, withQuota, premiumRoute, PREMIUM_MONTHLY, TUTOR_MONTHLY, FREE_TOTAL, PACK_SIZE, monthOf, isTester, logUsage, addUsage } from "./src/cuentas.js";
+// ---------------------------------------------------------------- el tutor en el entrenamiento (3 dic)
+// Problema real de Lichess (s0EyX, «Clavada»): 34.Txd4? Ac5! 35.Cd3 Axd4+. Resuelven las negras.
+const PUZZLE = { fen: "8/1k3p2/1p1b2p1/3bN3/3p1PP1/1P1R4/8/6K1 w - - 0 34", moves: ["d3d4", "d6c5", "e5d3", "c5d4"] };
+const claudeSays = (text) => new Response(JSON.stringify({ content: [{ type: "text", text }] }), { status: 200 });
+
+test("problema sin resolver: el tutor conoce la solución pero no puede decirla ni enseñarla", async () => {
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    // A la primera suelta la jugada; avisado, da una pista (y aun así intenta enseñarla en el tablero).
+    return claudeSays(sent.length === 1
+      ? '{"respuesta":"Juega Ac5 y la torre queda clavada.","mostrar":null}'
+      : '{"respuesta":"Mira la torre de d4: detrás, en la misma diagonal, está su rey.","mostrar":{"desde":1,"jugadas":["d6c5"]}}');
+  };
+  const r = await ask({
+    start: PUZZLE.fen, moves: ["d3d4"], player: "b", question: "No lo veo, ¿qué hago?", language: "es", rating: 900,
+    problema: { resto: ["d6c5", "e5d3", "c5d4"], resuelto: false, tema: "Clavada" },
+  }, { ANTHROPIC_API_KEY: "k" });
+  assert.equal(r.answer, "Mira la torre de d4: detrás, en la misma diagonal, está su rey.");
+  assert.equal(r.show, null, "la solución no se enseña en el tablero");
+  assert.match(sent[0].system, /resuelve un problema de táctica/);
+  assert.match(sent[0].system, /TODAVÍA NO HA RESUELTO EL PROBLEMA/);
+  const prompt = sent[0].messages[0].content;
+  assert.match(prompt, /El alumno resuelve con negras/);
+  assert.match(prompt, /PROBLEMA\. Jugadas que ya están en el tablero/);
+  assert.match(prompt, /0→1: 1\. \[RIVAL\] Txd4: torre de d3 a d4; captura peón en d4/);
+  assert.match(prompt, /Tema táctico del problema: «Clavada» \(es una pista/);
+  assert.match(prompt, /SOLUCIÓN SECRETA[^\n]*\n1\. \[ALUMNO\] Ac5: alfil de d6 a c5/);
+  assert.doesNotMatch(prompt, /PARTIDA EN DIRECTO/);
+  assert.match(sent[1].messages[2].content, /dice la jugada de la solución/);
+  // Si insiste en decirla, no sale: error (y el cupo se devuelve).
+  globalThis.fetch = async () => claudeSays('{"respuesta":"Juega Ac5 y la torre queda clavada.","mostrar":null}');
+  await assert.rejects(ask({ start: PUZZLE.fen, moves: ["d3d4"], player: "b", question: "dime la jugada", problema: { resto: ["d6c5"], resuelto: false } }, { ANTHROPIC_API_KEY: "k" }), (e) => e.status === 502 && e.detail.text === "");
+});
+
+test("problema: la jugada que probó y lo que la app ya le dijo; resuelto, la solución se explica y se enseña", async () => {
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return claudeSays('{"respuesta":"Ac5 clava la torre de d4 contra el rey de g1: no puede moverse y la ganas.","mostrar":{"desde":1,"jugadas":["d6c5","e5d3","c5d4"]}}');
+  };
+  // Mitad del problema, con un intento fallido: sigue siendo secreto, y va lo que probó.
+  await assert.rejects(ask({
+    start: PUZZLE.fen, moves: ["d3d4"], player: "b", question: "¿por qué no vale comer el caballo?",
+    problema: { resto: ["d6c5", "e5d3", "c5d4"], resuelto: false, tema: "Clavada", intento: "d6e5", dicho: "Con Axe5 cambias piezas, pero la torre de d4 se escapa." },
+  }, { ANTHROPIC_API_KEY: "k" }), (e) => e.status === 502);
+  const tried = sent[0].messages[0].content;
+  assert.match(tried, /acaba de probar aquí \(posición 1\) una jugada que NO es la solución: 1\. \[ALUMNO\] Axe5: alfil de d6 a e5;[^\n]*captura caballo en e5/);
+  assert.match(tried, /Lo que la app ya le ha explicado en pantalla[^\n]*«Con Axe5 cambias piezas/);
+  // Resuelto: todas las jugadas están en el tablero y ya no hay secreto.
+  sent.length = 0;
+  const r = await ask({ start: PUZZLE.fen, moves: PUZZLE.moves, player: "b", question: "¿por qué Ac5?", problema: { resto: [], resuelto: true, tema: "Clavada" } }, { ANTHROPIC_API_KEY: "k" });
+  assert.match(r.answer, /^Ac5 clava la torre/);
+  assert.deepEqual(r.show.steps.map((x) => x.uci), ["d6c5", "e5d3", "c5d4"]);
+  assert.match(sent[0].system, /El problema ya está resuelto/);
+  assert.doesNotMatch(sent[0].messages[0].content, /SECRETA/);
+  assert.match(sent[0].messages[0].content, /Tema táctico del problema: «Clavada»\./);
+  assert.match(sent[0].messages[0].content, /3→4: 4\. \[ALUMNO\] Axd4\+: alfil de c5 a d4;[^\n]*captura torre en d4; da jaque/);
+});
+
+test("problema tras «Un paso»: el secreto es la siguiente jugada del alumno, no la respuesta del rival", async () => {
+  let n = 0;
+  globalThis.fetch = async () => {
+    n += 1;
+    return claudeSays(n === 1
+      ? '{"respuesta":"El rival moverá el caballo con Cd3 y entonces comes con Axd4+.","mostrar":null}'
+      : '{"respuesta":"El rival va a mover el caballo con Cd3: mira qué deja de proteger.","mostrar":{"desde":2,"jugadas":["e5d3","c5d4"]}}');
+  };
+  // Hechas 34.Txd4 Ac5 (el paso); falta 35.Cd3 (rival) y Axd4+ (lo que tiene que encontrar).
+  const r = await ask({ start: PUZZLE.fen, moves: ["d3d4", "d6c5"], player: "b", question: "¿y ahora?", problema: { resto: ["e5d3", "c5d4"], resuelto: false } }, { ANTHROPIC_API_KEY: "k" });
+  assert.equal(n, 2, "la primera respuesta decía Axd4+ y se rechazó");
+  assert.match(r.answer, /^El rival va a mover el caballo con Cd3/, "nombrar la respuesta del rival sí se puede");
+  assert.equal(r.show, null, "pero la línea que llega hasta la jugada del alumno no se enseña");
+  // Enseñar solo la respuesta del rival sí vale.
+  globalThis.fetch = async () => claudeSays('{"respuesta":"El rival va a mover el caballo con Cd3.","mostrar":{"desde":2,"jugadas":["e5d3"]}}');
+  const only = await ask({ start: PUZZLE.fen, moves: ["d3d4", "d6c5"], player: "b", question: "¿y ahora?", problema: { resto: ["e5d3", "c5d4"], resuelto: false } }, { ANTHROPIC_API_KEY: "k" });
+  assert.deepEqual(only.show.steps.map((x) => x.uci), ["e5d3"]);
+});
+
+test("problema: la variante «Qué pasaría» en pantalla, por la jugada que va (y cómo sigue)", async () => {
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (!String(url).includes("anthropic")) return new Response(JSON.stringify({ type: "bestmove", depth: 18, move: "d4d5", centipawns: "150", continuationArr: ["d4d5"] }), { status: 200 });
+    sent.push(body);
+    if (sent.length === 1) return new Response(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "analizar", input: { jugadas: [] } }] }), { status: 200 });
+    return claudeSays('{"respuesta":"El peón recupera la pieza en e5 y la torre de d4 ya no corre peligro.","mostrar":null}');
+  };
+  const { fens } = replay(PUZZLE.fen, ["d3d4"]);
+  // El alumno probó Axe5 y mira la variante: 34…Axe5 35.fxe5 Axb3. Va por la segunda (fxe5).
+  const r = await ask({
+    start: PUZZLE.fen, moves: ["d3d4"], player: "b", question: "¿y ahora qué?",
+    shown: { start: fens[1], moves: ["d6e5", "f4e5", "d5b3"], at: 2, label: "la variante «Qué pasaría» de la jugada que probó, jugada 2 de 3" },
+    problema: { resto: ["d6c5", "e5d3", "c5d4"], resuelto: false, intento: "d6e5" },
+  }, { ANTHROPIC_API_KEY: "k" });
+  assert.equal(r.answer, "El peón recupera la pieza en e5 y la torre de d4 ya no corre peligro.");
+  const prompt = sent[0].messages[0].content;
+  assert.match(prompt, /LO QUE EL ALUMNO TIENE AHORA EN PANTALLA no es la posición del problema: la variante «Qué pasaría»/);
+  assert.match(prompt, /Posiciones del ejemplo: de la 2 a la 5 \(la 4 es la que ve; las siguientes son cómo sigue el ejemplo/);
+  assert.match(prompt, /Posición que ve el alumno \(número 4\)/);
+  assert.match(prompt, /4→5: ALUMNO Axb3 \(d5b3\)/);
+  assert.match(sent[1].messages[2].content[0].content, /Desde la posición 4 \(del ejemplo en pantalla\) \(la que ve el alumno\)/);
+});
+
+import { spend, refund, status, emptyRecord, Cuentas, withQuota, premiumRoute, PREMIUM_MONTHLY, TUTOR_MONTHLY, FREE_TOTAL, PACK_SIZE, monthOf, dayOf, FREE_DAILY, isTester, logUsage, addUsage } from "./src/cuentas.js";
 
 test("probadores: premium sin compra ni cupo (lista PROBADORES)", async () => {
   const acc = "a".repeat(32);
@@ -572,6 +676,73 @@ test("cuentas: las explicaciones gastan cupo; si fallan, se devuelve; sin cupo, 
   // Sin cuenta (app antigua): pasa, salvo que el servidor la exija.
   assert.deepEqual(await withQuota({}, env, async () => ({ x: 1 })), { x: 1 });
   await assert.rejects(withQuota({}, { ...env, REQUIRE_ACCOUNT: "1" }, async () => ({})), (e) => e.status === 426);
+});
+
+test("gratis cada día (3 dic): una consulta en partida y otra en entrenamiento; lo de prueba, del cupo de por vida", () => {
+  const now = Date.parse("2026-12-03T10:00:00Z");
+  let rec = emptyRecord();
+  assert.deepEqual(status(rec, now).hoy, { dia: "2026-12-03", partida: FREE_DAILY, entrenamiento: FREE_DAILY });
+  // Entrenamiento: una al día desde el primer día; a la segunda, «hoy» (la app ofrece la suscripción).
+  let s = spend(rec, now, {}, { modo: "entrenamiento" });
+  assert.equal(s.from, "day_train");
+  rec = s.rec;
+  assert.deepEqual(spend(rec, now, {}, { modo: "entrenamiento" }), { ok: false, reason: "hoy" });
+  assert.equal(status(rec, now).hoy.entrenamiento, 0);
+  assert.equal(status(rec, now).gratis, FREE_TOTAL, "el cupo de por vida no se toca");
+  // La de la partida es otra: no la gasta el entrenamiento.
+  s = spend(rec, now, {}, { modo: "partida" });
+  assert.equal(s.from, "day_game");
+  rec = s.rec;
+  assert.deepEqual(spend(rec, now, {}, { modo: "partida" }), { ok: false, reason: "hoy" });
+  assert.deepEqual(status(rec, now).hoy, { dia: "2026-12-03", partida: 0, entrenamiento: 0 });
+  // Una partida de prueba (de las 5) no gasta la del día: tira del cupo de por vida.
+  s = spend(rec, now, {}, { modo: "partida", prueba: true });
+  assert.equal(s.from, "gratis");
+  assert.equal(status(s.rec, now).gratis, FREE_TOTAL - 1);
+  // «prueba» no vale en el entrenamiento, ni cuando el cupo de por vida se acabó: entonces, la del día.
+  assert.deepEqual(spend(rec, now, {}, { modo: "entrenamiento", prueba: true }), { ok: false, reason: "hoy" });
+  assert.equal(spend({ ...emptyRecord(), free_used: FREE_TOTAL }, now, {}, { modo: "partida", prueba: true }).from, "day_game");
+  // Si la respuesta falla, la consulta del día se devuelve.
+  assert.equal(status(refund(rec, "day_train", now), now).hoy.entrenamiento, 1);
+  assert.equal(status(refund(rec, "day_game", now), now).hoy.partida, 1);
+  // Al día siguiente (UTC) vuelven las dos.
+  const next = Date.parse("2026-12-04T00:00:01Z");
+  assert.equal(dayOf(next), "2026-12-04");
+  assert.deepEqual(status(rec, next).hoy, { dia: "2026-12-04", partida: 1, entrenamiento: 1 });
+  assert.equal(spend(rec, next, {}, { modo: "entrenamiento" }).from, "day_train");
+  assert.equal(status(refund(rec, "day_train", next), next).hoy.entrenamiento, 1, "devolver la de ayer no da una de más");
+  // Lo gratis va antes que una recarga pagada; con suscripción, lo de siempre (y la del día si se acaba el mes).
+  const pack = { ...emptyRecord(), extra: 3 };
+  assert.equal(spend(pack, now, {}, { modo: "entrenamiento" }).from, "day_train");
+  assert.equal(spend(spend(pack, now, {}, { modo: "entrenamiento" }).rec, now, {}, { modo: "entrenamiento" }).from, "extra");
+  const sub = { ...emptyRecord(), sub: { token: "t", product: "tutor_mensual", expiry: now + 86400000 } };
+  assert.equal(spend(sub, now, {}, { modo: "entrenamiento" }).from, "mes");
+  const spent = { ...sub, month: monthOf(now), used: TUTOR_MONTHLY };
+  assert.equal(spend(spent, now, {}, { modo: "partida" }).from, "day_game");
+  assert.deepEqual(spend(spend(spent, now, {}, { modo: "partida" }).rec, now, {}, { modo: "partida" }), { ok: false, reason: "cupo" });
+  // GRATIS_DIA cambia cuántas (y "0" las quita); un modo desconocido es como no mandarlo (app antigua).
+  assert.equal(status(emptyRecord(), now, { GRATIS_DIA: "3" }).hoy.partida, 3);
+  assert.deepEqual(spend(emptyRecord(), now, { GRATIS_DIA: "0" }, { modo: "entrenamiento" }), { ok: false, reason: "hoy" });
+  assert.equal(status(emptyRecord(), now, { GRATIS_DIA: "" }).hoy.partida, FREE_DAILY);
+  assert.equal(spend(emptyRecord(), now, {}, { modo: "otra cosa" }).from, "gratis");
+  assert.equal(spend(emptyRecord(), now).from, "gratis");
+});
+
+test("cuentas: la consulta gratis del día por la ruta (402 «hoy» a la segunda, y se devuelve si falla)", async () => {
+  const env = { CUENTAS: fakeCuentas() };
+  const cuenta = "d".repeat(32);
+  const ok = await withQuota({ cuenta, modo: "entrenamiento" }, env, async () => ({ answer: "hola" }));
+  assert.equal(ok.cupo.hoy.entrenamiento, 0);
+  assert.equal(ok.cupo.hoy.partida, 1);
+  assert.equal(ok.cupo.gratis, FREE_TOTAL);
+  await assert.rejects(withQuota({ cuenta, modo: "entrenamiento" }, env, async () => ({})), (e) => e.status === 402 && e.detail.motivo === "hoy" && e.detail.cupo.hoy.entrenamiento === 0);
+  // La de la partida: si la respuesta falla no se gasta.
+  await assert.rejects(withQuota({ cuenta, modo: "partida" }, env, async () => { throw Object.assign(new Error("api 502"), { status: 502 }); }), (e) => e.status === 502);
+  assert.equal((await premiumRoute("/premium/estado", { cuenta }, env)).hoy.partida, 1);
+  await withQuota({ cuenta, modo: "partida" }, env, async () => ({}));
+  await assert.rejects(withQuota({ cuenta, modo: "partida" }, env, async () => ({})), (e) => e.status === 402 && e.detail.motivo === "hoy");
+  // En una partida de prueba sigue habiendo explicaciones (cupo de por vida).
+  assert.equal((await withQuota({ cuenta, modo: "partida", prueba: true }, env, async () => ({}))).cupo.gratis, FREE_TOTAL - 1);
 });
 
 test("compras: suscripción y recarga verificadas con Google; la recarga no vale dos veces ni para otra cuenta", async () => {

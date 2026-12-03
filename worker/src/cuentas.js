@@ -8,6 +8,12 @@
 //     juego completo mientras siga suscrito («juego» en el estado).
 //   - Recarga («explicaciones_100», 1,99 €): 100 más, que no caducan; se gastan cuando se acaba el cupo del mes.
 //   - Gratis: un cupo pequeño de por vida (la app da 5 partidas con tutor; esto es la red del servidor).
+//   - Gratis cada día (Pablo, 3 dic: «una consulta gratis en partida y una consulta gratis en entrenamiento»):
+//     acabadas las 5 partidas de prueba, una explicación o pregunta al día en las partidas y, desde el primer día,
+//     una pregunta al día en el entrenamiento (día natural, UTC). A la siguiente, 402 con el motivo «hoy» y la app
+//     ofrece la suscripción. La app dice de dónde viene la petición («modo»: "partida" o "entrenamiento") y si la
+//     partida es de las de prueba («prueba»). Las versiones anteriores no mandan «modo» y siguen como estaban.
+//     Cuántas al día: GRATIS_DIA (wrangler.toml), sin tocar el código.
 // La cuenta es un identificador anónimo que genera la app (no hay nombre ni correo). Cada compra se verifica con
 // Google (Android Publisher API) con una cuenta de servicio (secreto GOOGLE_PLAY_SA); sin ella, no se dan de alta
 // compras. El estado de cada cuenta vive en un Durable Object (uno por cuenta: sin carreras al descontar).
@@ -15,6 +21,10 @@
 export const PREMIUM_MONTHLY = 300;
 export const TUTOR_MONTHLY = 200;
 export const FREE_TOTAL = 40;
+export const FREE_DAILY = 1;
+// De dónde viene una explicación o pregunta: cada sitio tiene su consulta gratis del día.
+export const MODES = { partida: "day_game", entrenamiento: "day_train" };
+export const cleanMode = (v) => (Object.hasOwn(MODES, String(v ?? "")) ? String(v) : "");
 export const PACK_SIZE = 100;
 export const PRODUCTS = { sub: "tutor_mensual", legacy: "premium_mensual", pack: "explicaciones_100", full: "juego_completo" };
 const SUBS = [PRODUCTS.sub, PRODUCTS.legacy];
@@ -25,6 +35,13 @@ export function tutorMonthly(env) {
   return Number.isInteger(n) && n > 0 ? n : TUTOR_MONTHLY;
 }
 export const monthlyFor = (rec, env) => (rec.sub?.product === PRODUCTS.legacy ? PREMIUM_MONTHLY : tutorMonthly(env));
+
+// Consultas gratis al día en cada sitio (partida y entrenamiento): GRATIS_DIA, o la de serie. "0" las quita.
+export function freeDaily(env) {
+  const raw = String(env?.GRATIS_DIA ?? "").trim();
+  const n = Number(raw);
+  return raw !== "" && Number.isInteger(n) && n >= 0 ? n : FREE_DAILY;
+}
 
 const ACCOUNT = /^[a-f0-9]{32}$/;
 export const cleanAccount = (v) => (ACCOUNT.test(String(v ?? "")) ? String(v) : null);
@@ -39,14 +56,18 @@ export function isTester(env, account) {
 }
 
 export function testerStatus(now) {
-  return { premium: true, tutor: true, juego: true, quedan: PREMIUM_MONTHLY, extra: 0, gratis: FREE_TOTAL, caduca: now + 30 * 24 * 3600 * 1000, mes: PREMIUM_MONTHLY, probador: true };
+  return { premium: true, tutor: true, juego: true, quedan: PREMIUM_MONTHLY, extra: 0, gratis: FREE_TOTAL, caduca: now + 30 * 24 * 3600 * 1000, mes: PREMIUM_MONTHLY, hoy: { dia: dayOf(now), partida: FREE_DAILY, entrenamiento: FREE_DAILY }, probador: true };
 }
 
 export const monthOf = (ms) => new Date(ms).toISOString().slice(0, 7);
+export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export function emptyRecord() {
-  return { free_used: 0, month: "", used: 0, extra: 0, sub: null };
+  return { free_used: 0, month: "", used: 0, extra: 0, sub: null, day: "", day_game: 0, day_train: 0 };
 }
+
+// Lo gastado hoy de las consultas gratis del día en un sitio (0 si lo guardado es de otro día).
+const dayUsed = (rec, now, key) => (rec.day === dayOf(now) ? Number(rec[key]) || 0 : 0);
 
 // Lo que se le enseña a la app. «premium» y «tutor» dicen lo mismo (suscripción activa): «premium» se queda para
 // las versiones de la app anteriores al 2 dic. «juego»: el Premium antiguo trae también el juego completo.
@@ -63,18 +84,35 @@ export function status(rec, now, env) {
     gratis: Math.max(0, FREE_TOTAL - rec.free_used),
     caduca: premium ? rec.sub.expiry : 0,
     mes: monthly,
+    // Consultas gratis que quedan hoy en cada sitio, y de qué día se habla (UTC): la app sabe así, sin preguntar,
+    // si le toca la oferta.
+    hoy: { dia: dayOf(now), partida: Math.max(0, freeDaily(env) - dayUsed(rec, now, MODES.partida)), entrenamiento: Math.max(0, freeDaily(env) - dayUsed(rec, now, MODES.entrenamiento)) },
   };
 }
 
-// Gasta una explicación. Devuelve { ok, rec, from } o { ok: false, reason: "cupo" | "premium" }.
-export function spend(rec, now, env) {
+// Gasta una explicación. Devuelve { ok, rec, from } o { ok: false, reason: "cupo" | "premium" | "hoy" }.
+// `where`: { modo, prueba } de la petición. Sin «modo» (versiones de la app anteriores al 3 dic) todo sigue como
+// antes: suscripción, recargas y el cupo de por vida. Con «modo», lo gratis va antes que lo pagado: la partida de
+// prueba tira del cupo de por vida, y después cada sitio tiene su consulta del día; las recargas, lo último.
+export function spend(rec, now, env, where = {}) {
   const r = { ...rec };
   const month = monthOf(now);
   if (r.month !== month) { r.month = month; r.used = 0; }
-  if (r.sub && r.sub.expiry > now && r.used < monthlyFor(r, env)) { r.used += 1; return { ok: true, rec: r, from: "mes" }; }
+  const sub = Boolean(r.sub && r.sub.expiry > now);
+  if (sub && r.used < monthlyFor(r, env)) { r.used += 1; return { ok: true, rec: r, from: "mes" }; }
+  const mode = cleanMode(where?.modo);
+  if (!mode) {
+    if (r.extra > 0) { r.extra -= 1; return { ok: true, rec: r, from: "extra" }; }
+    if (!sub && r.free_used < FREE_TOTAL) { r.free_used += 1; return { ok: true, rec: r, from: "gratis" }; }
+    return { ok: false, reason: sub ? "cupo" : "premium" };
+  }
+  if (!sub && mode === "partida" && where?.prueba === true && r.free_used < FREE_TOTAL) { r.free_used += 1; return { ok: true, rec: r, from: "gratis" }; }
+  const key = MODES[mode];
+  const day = dayOf(now);
+  if (r.day !== day) { r.day = day; r.day_game = 0; r.day_train = 0; }
+  if ((Number(r[key]) || 0) < freeDaily(env)) { r[key] = (Number(r[key]) || 0) + 1; return { ok: true, rec: r, from: key }; }
   if (r.extra > 0) { r.extra -= 1; return { ok: true, rec: r, from: "extra" }; }
-  if (!(r.sub && r.sub.expiry > now) && r.free_used < FREE_TOTAL) { r.free_used += 1; return { ok: true, rec: r, from: "gratis" }; }
-  return { ok: false, reason: r.sub && r.sub.expiry > now ? "cupo" : "premium" };
+  return { ok: false, reason: sub ? "cupo" : "hoy" };
 }
 
 // Devuelve lo gastado si la explicación falló (no se cobra lo que no llega).
@@ -83,6 +121,7 @@ export function refund(rec, from, now) {
   if (from === "mes" && r.month === monthOf(now) && r.used > 0) r.used -= 1;
   if (from === "extra") r.extra += 1;
   if (from === "gratis" && r.free_used > 0) r.free_used -= 1;
+  if (Object.values(MODES).includes(from) && r.day === dayOf(now) && r[from] > 0) r[from] -= 1;
   return r;
 }
 
@@ -100,7 +139,7 @@ export class Cuentas {
     const reply = (o) => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
     if (op === "estado") return reply({ rec, status: status(rec, now, this.env) });
     if (op === "gastar") {
-      const s = spend(rec, now, this.env);
+      const s = spend(rec, now, this.env, { modo: arg.modo, prueba: arg.prueba });
       if (s.ok) await this.storage.put("rec", s.rec);
       return reply(s.ok ? { ok: true, from: s.from, status: status(s.rec, now, this.env) } : { ok: false, reason: s.reason, status: status(rec, now, this.env) });
     }
@@ -246,8 +285,8 @@ export async function withQuota(input, env, run) {
     if (env.REQUIRE_ACCOUNT === "1") throw Object.assign(new Error("actualiza la app"), { status: 426 });
     return logUsage(await run(), input?._ruta);
   }
-  const s = await call(env, account, { op: "gastar" });
-  if (!s.ok) throw Object.assign(new Error(s.reason === "cupo" ? "cupo agotado" : "hace falta premium"), { status: 402, detail: { motivo: s.reason, cupo: s.status } });
+  const s = await call(env, account, { op: "gastar", modo: cleanMode(input?.modo), prueba: input?.prueba === true });
+  if (!s.ok) throw Object.assign(new Error(s.reason === "cupo" ? "cupo agotado" : s.reason === "hoy" ? "consulta gratis de hoy gastada" : "hace falta premium"), { status: 402, detail: { motivo: s.reason, cupo: s.status } });
   try {
     const out = logUsage(await run(), input?._ruta);
     return { ...out, cupo: s.status };
