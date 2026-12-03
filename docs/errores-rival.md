@@ -138,14 +138,14 @@ pieza, retirar la atacada, recapturar) y 5 «de calcular» (hacen falta de tres 
 
 | | Falla una jugada única a la vista | Falla una de calcular |
 |---|---|---|
-| Experto 1 de antes (UCI_Elo 2100) | 40 a 42 de 330 (12–13 %) | 10 a 12 de 30 |
-| Experto 2 de antes (UCI_Elo 2400) | 14 a 16 de 330 (4–5 %) | 7 a 11 de 30 |
+| Experto 1 de antes (UCI_Elo 2100) | 40 a 51 de 330 (12–15 %) | 10 a 13 de 30 |
+| Experto 2 de antes (UCI_Elo 2400) | 13 a 16 de 330 (4–5 %) | 7 a 13 de 30 |
 | Experto 3 de antes (UCI_Elo 2700) | 0 a 2 de 330 (0–0,6 %) | 0 a 1 de 30 |
 | **Experto 1 ahora** (600 nodos) | **0 de 440** | 18 de 40 |
 | **Experto 2 ahora** (2.000 nodos) | **0 de 440** | 0 de 40 |
 | **Experto 3 ahora** (6.000 nodos) | **0 de 440** | 0 de 40 |
 
-Los de antes tienen azar y bailan de una medida a otra (las cifras son de tres); los de ahora salen siempre igual.
+Los de antes tienen azar y bailan de una medida a otra (las cifras son de cuatro); los de ahora salen siempre igual.
 Se repite con `python3 -I tools/calibrar/experto/unicas.py /ruta/a/stockfish` (las 60 posiciones van en
 `unicas.json`). La primera versión de este documento daba 7,5 %, 3,3 % y 0 para los de antes: estaba medida
 repitiendo posiciones sin vaciar la memoria del motor, que le ayudaba. La de esta tabla es la buena, y es peor.
@@ -186,54 +186,58 @@ sale lo mismo, en `remate-3dic.txt`):
 
 | Posición | Sin remate | Con remate |
 |---|---|---|
-| Rey y torre contra rey | sin ganar en 50 jugadas | mate en 13 |
-| Rey y dama contra rey | sin ganar en 50 | mate en 8 |
-| Dos alfiles contra rey | sin ganar en 50 | mate en 20 |
+| Rey y torre contra rey | sin ganar en 50 jugadas | mate en 14 |
+| Rey y dama contra rey | sin ganar en 50 | mate en 9 |
+| Dos alfiles contra rey | sin ganar en 50 | mate en 15 |
 | Alfil y caballo contra rey | sin ganar en 50 | mate en 25 |
-| Dama contra torre | sin ganar en 50 | mate en 25 |
-| Torre y peón contra torre (Lucena) | sin ganar en 61 | mate en 15 |
-| Rey y peón contra rey (ganado) | sin ganar en 83 | mate en 11 |
-| Una pieza de más desde la apertura | pierde (contra Stockfish entero) | mate en 27 |
+| Dama contra torre | sin ganar en 50 | mate en 22 |
+| Torre y peón contra torre (Lucena) | sin ganar en 73 | mate en 23 |
+| Rey y peón contra rey (ganado) | sin ganar en 74 | mate en 11 |
+| Torre, caballo y dos peones contra rey | sin ganar en 100 | mate en 7 |
+| Una pieza de más desde la apertura | pierde (contra Stockfish entero) | mate en 26 |
+
+(Las jugadas bailan un poco de una medida a otra, porque el remate y la defensa van por tiempo.)
 
 ### Cuánto juegan (medido el 3 dic, Stockfish 18, un hilo)
 
-**Estas partidas se jugaron antes de añadir el remate.** Con él, la fuerza solo puede haber subido (gana partidas
-que antes dejaba en tablas); están pendientes de repetir.
-
 Partidas contra el modo UCI_Elo del propio Stockfish (50 por emparejamiento, 20 aperturas, colores alternos;
-`tools/calibrar/experto/partidas_sf.py`, resultados en `resultados-3dic.txt`):
+`tools/calibrar/experto/partidas_sf.py`, resultados en `resultados-3dic.txt`), ya con el remate:
 
 | Nodos | Contra | Puntos | Diferencia | Sale |
 |---|---|---|---|---|
-| 200 | UCI_Elo 2100 | 30 de 50 | +70 | 2170 |
-| 200 | UCI_Elo 2400 | 15,5 de 50 | −139 | 2261 |
-| **600** | UCI_Elo 2400 | 30 de 50 | +70 | 2470 |
-| **600** | UCI_Elo 2700 | 13 de 50 | −182 | 2518 |
-| **2.000** | UCI_Elo 2700 | 28,5 de 50 | +49 | 2749 |
-| **2.000** | UCI_Elo 3000 | 13 de 50 | −182 | 2818 |
-| **6.000** | UCI_Elo 3000 | 27 de 50 | +28 | 3028 |
-| **6.000** | UCI_Elo 3190 (el máximo) | 16 de 50 | −131 | 3059 |
+| **600** | UCI_Elo 2400 | 30,5 de 50 | +78 | 2478 |
+| **600** | UCI_Elo 2700 | 15,5 de 50 | −139 | 2561 |
+| **2.000** | UCI_Elo 2700 | 33,5 de 50 | +123 | 2823 |
+| **2.000** | UCI_Elo 3000 | 9,5 de 50 | −252 | 2748 |
+| **6.000** | UCI_Elo 3000 | 23,5 de 50 | −21 | 2979 |
+| **6.000** | UCI_Elo 3190 (el máximo) | 16,5 de 50 | −123 | 3067 |
 
-Entre ellos: 600 contra 200, 38 de 50; 2.000 contra 600, 47,5 de 50; 6.000 contra 2.000, 41 de 50.
+Entre ellos: 2.000 contra 600, 46,5 de 50; 6.000 contra 2.000, 42,5 de 50. Sin el remate salía casi lo mismo (600:
+2470 y 2518; 2.000: 2749 y 2818; 6.000: 3028 y 3059): contra otro Stockfish las partidas se deciden antes de los
+finales. Donde el remate se nota es contra «Muy difícil», que aguanta hasta el final.
 
-Y contra «Muy difícil», el rival más fuerte de la app (con sus 5 s por jugada, en el servidor de pruebas;
+Contra «Muy difícil», el rival más fuerte de la app (con sus 5 s por jugada, en el servidor de pruebas;
 `tests/calibrar.gd --a 4 --b sfn:N`; las partidas de más de 80 jugadas cuentan como tablas):
 
 | Nodos | Puntos de Stockfish | |
 |---|---|---|
-| 200 | 2 de 5 (0 ganadas, 4 tablas, 1 perdida) | No supera a «Muy difícil»: descartado como «Experto 1» |
-| **600** | **7,5 de 10** (6 ganadas, 3 tablas, 1 perdida) | Unos 190 puntos de Elo por encima, con solo 10 partidas |
+| 200, sin remate | 2 de 5 (0 ganadas, 4 tablas, 1 perdida) | Descartado como «Experto 1» |
+| 600, sin remate | 7,5 de 10 (6 ganadas, 3 tablas, 1 perdida) | En otra tanda, unas «tablas» eran un final ganado sin rematar (torre, caballo y dos peones contra rey); con 2.000 nodos pasó lo mismo |
+| **600, con remate** | **10 de 10** (las diez por mate, entre las jugadas 24 y 67) | `muy-dificil-sfn600-remate.json` |
 
 Por eso «Experto 1» son 600 nodos y no 200, aunque 200 ya no fallaba ninguna jugada a la vista: contra el modo
 UCI_Elo salía 2200, pero «Muy difícil» (que en sus 5 s revisa todas las jugadas hasta 4–6 de profundidad, sin
 descartar ninguna a ojo) le aguantaba.
 
-**La etiqueta de Elo** (`"sf_elo"` y `"elo"`: 2200, 2500 y 2800, con margen `rd` 150) es una estimación gruesa, a
-propósito por debajo de lo que sale contra el modo UCI_Elo (2500, 2800 y 3050): contra «Muy difícil» (1920 en la
-escala de la app) los 600 nodos salen en 2110. Las dos medidas no casan porque son estilos distintos (el
-Elo entre programas no es transitivo), y ninguna es Elo FIDE. Sirve para el nivel de juego del jugador y para
-repartir a los rivales del hotel (`Campeonato.level_for`): Viktor juega con «Experto 3»; Mariana, Arjun, Sophie y
-Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1».
+**La etiqueta de Elo** (`"sf_elo"` y `"elo"`: 2200, 2500 y 2800, con margen `rd` 150) **se queda corta**. Se fijó
+antes del remate, a medio camino entre lo que salía contra el modo UCI_Elo y contra «Muy difícil» (1920 en la
+escala de la app; los 600 nodos sin remate le sacaban unos 190 puntos: 2110). Con el remate, «Experto 1» le gana
+10 de 10 y sale en 2480–2560 contra UCI_Elo; los otros dos, en 2750–2820 y 2980–3070. Lo coherente con el resto de
+la escalera (medida contra UCI_Elo) sería 2500, 2800 y 3000. No se ha cambiado todavía porque `"sf_elo"` también
+reparte a los rivales del hotel (`Campeonato.level_for`: Viktor juega con «Experto 3»; Mariana, Arjun, Sophie y
+Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1») y con las etiquetas nuevas casi todos caerían en
+«Experto 1»: hay que decidir las dos cosas juntas. Mientras, quien gane a «Experto» sube algo menos de lo que
+debería. Ninguna de estas cifras es Elo FIDE: es la escala de Stockfish (anclada a CCRL 40/4).
 
 ### Cómo se comprueba
 
@@ -268,9 +272,10 @@ Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1».
 1. **Volver a medir la escalera entera** con el flujo de GitHub (con el repositorio público no gasta minutos). El
    Elo de los seis niveles cambiados es provisional (`docs/calibracion-rival.md`). Tandas:
    `[{"a":5,"b":"6","n":40},{"a":6,"b":"0","n":40},{"a":0,"b":"7","n":40},{"a":7,"b":"8","n":32},{"a":8,"b":"9","n":32},{"a":9,"b":"1","n":32},{"a":1,"b":"10","n":32},{"a":10,"b":"11","n":32},{"a":11,"b":"2","n":32},{"a":2,"b":"12","n":32},{"a":12,"b":"3","n":24},{"a":3,"b":"4","n":24},{"a":1,"b":"sf:1320","n":24},{"a":10,"b":"sf:1320","n":24},{"a":11,"b":"sf:1320","n":24},{"a":2,"b":"sf:1320","n":24},{"a":2,"b":"sf:1600","n":24},{"a":12,"b":"sf:1320","n":24},{"a":12,"b":"sf:1600","n":24},{"a":3,"b":"sf:1600","n":24},{"a":4,"b":"sf:1600","n":24},{"a":4,"b":"sf:2000","n":24}]`
-2. **«Experto»**: medir «Experto» 1 a 3 con Stockfish 19 (el del móvil) y con más partidas contra «Muy difícil»
-   (`tests/calibrar.gd --b sfn:600`, `sfn:2000`, `sfn:6000`; el flujo `calibrar-bot.yml` usa el Stockfish del
-   sistema, que es más antiguo: habría que bajarle el 19).
+2. **«Experto»**: decidir las etiquetas de Elo (se quedan cortas: ver arriba) junto con el reparto de los rivales
+   del hotel; medirlo con Stockfish 19 (el del móvil; el flujo `calibrar-bot.yml` usa el del sistema, que es el 16);
+   y pasarle a Stockfish las jugadas de la partida, no solo la posición: hoy no ve las repeticiones, así que puede
+   repetir posición tres veces sin querer (le pasa también a «Experto 4» desde el 22 nov).
 3. **Las aperturas del rival.** No es un error de material, pero se ve raro: su evaluación valora 1.e4 igual que
    1.f4 y peor que 1.a4 (en la posición inicial, a profundidad 2: Cc3 y Cf3, 0; Ca3 y Ch3, −16; a4 y h4, −31;
    e4, d4 y f4, −37), y el ruido de los niveles bajos y medios hace el resto. En la partida de Pablo, «Medio 2»

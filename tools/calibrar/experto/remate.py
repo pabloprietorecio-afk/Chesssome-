@@ -12,6 +12,7 @@ def cp_of(info):
 def finishes(board, cp):
     return cp >= WON_CP or (len(board.piece_map()) <= FEW_MEN and cp >= FEW_CP)
 def trial(fen, nodes, rule=True, limit=200):
+    assert chess.Board(fen).is_valid(), "posición ilegal: " + fen
     strong = chess.engine.SimpleEngine.popen_uci(SF); strong.configure({"Threads": 1, "Hash": 32})
     weak = chess.engine.SimpleEngine.popen_uci(SF); weak.configure({"Threads": 1, "Hash": 32})
     b = chess.Board(fen); side = b.turn; plies = 0; full = 0; finishing = False
@@ -35,11 +36,11 @@ def trial(fen, nodes, rule=True, limit=200):
     if b.is_checkmate():
         return ("MATE en %d" % ((plies + 1) // 2)) if b.turn != side else "PIERDE", full
     return "sin ganar tras %d jugadas" % ((plies + 1) // 2), full
-POS = [("T contra rey", "8/8/8/4k3/8/8/1R6/4K3 w - - 0 1"), ("D contra rey", "8/8/8/4k3/8/8/1Q6/4K3 w - - 0 1"),
+POS = [("T contra rey", "8/8/8/4k3/8/8/1R6/4K3 w - - 0 1"), ("D contra rey", "8/8/8/4k3/8/8/8/1Q2K3 w - - 0 1"),
        ("A+C contra rey", "8/8/8/4k3/8/8/2BN4/4K3 w - - 0 1"), ("2A contra rey", "8/8/8/4k3/8/8/2BB4/4K3 w - - 0 1"),
        ("D contra T", "8/8/8/3k4/3r4/8/1Q6/4K3 w - - 0 1"), ("Lucena", "1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1"),
        ("R+P contra R (ganado)", "4k3/8/4K3/4P3/8/8/8/8 w - - 0 1"),
-       ("T+C+2P contra rey", "4k3/8/5p2/7p/8/2nr1K2/8/8 b - - 6 81"), ("T+A+P contra P", "4k3/R7/8/1K6/2P5/8/5Bp1/8 w - - 9 81"),
+       ("T+C+2P contra rey", "4k3/8/5p2/7p/8/2nr4/5K2/8 b - - 6 81"), ("T+A+P contra P", "4k3/R7/8/1K6/2P5/8/5Bp1/8 w - - 9 81"),
        ("dama de más, medio juego", "r1b1kb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1"),
        ("torre de más, medio juego", "r1bqkb2/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQq - 0 1"),
        ("pieza de más, medio juego", "r1bqkb1r/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 1")]

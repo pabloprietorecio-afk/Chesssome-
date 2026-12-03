@@ -107,8 +107,8 @@ func _initialize() -> void:
 		var cut_nodes := Bot.sf_nodes(lvl)
 		if cut_nodes <= 0:
 			continue
-		for end: Array in [["torre y rey", "8/8/8/4k3/8/8/1R6/4K3 w - - 0 1", 32], ["dama y rey", "8/8/8/4k3/8/8/1Q6/4K3 w - - 0 1", 20],
-				["alfil y caballo", "8/8/8/4k3/8/8/2BN4/4K3 w - - 0 1", 50], ["torre, caballo y dos peones (partida contra «Muy difícil»)", "4k3/8/5p2/7p/8/2nr1K2/8/8 b - - 6 81", 25]]:
+		for end: Array in [["torre y rey", "8/8/8/4k3/8/8/1R6/4K3 w - - 0 1", 32], ["dama y rey", "8/8/8/4k3/8/8/8/1Q2K3 w - - 0 1", 20],
+				["alfil y caballo", "8/8/8/4k3/8/8/2BN4/4K3 w - - 0 1", 50], ["torre, caballo y dos peones (como en una partida contra «Muy difícil»)", "4k3/8/5p2/7p/8/2nr4/5K2/8 b - - 6 81", 25]]:
 			var moves := await _mate_in(engine, fresh, str(end[1]), cut_nodes, int(end[2]))
 			_ok(moves > 0, "%s remata con %s: mate en %d jugadas (tope %d)" % [Bot.level_name(lvl), end[0], moves, int(end[2])])
 	# Y si no va ganando, no remata: sigue cortado.

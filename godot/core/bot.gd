@@ -81,17 +81,18 @@ const LEVELS := [
 	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1675.0, "rd": 47.5, "elo0": 1733.0, "rd0": 42.0},
 	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/). Desde el 3 dic
 	# («Rehazlo como propones») los escalones 1 a 3 ya no usan su modo de fuerza limitada (UCI_Elo), que elige adrede
-	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba el 12 % de las jugadas únicas a la vista): juegan
-	# a toda fuerza con el cálculo cortado en «sf_nodes» posiciones por jugada (con un vaivén del 80 al 125 %, un
-	# solo hilo y la memoria del motor vacía). No regalan nada; se equivocan por no ver lo bastante lejos, y juegan
-	# igual en un móvil lento que en uno rápido. Con la partida ya ganada rematan a toda fuerza (LocalEngine.play_cut):
-	# cortado, Stockfish no sabe dar mate ni con torre y rey. Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos
-	# le hacen 7,5 de 10 a «Muy difícil» (200 no le ganaban) y salen en 2470–2518 contra el modo UCI_Elo; 2.000, en
-	# 2749–2818; 6.000, en 3028–3059. «sf_elo» y «elo» (2200, 2500, 2800; «rd» 150) son una estimación gruesa, entre
-	# lo que sale contra «Muy difícil» (2110 el primero) y lo que sale contra UCI_Elo: no es Elo FIDE, y en el móvil
-	# juega Stockfish 19. El último, sin límite (piensa «think» segundos), no tiene «elo» y no cuenta para el nivel
-	# de juego. Sin Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los ofrece (demo.gd,
-	# _level_groups).
+	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba del 12 al 15 % de las jugadas únicas a la
+	# vista): juegan a toda fuerza con el cálculo cortado en «sf_nodes» posiciones por jugada (con un vaivén del 80 al
+	# 125 %, un solo hilo y la memoria del motor vacía). No regalan nada; se equivocan por no ver lo bastante lejos, y
+	# juegan igual en un móvil lento que en uno rápido. Con la partida ya ganada rematan a toda fuerza
+	# (LocalEngine.play_cut): cortado, Stockfish no sabe dar mate ni con torre y rey.
+	# Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos le hacen 10 de 10 a «Muy difícil» (200 no
+	# le ganaban) y salen en 2478–2561 contra el modo UCI_Elo; 2.000, en 2748–2823; 6.000, en 2979–3067. «sf_elo» y
+	# «elo» (2200, 2500, 2800; «rd» 150) se fijaron antes del remate y se quedan cortos (lo coherente sería 2500, 2800
+	# y 3000): pendiente de decidir junto con el reparto de los rivales del hotel, que usa «sf_elo». No es Elo FIDE,
+	# y en el móvil juega Stockfish 19. El último, sin límite (piensa «think» segundos), no tiene «elo» y no cuenta
+	# para el nivel de juego. Sin Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los
+	# ofrece (demo.gd, _level_groups).
 	{"name": "Experto", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 600, "sf_elo": 2200, "elo": 2200.0, "rd": 150.0},
 	{"name": "Experto", "sub": 2, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 2000, "sf_elo": 2500, "elo": 2500.0, "rd": 150.0},
 	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_nodes": 6000, "sf_elo": 2800, "elo": 2800.0, "rd": 150.0},
