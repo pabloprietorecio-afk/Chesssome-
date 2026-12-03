@@ -192,3 +192,56 @@ chess.com: si la jugada sería error o error grave pero no deja al alumno peor q
 su probabilidad tras su jugada anterior, con 5 puntos de margen), se marca «Oportunidad perdida» (chapa rosa con una
 X; en la leyenda, en el sitio de «Error»). El texto: «No pierdes nada, pero el rival te había dejado algo mucho mejor:
 e6+». Claude lo explica así (no dice que la jugada sea mala). En el servidor y sin conexión (local_judge).
+
+## El tutor en el entrenamiento y la consulta gratis del día (3 dic)
+Pablo, con una captura: en un problema, mirando la variante «Qué pasaría» (18.Tf5 Dxf5 19.exf5…), preguntó «¿Por qué
+sacrifica a la reina? No lo entiendo.» y la app contestó «El tutor solo contesta en una partida contra la app».
+«Creo que en el entrenamiento el tutor también podría funcionar.» Y sobre el precio: «una consulta gratis en
+partida y una consulta gratis en entrenamiento»; a la siguiente, el aviso para suscribirse.
+
+**El tutor en los problemas**
+- Botón redondo de preguntar en la ficha del problema (y en el bloque de la variante que se recorre), el mismo de
+  las partidas. También llega por el asistente («preguntar_tutor»). Mientras se resuelve, tras fallar, tras «Un
+  paso» y con el problema resuelto o la solución vista. No en el test de nivel, ni en Kids, ni en la versión sin IA.
+- La app manda (`_train_ask_payload`): las jugadas del problema que ya están en el tablero, lo que falta de la
+  solución (`problema.resto`), si está resuelto, el tema, la jugada que falló (`intento`) y lo que la app ya le
+  explicó (`dicho`: los párrafos de la explicación sin la frase que dice cuál era la buena, o la nota de la jugada
+  de la variante). Si el tablero enseña otra cosa (una variante, una posición anterior, la de la decisión), va en
+  `shown`; una variante va entera, con la jugada por la que va (`at`).
+- **Sin destripar** (worker/src/tutor.js): mientras el problema no esté resuelto, el profesor conoce la solución
+  para que sus pistas apunten bien, pero no puede decirla. Va en sus instrucciones y además lo comprueba el
+  servidor: si la respuesta lleva escrita la jugada que el alumno tiene que encontrar (`secretSans`), se le pide
+  que la rehaga como pista (dos veces; después, error y el cupo se devuelve), y una línea de «mostrar» que llegue
+  hasta esa jugada no se enseña. Límite conocido: una jugada de peón sin captura («e4») es solo una casilla y no se
+  puede distinguir en un texto; ahí solo valen las instrucciones. Tampoco se comprueba si la jugada secreta se
+  escribe igual que una que ya está a la vista (p. ej. Dxe1 del rival y Dxe1# de la solución).
+- La línea de la respuesta («Enséñamelo en el tablero») se recorre como las variantes de la explicación y de ella
+  se vuelve a donde se estaba.
+- Preguntar antes de resolverlo cuenta como ayuda (como la pista): el intento ya no sube la puntuación. Se anota
+  cuando llega la respuesta, no al preguntar.
+
+**Una consulta gratis al día** (worker/src/cuentas.js, core/premium.gd)
+- Sin suscripción: las 5 partidas de prueba siguen igual (cupo de por vida del servidor, 40). Acabadas, **una
+  explicación («Explícamelo») o pregunta al día en las partidas**; y, desde el primer día, **una pregunta al día en
+  el entrenamiento**. Son dos contadores: como mucho dos al día. Día natural en UTC (en España cambia a la 1 o a las
+  2 de la madrugada).
+- La app dice de dónde pregunta (`modo`: «partida» o «entrenamiento») y si la partida es de las de prueba
+  (`prueba`). Las versiones anteriores no mandan `modo` y el servidor las trata como antes.
+- A la siguiente, 402 con el motivo «hoy»: ventana de la suscripción («Ya has usado tu consulta gratis de hoy al
+  tutor. Mañana tienes otra.»). El estado del servidor trae `hoy: {dia, partida, entrenamiento}` y la app, si ya
+  sabe que la de hoy está gastada, enseña la oferta sin llegar a preguntar. Antes de gastarla, la ventana avisa:
+  «Es tu consulta gratis de hoy al tutor.»
+- Lo gratis va antes que una recarga pagada. Un suscriptor que agote su mes también tiene la del día.
+- Cuántas al día: `GRATIS_DIA` en wrangler.toml («0» las quita), sin tocar el código.
+- La cuenta es anónima y va con la instalación: reinstalar la app da otra consulta. Lo frena el límite por IP.
+
+**Coste estimado (sin medir)**: una pregunta son 2–4 llamadas a Sonnet 5.5 (2 $ / 10 $ por millón); el texto que
+se manda medido son unos 3.600 caracteres por llamada y se reenvía en cada vuelta: 1,5–2,5 céntimos de dólar por
+pregunta, hasta unos 4 si tiene que corregirse. En un problema el texto es algo más largo (la solución y la
+variante con sus hechos). Un usuario que gaste las dos cada día: en torno a 1,20 $ al mes. El gasto real queda en el
+registro de Cloudflare (`uso_ia`). No se usa la caché de instrucciones de la API.
+
+**Pruebas**: `worker/test.mjs` (el problema sin resolver y resuelto, tras «Un paso», la variante en pantalla, el
+cupo del día) y `godot/tests/test_tutor_entrenamiento.gd`; las del despliegue hacen una pregunta de verdad sobre un
+problema sin resolver y comprueban el 402 «hoy» a la segunda. Textos nuevos en los nueve idiomas:
+`tools/i18n/trad/ui_tutor_entrenamiento.tsv`.

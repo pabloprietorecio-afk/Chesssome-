@@ -2,6 +2,8 @@
 //
 //   POST /tutor          {fen, uci}                       → valoración de la jugada y dos líneas para enseñar
 //   POST /tutor/leccion  {fen, uci, played, best, ...}    → un texto del profesor por cada jugada de esas líneas
+//   POST /tutor/pregunta {start, moves, question, ...}    → respuesta a una pregunta libre, en una partida o, con
+//                                                           «problema», en un problema del entrenamiento
 //
 // Stockfish se consulta en un servicio externo (STOCKFISH_URL; por defecto chess-api.com). Todo lo que se dice de
 // una jugada (qué pieza mueve, qué captura, qué ataca) lo calcula aquí chess.js; Claude solo lo cuenta.
@@ -492,6 +494,10 @@ export async function lesson(input, env) {
 
 const HISTORY_MAX = 16;
 const TOOL_ROUNDS = 3;
+// Jugadas de un ejemplo en pantalla (una variante «Qué pasaría» de un problema llega a 9) y del resto de la solución
+// de un problema.
+const SHOWN_MAX = 12;
+const REST_MAX = 12;
 
 export const ASK_TOOL = {
   name: "analizar",
@@ -521,7 +527,9 @@ export function replay(start, moves) {
 }
 
 // Lo que el alumno tiene en pantalla si no es la partida en directo (un paso de la lección, una jugada anterior):
-// sus posiciones se añaden detrás de las de la partida, y la última es la que está mirando.
+// sus posiciones se añaden detrás de las de la partida. Sin «at», la última es la que está mirando; con «at» (una
+// variante de un problema, que se recorre jugada a jugada), mira la de después de sus primeras `at` jugadas y el
+// profesor sabe también cómo sigue.
 export function addShown(ctx, shown) {
   if (!shown || typeof shown !== "object") return;
   const label = String(shown.label ?? "").slice(0, 200);
@@ -534,13 +542,37 @@ export function addShown(ctx, shown) {
   const first = ctx.fens.length;
   ctx.fens.push(chess.fen());
   ctx.shownMoves = [];
-  for (const uci of (Array.isArray(shown.moves) ? shown.moves.map(String) : []).slice(0, LINE_MAX + 1)) {
+  const hasAt = Number.isInteger(shown.at);
+  for (const uci of (Array.isArray(shown.moves) ? shown.moves.map(String) : []).slice(0, hasAt ? SHOWN_MAX : LINE_MAX + 1)) {
     const mv = UCI.test(uci) ? play(chess, uci) : null;
     if (!mv) break;
     ctx.shownMoves.push({ uci, san: mv.san, color: mv.color });
     ctx.fens.push(chess.fen());
   }
-  ctx.shown = { first, last: ctx.fens.length - 1, label };
+  const end = ctx.fens.length - 1;
+  ctx.shown = { first, last: hasAt ? Math.max(first, Math.min(end, first + shown.at)) : end, end, label };
+}
+
+// Número de la posición que el alumno tiene en pantalla: la del ejemplo o, si no hay, la última de la partida.
+export const viewIndex = (ctx) => (ctx.shown ? ctx.shown.last : ctx.fens.length - 1);
+
+// Un problema del entrenamiento (3 dic, Pablo: «en el entrenamiento el tutor también podría funcionar»). La app
+// manda en `start` y `moves` las jugadas del problema que ya están en el tablero, y aquí lo demás:
+//   resto: lo que falta de la solución (UCI), desde la última posición; resuelto: ya la ha encontrado o la ha visto;
+//   tema: el motivo táctico; intento: la jugada que probó y falló; dicho: lo que la app ya le explicó de ella.
+// Mientras no esté resuelto, la solución es secreta: el profesor la conoce para que sus pistas apunten bien, pero
+// no puede decirla ni enseñarla (parseAnswer lo comprueba).
+export function addProblem(ctx, problem) {
+  if (!problem || typeof problem !== "object") return;
+  const last = ctx.fens[ctx.fens.length - 1];
+  const rest = buildLine(last, (Array.isArray(problem.resto) ? problem.resto.map(String) : []).slice(0, REST_MAX), REST_MAX);
+  const solved = problem.resuelto === true;
+  const tried = UCI.test(String(problem.intento ?? "")) ? buildLine(last, [String(problem.intento)], 1) : [];
+  ctx.problem = {
+    at: ctx.fens.length - 1, rest, solved, tried: tried[0] || null,
+    theme: String(problem.tema ?? "").replace(/[\r\n«»"]/g, " ").trim().slice(0, 60),
+    told: String(problem.dicho ?? "").replace(/\s+/g, " ").trim().slice(0, 700),
+  };
 }
 
 function legalList(fen, lang) {
@@ -551,7 +583,7 @@ const pctFor = (e, side) => Math.round(side === "w" ? e.win : 100 - e.win);
 
 // Lo que devuelve la herramienta: las jugadas con sus hechos, la valoración y cómo seguiría Stockfish.
 export async function runTool(input, ctx, env) {
-  const idx = Number.isInteger(input?.desde) ? input.desde : ctx.fens.length - 1;
+  const idx = Number.isInteger(input?.desde) ? input.desde : viewIndex(ctx);
   if (idx < 0 || idx >= ctx.fens.length) return { text: `Error: «desde» va de 0 a ${ctx.fens.length - 1}.` };
   const where = ctx.shown && idx >= ctx.shown.first ? " (del ejemplo en pantalla)" : "";
   const fen = ctx.fens[idx];
@@ -571,7 +603,7 @@ export async function runTool(input, ctx, env) {
     for (const a of s.attacks) ctx.allowed.add(a.square);
     for (const a of s.attackedBy) ctx.allowed.add(a.square);
   }
-  const lines = [`Desde la posición ${idx}${where}${idx === ctx.fens.length - 1 ? " (la que ve el alumno)" : ""}. ${situation(fen, ctx.player)}`];
+  const lines = [`Desde la posición ${idx}${where}${idx === viewIndex(ctx) ? " (la que ve el alumno)" : ""}. ${situation(fen, ctx.player)}`];
   if (steps.length) lines.push(...steps.map((s, i) => describeStep(s, i, ctx.player, ctx.lang)));
   if (end.isCheckmate()) {
     lines.push("La posición final es jaque mate.");
@@ -613,8 +645,9 @@ function situation(fen, player) {
 export function askPrompt(ctx, question, rating, previous = []) {
   const lang = ctx.lang;
   const gameLast = ctx.shown ? ctx.shown.first - 1 : ctx.fens.length - 1;
+  const P = ctx.problem;
   // Lo que mira el alumno: el ejemplo en pantalla o, si no hay, la partida en directo.
-  const now = ctx.fens[ctx.shown ? ctx.shown.last : gameLast];
+  const now = ctx.fens[viewIndex(ctx)];
   const live = ctx.fens[gameLast];
   for (const sq of describeBoard(live).squares) ctx.allowed.add(sq);
   const board = describeBoard(now);
@@ -627,16 +660,39 @@ export function askPrompt(ctx, question, rating, previous = []) {
     ctx.allowed.add(d.uci.slice(0, 2));
     ctx.allowed.add(d.uci.slice(2, 4));
   }
+  const stepSquares = (steps) => {
+    for (const st of steps) {
+      ctx.allowed.add(st.from);
+      ctx.allowed.add(st.to);
+      for (const x of st.attacks) ctx.allowed.add(x.square);
+      for (const x of st.attackedBy) ctx.allowed.add(x.square);
+    }
+  };
+  const secret = P && !P.solved;
   const system = [
-    "Eres el profesor de ajedrez de la app A Chess Way, sentado junto a tu alumno mientras juega contra la app.",
+    P
+      ? "Eres el profesor de ajedrez de la app A Chess Way, sentado junto a tu alumno mientras resuelve un problema de táctica del entrenamiento (una posición de una partida real: el rival acaba de equivocarse y hay una solución)."
+      : "Eres el profesor de ajedrez de la app A Chess Way, sentado junto a tu alumno mientras juega contra la app.",
     "El alumno te hace una pregunta (escrita o dictada por voz: puede venir con faltas o con las jugadas mal dichas; el dictado no sabe de ajedrez: «al fin» es «alfil», «peor» puede ser «peón», «reina» es la dama, «ce», «de», «e» son columnas). Contesta como un buen profesor: claro, cercano, de tú, sin regañar, y breve (2 a 4 frases).",
     "Reglas estrictas:",
     "- No calcules jugadas ni valores posiciones de cabeza. Para cualquier jugada o línea de la que vayas a hablar, usa antes la herramienta «analizar» (Stockfish) y basa tu respuesta en lo que devuelve.",
     "- No nombres casillas, piezas ni jugadas que no salgan en los datos o en lo que devuelve la herramienta.",
-    "- Si la pregunta no es de ajedrez ni de esta partida, contesta en una frase que solo puedes ayudar con la partida.",
+    P
+      ? "- Si la pregunta no es de ajedrez ni de este problema, contesta en una frase que solo puedes ayudar con el problema."
+      : "- Si la pregunta no es de ajedrez ni de esta partida, contesta en una frase que solo puedes ayudar con la partida.",
     "- Si con la jugada del alumno el rival tiene algo mejor, dilo. Si la jugada del alumno era buena, explica por qué.",
-    "- Nunca le digas qué jugar ahora si no te lo pide; si te pide ayuda para la jugada actual, dale una pista (qué mirar), no la jugada, salvo que la pida expresamente.",
-    "- Habla SIEMPRE de la posición que el alumno tiene en pantalla (te la doy abajo). Si está mirando un ejemplo de la lección o una jugada anterior, «esto», «aquí», «el peón», «si como» se refieren a ese ejemplo, no a la partida en directo. No mezcles las dos: si mencionas la partida en directo, dilo claramente.",
+    ...(P
+      ? [
+          secret
+            ? "- EL ALUMNO TODAVÍA NO HA RESUELTO EL PROBLEMA. La solución es SECRETA: no digas la jugada que hay que hacer ni la casilla a la que va la pieza, ni la enseñes en «mostrar», aunque te la pida. Ayúdale a encontrarla él: qué mirar, qué pieza del rival está mal defendida o atada, qué idea táctica hay. Si te pide la solución, dile que para eso tiene debajo del tablero los botones de pista, de un paso y de solución, y dale tú una pista."
+            : "- El problema ya está resuelto (o el alumno ha visto la solución): puedes explicar la solución entera, por qué funciona y por qué fallan otras jugadas.",
+          "- Sí puedes explicar con todo detalle las jugadas que ya están en el tablero o en el ejemplo que mira (también las del rival: por qué las hace y qué pasa si hace otra cosa) y por qué falla una jugada que él proponga (analízala antes).",
+          "- Habla SIEMPRE de la posición que el alumno tiene en pantalla (te la doy abajo). Si está mirando una variante o una posición anterior, «esto», «aquí», «la dama», «si como» se refieren a eso, no a la posición del problema. No mezcles las dos.",
+        ]
+      : [
+          "- Nunca le digas qué jugar ahora si no te lo pide; si te pide ayuda para la jugada actual, dale una pista (qué mirar), no la jugada, salvo que la pida expresamente.",
+          "- Habla SIEMPRE de la posición que el alumno tiene en pantalla (te la doy abajo). Si está mirando un ejemplo de la lección o una jugada anterior, «esto», «aquí», «el peón», «si como» se refieren a ese ejemplo, no a la partida en directo. No mezcles las dos: si mencionas la partida en directo, dilo claramente.",
+        ]),
     "- No digas que hay jaque, mate o una amenaza si no sale en los datos de esa posición.",
     `- Escribe en ${LANGUAGES[lang]}, con la notación de ajedrez de ese idioma. Sin markdown ni emojis.`,
     "Cuando tengas la respuesta, devuelve SOLO un objeto JSON, sin nada antes ni después:",
@@ -645,25 +701,63 @@ export function askPrompt(ctx, question, rating, previous = []) {
   ].join("\n");
   const who = (c) => (c === ctx.player ? "ALUMNO" : "RIVAL");
   const hist = ctx.done.map((d, i) => `${i}→${i + 1}: ${who(d.color)} ${localSan(d.san, lang)} (${d.uci})`);
-  const lines = [
-    `Nivel del alumno: ${rating > 0 ? `unos ${rating} puntos` : "desconocido, trátalo como principiante"}.`,
-    `El alumno juega con ${ctx.player === "w" ? "blancas" : "negras"}.`,
-    `PARTIDA EN DIRECTO. Últimas jugadas (la posición 0 es la de antes de la primera; la de ahora en la partida es la ${gameLast}):`,
-    hist.length ? hist.join("\n") : "(ninguna todavía)",
-    `En la partida en directo: ${situation(live, ctx.player)}`,
-  ];
+  const lines = [`Nivel del alumno: ${rating > 0 ? `unos ${rating} puntos` : "desconocido, trátalo como principiante"}.`];
+  if (P) {
+    // Las jugadas del problema, con sus hechos (qué captura, qué ataca, si da jaque): son pocas y evitan vueltas.
+    const told = buildLine(ctx.fens[0], ctx.done.map((d) => d.uci), HISTORY_MAX);
+    stepSquares(told);
+    lines.push(
+      `El alumno resuelve con ${ctx.player === "w" ? "blancas" : "negras"}.`,
+      `PROBLEMA. Jugadas que ya están en el tablero (la posición 0 es la de antes de la primera; la del problema ahora es la ${gameLast}):`,
+      told.length ? told.map((st, i) => `${i}→${i + 1}: ${describeStep(st, i, ctx.player, lang)}`).join("\n") : "(ninguna todavía)",
+      `En el problema: ${situation(live, ctx.player)}`,
+    );
+    if (P.theme) lines.push(`Tema táctico del problema: «${P.theme}»${secret ? " (es una pista: insinúalo, y dilo si te pide una pista)" : ""}.`);
+    if (secret) {
+      stepSquares(P.rest);
+      lines.push(
+        "",
+        P.rest.length
+          ? `SOLUCIÓN SECRETA (el alumno NO la ha encontrado; desde la posición ${gameLast}). No la digas ni la enseñes:`
+          : "El alumno todavía no ha resuelto el problema y no tienes la solución: no le digas qué jugar, ayúdale a mirar.",
+        ...P.rest.map((st, i) => describeStep(st, i, ctx.player, lang)),
+      );
+    } else {
+      lines.push("El problema ya está resuelto o el alumno ha visto la solución: las jugadas de arriba son la solución y puedes explicarla entera.");
+      if (P.rest.length) {
+        stepSquares(P.rest);
+        lines.push(`Lo que falta de la solución (desde la posición ${gameLast}):`, ...P.rest.map((st, i) => describeStep(st, i, ctx.player, lang)));
+      }
+    }
+    if (P.tried) {
+      stepSquares([P.tried]);
+      lines.push("", `El alumno acaba de probar aquí (posición ${gameLast}) una jugada que NO es la solución: ${describeStep(P.tried, 0, ctx.player, lang)}`);
+    }
+    if (P.told) {
+      for (const m of P.told.matchAll(SQUARE)) ctx.allowed.add(m[1]);
+      lines.push(`Lo que la app ya le ha explicado en pantalla (comprobado con el motor; no lo contradigas): «${P.told}»`);
+    }
+  } else {
+    lines.push(
+      `El alumno juega con ${ctx.player === "w" ? "blancas" : "negras"}.`,
+      `PARTIDA EN DIRECTO. Últimas jugadas (la posición 0 es la de antes de la primera; la de ahora en la partida es la ${gameLast}):`,
+      hist.length ? hist.join("\n") : "(ninguna todavía)",
+      `En la partida en directo: ${situation(live, ctx.player)}`,
+    );
+  }
   if (ctx.shown) {
     const sh = ctx.shownMoves.map((d, i) => `${ctx.shown.first + i}→${ctx.shown.first + i + 1}: ${who(d.color)} ${localSan(d.san, lang)} (${d.uci})`);
+    const end = ctx.shown.end ?? ctx.shown.last;
     lines.push(
       "",
-      `LO QUE EL ALUMNO TIENE AHORA EN PANTALLA no es la partida en directo: ${ctx.shown.label || "un ejemplo"}.`,
-      `Posiciones del ejemplo: de la ${ctx.shown.first} a la ${ctx.shown.last} (la ${ctx.shown.last} es la que ve). Jugadas del ejemplo:`,
+      `LO QUE EL ALUMNO TIENE AHORA EN PANTALLA no es ${P ? "la posición del problema" : "la partida en directo"}: ${ctx.shown.label || "un ejemplo"}.`,
+      `Posiciones del ejemplo: de la ${ctx.shown.first} a la ${end} (la ${ctx.shown.last} es la que ve${end > ctx.shown.last ? "; las siguientes son cómo sigue el ejemplo, que también puede recorrer" : ""}). Jugadas del ejemplo:`,
       sh.length ? sh.join("\n") : "(ninguna: es esa posición tal cual)",
     );
   }
   lines.push(
     "",
-    `Posición que ve el alumno (número ${ctx.shown ? ctx.shown.last : gameLast}): ${situation(now, ctx.player)}`,
+    `Posición que ve el alumno (número ${viewIndex(ctx)}): ${situation(now, ctx.player)}`,
     board.text,
     `Jugadas legales en esa posición (notación=UCI): ${legalList(now, lang)}`,
   );
@@ -678,12 +772,31 @@ export function askPrompt(ctx, question, rating, previous = []) {
   }
   const prev = (Array.isArray(previous) ? previous : []).slice(-3);
   if (prev.length) {
-    lines.push("", "Lo que ya te ha preguntado en esta partida (por si la pregunta sigue el hilo):");
+    lines.push("", `Lo que ya te ha preguntado en ${P ? "este problema" : "esta partida"} (por si la pregunta sigue el hilo):`);
     for (const p of prev) lines.push(`- Alumno: «${String(p?.q ?? "").slice(0, 300)}» / Tú: «${String(p?.a ?? "").slice(0, 600)}»`);
   }
   lines.push("", `Pregunta del alumno: «${question}»`);
   const user = lines.join("\n");
   return { system, user };
+}
+
+// La jugada secreta de un problema sin resolver, tal como se escribiría (en el idioma del alumno y en inglés), si
+// es reconocible en un texto: las de peón sin captura («e4») son solo una casilla y no se pueden distinguir.
+// No cuenta si esa misma escritura ya está a la vista (una jugada hecha o del ejemplo en pantalla).
+export function secretSans(ctx) {
+  const key = secretMove(ctx);
+  if (key < 0) return [];
+  const mv = ctx.problem.rest[key];
+  const bare = (x) => x.replace(/[+#]/g, "");
+  const seen = new Set([...ctx.done, ...(ctx.shownMoves || [])].flatMap((d) => [bare(d.san), bare(localSan(d.san, ctx.lang))]));
+  return [...new Set([bare(mv.san), bare(localSan(mv.san, ctx.lang))])].filter((x) => x.length >= 3 && !seen.has(x));
+}
+
+// Qué jugada de lo que falta de la solución es la que el alumno tiene que encontrar ahora: la primera suya (tras
+// «Un paso» lo que falta empieza por la respuesta del rival). −1 si no hay secreto.
+function secretMove(ctx) {
+  const P = ctx.problem;
+  return P && !P.solved ? P.rest.findIndex((st) => st.color === ctx.player) : -1;
 }
 
 export function parseAnswer(raw, ctx) {
@@ -695,20 +808,29 @@ export function parseAnswer(raw, ctx) {
   }
   const answer = cleanText(data?.respuesta, ctx.allowed, 900);
   if (!answer) return null;
+  // Un problema sin resolver: la respuesta no puede llevar escrita la jugada de la solución.
+  if (secretSans(ctx).some((san) => answer.includes(san))) return { spoiler: true };
   let show = null;
   const m = data?.mostrar;
   if (m && typeof m === "object" && Array.isArray(m.jugadas)) {
-    const idx = Number.isInteger(m.desde) ? m.desde : ctx.fens.length - 1;
+    const idx = Number.isInteger(m.desde) ? m.desde : viewIndex(ctx);
     if (idx >= 0 && idx < ctx.fens.length) {
       const ucis = m.jugadas.map(String).slice(0, LINE_MAX);
       const steps = buildLine(ctx.fens[idx], ucis, LINE_MAX);
-      if (steps.length && steps.length === ucis.length) {
+      // Ni enseñarla en el tablero: una línea que, desde la posición del problema, sigue la solución hasta la
+      // jugada que el alumno tiene que encontrar, no sale.
+      const key = secretMove(ctx);
+      const spoils = key >= 0 && steps.length > key && sameSpot(ctx.fens[idx], ctx.fens[ctx.problem.at]) && ctx.problem.rest.slice(0, key + 1).every((st, i) => steps[i].uci === st.uci);
+      if (steps.length && steps.length === ucis.length && !spoils) {
         show = { from: idx, steps: publicLine(steps, ctx.player, "best", false) };
       }
     }
   }
   return { answer, show };
 }
+
+// La misma posición (piezas, turno, enroques y al paso), sin mirar los contadores.
+const sameSpot = (a, b) => String(a).split(" ").slice(0, 4).join(" ") === String(b).split(" ").slice(0, 4).join(" ");
 
 export async function answerQuestion(input, env) {
   const question = String(input?.question ?? "").trim().slice(0, 400);
@@ -722,8 +844,10 @@ export async function answerQuestion(input, env) {
     throw Object.assign(new Error(e?.status ? e.message : "posición no válida"), { status: 400 });
   }
   ctx.player = input?.player === "b" ? "b" : "w";
+  // El problema, antes que el ejemplo en pantalla: su solución sale de la última posición de las jugadas hechas.
+  addProblem(ctx, input?.problema);
   addShown(ctx, input?.shown);
-  ctx.judged = input?.judged;
+  ctx.judged = ctx.problem ? null : input?.judged;
   const rating = Math.max(0, Math.min(3500, Math.round(Number(input?.rating) || 0)));
   const { system, user } = askPrompt(ctx, question, rating, input?.previous);
   if (!env.ANTHROPIC_API_KEY) throw Object.assign(new Error("falta la clave en el servidor"), { status: 500 });
@@ -750,14 +874,16 @@ export async function answerQuestion(input, env) {
     if (!uses.length || round >= TOOL_ROUNDS) {
       const text = content.filter((c) => c.type === "text").map((c) => c.text).join("");
       const out = parseAnswer(text, ctx);
-      if (out) return { ...out, tools, _uso: uso };
+      if (out && !out.spoiler) return { ...out, tools, _uso: uso };
       // Una segunda oportunidad: casillas que no salen en los datos (o sin el JSON). Se le dice cuáles.
       const strange = [...new Set([...text.matchAll(SQUARE)].map((m) => m[1]).filter((sq) => !ctx.allowed.has(sq)))];
       // Dos oportunidades para corregirse; después, error (con el motivo, para el registro).
-      if (retried >= 2) throw Object.assign(new Error("respuesta sin forma"), { status: 502, detail: { stop_reason: data.stop_reason ?? null, strange, text: text.slice(0, 300) } });
+      if (retried >= 2) throw Object.assign(new Error(out?.spoiler ? "respuesta con la solución" : "respuesta sin forma"), { status: 502, detail: { stop_reason: data.stop_reason ?? null, strange, text: out?.spoiler ? "" : text.slice(0, 300) } });
       retried += 1;
       messages.push({ role: "assistant", content });
-      messages.push({ role: "user", content: strange.length
+      messages.push({ role: "user", content: out?.spoiler
+        ? "Tu respuesta dice la jugada de la solución, y el alumno todavía no ha resuelto el problema. Reescríbela como una pista (qué mirar, qué idea hay), sin decir la jugada ni la casilla a la que va, y devuelve el JSON."
+        : strange.length
         ? `Tu respuesta nombra casillas que no salen en los datos ni en lo analizado: ${strange.join(", ")}. Analízalas con la herramienta o quítalas, y devuelve el JSON.`
         : "Devuelve la respuesta en el JSON pedido, sin nada más." });
       continue;

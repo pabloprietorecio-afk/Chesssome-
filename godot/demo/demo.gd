@@ -366,6 +366,9 @@ var ask_mode := "tutor"
 var assistant_button: Button
 ## Preguntas y respuestas de esta partida ({q, a}), para que el tutor siga el hilo.
 var ask_history: Array = []
+## Problema (id) sobre el que se hizo la última pregunta en el entrenamiento ("" si fue en una partida): la
+## respuesta vale mientras siga siendo ese problema, y el hilo de preguntas es de cada problema.
+var _ask_puzzle := ""
 var tutor_voice: TutorVoice
 ## La voz del tutor (core/tutor_speech.gd): lee sus respuestas con el lector de texto del móvil. Opciones → Premium.
 var tutor_speech: TutorSpeech
@@ -2681,6 +2684,10 @@ func _build_card() -> void:
 		var go := _button("play", "Comenzar", _begin, _c("accent"), _c("accent_ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0, "radius": 52, "glow": _c("glow")})
 		go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		title_row.add_child(go)
+	elif _train_can_ask():
+		# Preguntar al tutor por el problema, en cualquier momento (como en las partidas).
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title_row.add_child(_train_ask_button())
 
 	if whatif:
 		_add_whatif(e)
@@ -3040,7 +3047,19 @@ func _line_block(line: Dictionary, label: String) -> VBoxContainer:
 	box.add_theme_constant_override("separation", 10)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var good := str(line.get("tone", "")) == "good"
-	box.add_child(_para(label, F_SUB, _c("good") if good else _c("bad"), font_semibold))
+	var name_label := _para(label, F_SUB, _c("good") if good else _c("bad"), font_semibold)
+	if not line_on.is_empty() and line_on == line and _train_can_ask():
+		# Recorriendo la variante, la ficha solo enseña este bloque: aquí va el botón de preguntar al tutor por ella.
+		var head_row := HBoxContainer.new()
+		head_row.add_theme_constant_override("separation", 14)
+		head_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head_row.add_child(name_label)
+		head_row.add_child(_train_ask_button())
+		box.add_child(head_row)
+	else:
+		box.add_child(name_label)
 	box.add_child(_para(str(line.get("text", "")), F_SUB, _c("ink"), font_medium))
 	var note := _ply_note(line, line_ply) if (not line_on.is_empty() and line_on == line) else ""
 	if note != "":
@@ -3082,10 +3101,21 @@ func _line_block(line: Dictionary, label: String) -> VBoxContainer:
 		row.add_child(mark)
 		# Con una jugada fallada, se vuelve a la posición para reintentar; si no, a la explicación.
 		var again := phase == Phase.WRONG and not whatif
-		var back := _button("retry" if again else "back", "Reiniciar" if again else "Explicación", _leave_line, _c("accent_soft"), _c("accent_text"), {"font_size": F_SUB, "height": 96.0, "icon": 44.0})
+		var back_text := "Reiniciar" if again else ("Volver" if phase == Phase.SOLVING else "Explicación")
+		var back := _button("retry" if again else "back", back_text, _leave_line, _c("accent_soft"), _c("accent_text"), {"font_size": F_SUB, "height": 96.0, "icon": 44.0})
 		row.add_child(back)
 	box.add_child(row)
 	return box
+
+
+## Botón redondo «preguntar al tutor» de la ficha de un problema: el mismo que el de las partidas.
+func _train_ask_button() -> Button:
+	var tint := _tint("lilac")
+	var b := _round_button("ask", _open_ask, 80.0, tint[1], Color.WHITE, false)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.mouse_filter = Control.MOUSE_FILTER_PASS
+	b.set_meta("ask_tutor", true)
+	return b
 
 
 ## Nota de la jugada «ply» de una variante de «Qué pasaría» (data/notas, tools/notas/generar.py): solo hechos de
@@ -3315,6 +3345,12 @@ func _leave_line() -> void:
 	elif phase == Phase.WRONG:
 		# De vuelta a la posición para intentarlo otra vez: limpia, sin la flecha de la jugada fallada.
 		_show_decision([])
+	elif phase == Phase.SOLVING:
+		# Solo se llega aquí desde la línea que enseñó el tutor: se sigue resolviendo donde se estaba.
+		browse_back = 0
+		_restore_position()
+		view.board.set_arrows([])
+		view.interactive = true
 	else:
 		_show_decision(_arrows_for(e, maxi(exp_level, 1), false))
 
@@ -10032,7 +10068,7 @@ func _coach_move(fen_before: String, uci: String, ply: int) -> void:
 
 ## Se acabaron las partidas gratis con profesor: se avisa una vez, en el bloque del profesor de la tarjeta.
 func _coach_trial_over() -> void:
-	if Premium.explain_allowed(game_serial) or Premium.trial_told or not Premium.coach_on:
+	if not Premium.trial_over(game_serial) or Premium.trial_told or not Premium.coach_on:
 		return
 	if kids or bool(game.get("online", false)) or game_clocked or str(game.get("variant", "")) != "":
 		return
@@ -10040,7 +10076,7 @@ func _coach_trial_over() -> void:
 	Premium.save_state()
 	coach_trial_game = 0
 	# Debajo de la chapa de la jugada (las chapas siguen siendo gratis).
-	var told := Loc.f("Has jugado tus %d partidas gratis con explicaciones. Las chapas de cada jugada siguen gratis; para las explicaciones y las preguntas, suscríbete al Tutor IA.", [Premium.TRIAL_GAMES])
+	var told := Loc.f("Has jugado tus %d partidas gratis con explicaciones. Las chapas de cada jugada siguen gratis, y cada día tienes una explicación o pregunta gratis al tutor; para más, suscríbete al Tutor IA.", [Premium.TRIAL_GAMES])
 	coach_note = (coach_note + "\n\n" + told) if coach_note != "" else told
 	coach_full = coach_note
 
@@ -10199,7 +10235,11 @@ func _coach_request_lesson() -> void:
 	if coach_lesson.is_empty() or bool(coach_lesson.get("asked", false)):
 		return
 	coach_lesson["asked"] = true
-	coach.lesson_remote(CoachAI.lesson_payload(coach_lesson, _coach_rating(), Loc.language), run_id, _coach_gen)
+	var payload := CoachAI.lesson_payload(coach_lesson, _coach_rating(), Loc.language)
+	# Para el cupo: es de una partida y, si es de las de prueba, no gasta la consulta gratis del día.
+	payload["modo"] = Premium.PLACE_GAME
+	payload["prueba"] = Premium.in_trial(game_serial)
+	coach.lesson_remote(payload, run_id, _coach_gen)
 
 
 ## Llegan los textos del profesor: uno por jugada de cada línea, un resumen y un consejo.
@@ -10208,6 +10248,8 @@ func _on_coach_lesson(run: int, gen: int, data: Dictionary) -> void:
 		return
 	coach_lesson["ready"] = true
 	if int(data.get("_error", 0)) == 402:
+		# Sin cupo: la lección no se ha pedido de verdad (al volver a abrirla sale la oferta, no una lección a medias).
+		coach_lesson["asked"] = false
 		_close_lesson()
 		_open_premium_offer(str(data.get("_motivo", "premium")))
 		return
@@ -10253,8 +10295,9 @@ func _lesson_steps(line: String = "") -> Array:
 func _open_lesson() -> void:
 	if coach_lesson.is_empty() or mode != "game" or game_state != "play" or _lesson_steps("played").is_empty():
 		return
-	if not Premium.explain_allowed(game_serial):
-		_open_premium_offer("premium")
+	# Una lección ya pedida se puede volver a abrir aunque fuera la consulta gratis de hoy.
+	if not bool(coach_lesson.get("asked", false)) and not Premium.explain_allowed(game_serial):
+		_open_premium_offer("hoy" if Premium.on_daily(Premium.PLACE_GAME, game_serial) else "premium")
 		return
 	_close_confirm()
 	_coach_request_lesson()
@@ -10341,20 +10384,53 @@ func _close_lesson() -> void:
 
 # ---------------------------------------------------------------- preguntas libres al tutor
 
-## Se puede preguntar: partida con tutor (premium o partida gratis), contra la app.
+## Se puede preguntar: partida con tutor (premium o partida gratis), contra la app; o un problema del entrenamiento.
 func _tutor_can_ask() -> bool:
+	if _train_can_ask():
+		return true
 	return mode == "game" and not kids and not game.is_empty() and game_state != "over" and CoachAI.tutor_url(coach.cfg) != "" \
 		and Premium.coach_applies(kids, bool(game.get("online", false)), game_clocked, str(game.get("variant", "")), game_serial)
+
+
+## El tutor también contesta mientras se resuelve un problema (Pablo, 3 dic: preguntó «¿por qué sacrifica a la
+## reina?» mirando una variante y solo se le dijo que el tutor era para las partidas). No en el test de nivel, ni
+## en Kids, ni mientras el tablero se mueve solo (la jugada del rival, la solución en marcha), ni con otra página
+## encima (el inicio, «Mi nivel»): entonces el problema no está a la vista.
+func _train_can_ask() -> bool:
+	if progress != null and is_instance_valid(progress):
+		return false
+	return (mode == "train" or mode == "free") and not kids and not puzzle.is_empty() and CoachAI.tutor_url(coach.cfg) != "" \
+		and [Phase.SOLVING, Phase.WRONG, Phase.SOLVED, Phase.SHOWN, Phase.STEP].has(phase)
+
+
+## Sitio desde el que se pregunta, para la consulta gratis del día (cada uno tiene la suya).
+func _ask_place() -> String:
+	return Premium.PLACE_TRAIN if _train_can_ask() else Premium.PLACE_GAME
+
+
+## Se puede preguntar sin pasar por caja: suscripción, recargas, partida de prueba o la consulta gratis de hoy.
+func _ask_allowed() -> bool:
+	return Premium.train_ask_allowed() if _train_can_ask() else Premium.explain_allowed(game_serial)
+
+
+## Por qué no: «hoy» si ya se gastó la consulta gratis del día; «premium» si no hay nada gratis que ofrecer.
+func _ask_blocked_reason() -> String:
+	return "hoy" if Premium.on_daily(_ask_place(), game_serial) else "premium"
 
 
 func _open_ask() -> void:
 	if not _tutor_can_ask():
 		return
-	if not Premium.explain_allowed(game_serial):
-		_open_premium_offer("premium")
+	if not _ask_allowed():
+		_open_premium_offer(_ask_blocked_reason())
 		return
 	if ask_mode != "tutor":
 		ask_mode = "tutor"
+		ask_state = ""
+	# La última respuesta se vuelve a ver al abrir, pero solo si es de lo que hay delante: no la de otro problema
+	# (ni la de una partida en un problema, o al revés).
+	var here := str(puzzle.get("id", "")) if _train_can_ask() else ""
+	if (ask_state == "answer" or ask_state == "error") and _ask_puzzle != here:
 		ask_state = ""
 	if ask_state == "" or ask_state == "answer" or ask_state == "error":
 		if ask_state != "answer" and ask_state != "error":
@@ -10430,6 +10506,9 @@ func _build_ask_window() -> void:
 			column.add_child(row)
 			if ask_state == "edit" and not tutor_voice.available():
 				column.add_child(_para("También puedes dictar con el micrófono del teclado.", F_CAP, _c("quiet"), font_medium))
+			if ask_mode == "tutor" and Premium.on_daily(_ask_place(), game_serial):
+				# Sin suscripción: que sepa que es la de hoy antes de gastarla.
+				column.add_child(_para("Es tu consulta gratis de hoy al tutor.", F_CAP, _c("quiet"), font_medium))
 		"wait":
 			column.add_child(_para("«%s»" % ask_text, F_SUB, _c("quiet"), font_medium))
 			column.add_child(_thinking_row())
@@ -10441,7 +10520,7 @@ func _build_ask_window() -> void:
 				column.add_child(listen)
 			if ask_mode == "tutor" and not _lesson_steps("answer").is_empty():
 				var show := _button("play", "Enséñamelo en el tablero", _open_answer_lesson, _c("accent"), _c("accent_ink"), btn)
-				show.disabled = game_state != "play"
+				show.disabled = not _train_can_ask() and game_state != "play"
 				column.add_child(show)
 			var row2 := HBoxContainer.new()
 			row2.add_theme_constant_override("separation", 16)
@@ -10514,9 +10593,15 @@ func _ask_idea(q: String) -> void:
 
 
 func _ask_again() -> void:
+	view.board.set_focus([])
+	if ask_mode == "tutor" and _tutor_can_ask() and not _ask_allowed():
+		ask_state = ""
+		_confirm_on_close = Callable()
+		_close_confirm()
+		_open_premium_offer(_ask_blocked_reason())
+		return
 	ask_state = "edit"
 	ask_text = ""
-	view.board.set_focus([])
 	_build_ask_window()
 
 
@@ -10543,20 +10628,118 @@ func _send_question() -> void:
 	var q := ask_text.strip_edges()
 	if q.length() < 2 or not _tutor_can_ask():
 		return
+	if not _ask_allowed():
+		# La consulta gratis de hoy ya está gastada (lo dijo el servidor): la oferta, sin esperar a preguntar.
+		ask_state = ""
+		_confirm_on_close = Callable()
+		_close_confirm()
+		_open_premium_offer(_ask_blocked_reason())
+		return
 	tutor_voice.cancel()
 	ask_text = q
 	ask_state = "wait"
 	ask_answer = {}
 	_ask_gen += 1
 	view.board.set_focus([])
-	coach.ask_remote(CoachAI.ask_payload(game_history, game_moves, game_color, q, _coach_rating(), Loc.language, _ask_shown(), ask_history, _ask_judged()), run_id, _ask_gen)
+	var payload: Dictionary
+	if _train_can_ask():
+		var id := str(puzzle.get("id", ""))
+		if id != _ask_puzzle:
+			ask_history = []
+		_ask_puzzle = id
+		payload = _train_ask_payload(q)
+	else:
+		_ask_puzzle = ""
+		payload = CoachAI.ask_payload(game_history, game_moves, game_color, q, _coach_rating(), Loc.language, _ask_shown(), ask_history, _ask_judged())
+		payload["prueba"] = Premium.in_trial(game_serial)
+	payload["modo"] = _ask_place()
+	coach.ask_remote(payload, run_id, _ask_gen)
 	_build_ask_window()
+
+
+## Lo que se manda al preguntar en un problema: las jugadas que ya están en el tablero, lo que falta de la solución
+## (el servidor no deja que el tutor la diga mientras no esté resuelto), el tema, la jugada fallada y lo que la app
+## ya explicó; y, si el tablero enseña otra cosa (una variante, una posición anterior), eso.
+func _train_ask_payload(q: String) -> Dictionary:
+	var moves: Array = puzzle.get("moves", [])
+	var solved := phase == Phase.SOLVED or phase == Phase.SHOWN
+	var seen := moves.size() if solved else clampi(step if phase == Phase.STEP else ask_step, 0, moves.size())
+	var from := maxi(0, seen - 16)
+	var out := {
+		"start": _puzzle_pos(from).fen(), "moves": moves.slice(from, seen), "player": "w" if _solver_color() == 0 else "b",
+		"question": q.strip_edges().left(400), "rating": int(_coach_rating()), "language": Loc.language,
+	}
+	var prob := {"resto": moves.slice(seen, seen + 12), "resuelto": solved, "tema": str(puzzle.get("theme", ""))}
+	if phase == Phase.WRONG and int(last_wrong.get("point", -1)) == _point() and str(last_wrong.get("uci", "")) != "":
+		prob["intento"] = str(last_wrong["uci"])
+	var told := _train_told()
+	if told != "":
+		prob["dicho"] = told
+	out["problema"] = prob
+	var shown := _train_shown(_puzzle_pos(seen).fen())
+	if not shown.is_empty():
+		out["shown"] = shown
+	var prev: Array = []
+	for p: Variant in ask_history.slice(-3):
+		if p is Dictionary:
+			prev.append({"q": str(p.get("q", "")).left(300), "a": str(p.get("a", "")).left(500)})
+	if not prev.is_empty():
+		out["previous"] = prev
+	return out
+
+
+## Lo que el tablero enseña si no es la posición del problema: la variante que se recorre (entera, y por dónde va)
+## o la posición que haya (una anterior, la de la decisión mientras se repasa la explicación). Las etiquetas son
+## para Claude: van en español.
+func _train_shown(expected_fen: String) -> Dictionary:
+	if not line_on.is_empty():
+		var ucis: Array = line_on.get("ucis", [])
+		var what := "la línea que enseñaste en tu respuesta anterior"
+		if not bool(line_on.get("tutor", false)):
+			what = "la variante «Qué pasaría»: cómo seguiría tras la jugada que el alumno probó, que no es la solución" if str(line_on.get("tone", "")) != "good" else "una variante de la explicación del problema"
+		var at := clampi(line_ply + 1, 0, ucis.size())
+		return {"start": str(line_on.get("fen", "")), "moves": ucis.slice(0, 12), "at": mini(at, 12), "label": "%s (va por la jugada %d de %d)" % [what, at, ucis.size()]}
+	var on_board := view.board.chess.fen()
+	if _same_position(on_board, expected_fen):
+		return {}
+	var label := "la posición que tiene ahora en el tablero mientras repasa la explicación, no la última del problema"
+	if browse_back > 0:
+		label = "repasando el problema hacia atrás: una posición anterior, no la de ahora"
+	elif whatif:
+		label = "«¿Y si juego…?»: la posición de la decisión, donde el alumno prueba otras jugadas"
+	return {"start": on_board, "moves": [], "label": label}
+
+
+## Lo que la app ya le ha explicado en pantalla (hechos comprobados), para que el tutor no lo contradiga: la nota
+## de la jugada de la variante que mira o los párrafos de la explicación. Sin la frase que dice cuál era la mejor
+## mientras pueda reintentar.
+func _train_told() -> String:
+	if not line_on.is_empty():
+		return _ply_note(line_on, line_ply).left(500)
+	var e := _shown_exp()
+	var levels: Array = e.get("levels", [])
+	if levels.is_empty():
+		return ""
+	var paras: Array = (levels[0] as Dictionary).get("paragraphs", [])
+	var count := paras.size()
+	if exp_partial and not whatif and not bool(e.get("correct", false)):
+		count = maxi(count - 1, 0) if count > 1 else 0
+	var parts: Array[String] = []
+	for i in count:
+		parts.append(str(paras[i]))
+	return " ".join(parts).left(500)
 
 
 # ---------------------------------------------------------------- asistente: el jugador pide cosas con sus palabras
 
 ## Ideas para empezar, según el modo de la ventana.
 func _ask_ideas() -> Array:
+	if ask_mode == "tutor" and _train_can_ask():
+		if phase == Phase.SOLVED or phase == Phase.SHOWN:
+			return ["¿Por qué funciona la solución?", "¿Y si el rival se defiende de otra forma?", "¿Cómo se llama esta idea?"]
+		if not line_on.is_empty():
+			return ["¿Por qué juega eso?", "¿Qué pasa si hago otra cosa?", "Dame una pista, sin decirme la jugada"]
+		return ["¿Qué ha cambiado con su última jugada?", "¿Qué tengo que mirar aquí?", "Dame una pista, sin decirme la jugada"]
 	if ask_mode == "tutor":
 		return ["¿Por qué es buena o mala mi última jugada?", "¿Qué planea el rival?", "Dame una pista, sin decirme la jugada"]
 	if mode == "game" and game_state == "play":
@@ -10817,7 +11000,7 @@ func _run_assistant_action(action: String, a: Dictionary) -> String:
 					_open_lesson()
 		"preguntar_tutor":
 			if not _tutor_can_ask():
-				return Loc.t("El tutor solo contesta en una partida contra la app, con el tutor encendido.")
+				return Loc.t("El tutor contesta en una partida contra la app (con el tutor encendido) o mientras resuelves un problema.")
 			ask_mode = "tutor"
 			ask_text = str(a.get("pregunta", ""))
 			_send_question()
@@ -10852,7 +11035,10 @@ func _ask_judged() -> Dictionary:
 
 
 func _on_tutor_answer(run: int, gen: int, data: Dictionary) -> void:
-	if run != run_id or gen != _ask_gen or ask_state != "wait":
+	# En un problema el tablero puede haber cambiado mientras el tutor pensaba (se recorre una variante): la
+	# respuesta vale mientras siga siendo ese problema.
+	var same := (_ask_puzzle == str(puzzle.get("id", "")) and (mode == "train" or mode == "free")) if _ask_puzzle != "" else run == run_id
+	if not same or gen != _ask_gen or ask_state != "wait":
 		return
 	if int(data.get("_error", 0)) == 402:
 		# Sin cupo: no es un error, es la oferta de Premium (o de una recarga).
@@ -10867,12 +11053,15 @@ func _on_tutor_answer(run: int, gen: int, data: Dictionary) -> void:
 		ask_state = "answer"
 		ask_answer = data
 		_speak_tutor(str(data.get("answer", "")))
+		if _ask_puzzle != "" and (phase == Phase.SOLVING or phase == Phase.WRONG):
+			# Preguntar al tutor antes de resolverlo es una ayuda, como la pista: el intento ya no cuenta como propio.
+			_mark_help("tutor")
 		ask_history.append({"q": ask_text, "a": str(data.get("answer", ""))})
 		if ask_history.size() > 3:
 			ask_history = ask_history.slice(-3)
 	# La respuesta sale aunque se hubiera cerrado la ventana mientras pensaba. Con la ventana abierta, siempre: también
 	# durante la lección (antes se quedaba en «El tutor está preparando tu respuesta»; lo vio Pablo, 22 nov).
-	if (_ask_window_up and is_instance_valid(confirm_node)) or (mode == "game" and not lesson_open):
+	if (_ask_window_up and is_instance_valid(confirm_node)) or (mode == "game" and not lesson_open) or (_ask_puzzle != "" and confirm_node == null):
 		_build_ask_window()
 
 
@@ -11045,6 +11234,9 @@ func _ask_column() -> VBoxContainer:
 
 ## La línea de la respuesta, en el tablero (como la lección): el tablero vuelve a la partida al terminar.
 func _open_answer_lesson() -> void:
+	if _train_can_ask() and not _lesson_steps("answer").is_empty():
+		_open_answer_line()
+		return
 	if _lesson_steps("answer").is_empty() or mode != "game" or game_state != "play":
 		return
 	_confirm_on_close = Callable()
@@ -11055,6 +11247,20 @@ func _open_answer_lesson() -> void:
 	game_back = 0
 	view.interactive = false
 	_lesson_show(0)
+
+
+## En un problema, la línea de la respuesta del tutor se recorre como las variantes de la explicación (jugada a
+## jugada, con sus botones), y de ella se vuelve a donde se estaba.
+func _open_answer_line() -> void:
+	var steps := _lesson_steps("answer")
+	var ucis: Array = []
+	for st: Variant in steps:
+		ucis.append(str((st as Dictionary).get("uci", "")))
+	var fen := str((steps[0] as Dictionary).get("fen", ""))
+	_confirm_on_close = Callable()
+	_close_confirm()
+	view.board.set_focus([])
+	_step_line({"fen": fen, "ucis": ucis, "text": SanEs.line_text(fen, ucis), "tone": "good", "label": "El tutor te lo enseña", "tutor": true}, 0)
 
 
 ## Texto de un paso: el del profesor si ha llegado; si no, lo que la app sabe decir de esa jugada.
@@ -11683,6 +11889,7 @@ func _open_premium_offer(reason: String = "opciones") -> void:
 	_premium_offer_reason = reason
 	var head: String = {
 		"premium": "Las explicaciones y las preguntas al tutor vienen con la suscripción Tutor IA.",
+		"hoy": "Ya has usado tu consulta gratis de hoy al tutor. Mañana tienes otra.",
 		"cupo": "Has usado las explicaciones de este mes.",
 		"experto": "El rival «Experto» (Stockfish) viene con el juego completo.",
 		"campeonato": "Desde la tercera ronda, el Campeonato (y el torneo del gran hotel, con Stockfish) viene con el juego completo.",
@@ -11693,7 +11900,7 @@ func _open_premium_offer(reason: String = "opciones") -> void:
 		column.add_child(_switch_row("party", "butter", "Premium de prueba", "Solo en el APK de pruebas: activa la versión premium sin comprarla.", Premium.test_on, func(on: bool) -> void:
 			_set_premium_test(on)
 			_open_premium_offer(reason)))
-	if reason == "premium" or reason == "cupo":
+	if reason == "premium" or reason == "cupo" or reason == "hoy":
 		_offer_tutor(column, reason)
 		_offer_full(column)
 	else:

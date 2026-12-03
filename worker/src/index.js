@@ -98,7 +98,9 @@ export default {
       if (!success) return json({ error: "demasiadas peticiones" }, 429);
     }
     // El dictado trae audio (WAV de 16 kHz, unos 12 s como mucho); lo demás, poco texto.
-    const maxBytes = url.pathname === "/voz" ? 1_600_000 : 10000;
+    // La pregunta sobre un problema lleva más cosas (la variante en pantalla, lo que la app ya explicó, el hilo), y
+    // en japonés o hindi cada letra son tres bytes.
+    const maxBytes = url.pathname === "/voz" ? 1_600_000 : url.pathname === "/tutor/pregunta" ? 24000 : 10000;
     if (Number(request.headers.get("content-length") || 0) > maxBytes) return json({ error: "demasiado grande" }, 413);
     let body;
     try {

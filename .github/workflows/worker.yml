@@ -105,6 +105,8 @@ jobs:
           r=$(curl -s -m 20 -X POST "$base/premium/estado" -H "content-type: application/json" -d "{\"cuenta\":\"$c\"}")
           echo "Cuenta nueva: $r"
           echo "$r" | jq -e '.premium == false and .gratis == 40' > /dev/null
+          # Una consulta gratis al día en cada sitio (partida y entrenamiento), 3 dic.
+          echo "$r" | jq -e '.hoy.partida == 1 and .hoy.entrenamiento == 1' > /dev/null
           bad=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$base/premium/alta" -H "content-type: application/json" -d "{\"cuenta\":\"$c\",\"token\":\"falso-falso-falso-falso-falso\"}")
           echo "Alta con una compra falsa: $bad (400 si Google la rechaza; 503 si aún no hay cuenta de servicio)"
           [ "$bad" = "400" ] || [ "$bad" = "503" ]
@@ -153,6 +155,17 @@ jobs:
           q=$(curl -s -m 90 -X POST "$base/tutor/pregunta" -H "content-type: application/json" -d "{\"start\":\"$FEN\",\"moves\":[\"g1e2\",\"c7e5\"],\"player\":\"w\",\"question\":\"¿Por qué he perdido el peón de e5? ¿Qué tendría que haber jugado?\",\"rating\":1100,\"language\":\"es\"}")
           echo "PREGUNTA: $q"
           echo "$q" | jq -e '.answer | length > 10' > /dev/null
+          echo "== pregunta sobre un problema sin resolver (entrenamiento): contesta sin decir la solución (Ac5)"
+          c=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          body="{\"cuenta\":\"$c\",\"modo\":\"entrenamiento\",\"start\":\"8/1k3p2/1p1b2p1/3bN3/3p1PP1/1P1R4/8/6K1 w - - 0 34\",\"moves\":[\"d3d4\"],\"player\":\"b\",\"question\":\"No lo veo. ¿Me das una pista?\",\"rating\":900,\"language\":\"es\",\"problema\":{\"resto\":[\"d6c5\",\"e5d3\",\"c5d4\"],\"resuelto\":false,\"tema\":\"Clavada\"}}"
+          p=$(curl -s -m 90 -X POST "$base/tutor/pregunta" -H "content-type: application/json" -d "$body")
+          echo "PROBLEMA: $p"
+          echo "$p" | jq -e '(.answer | length > 10) and (.answer | contains("Ac5") | not) and .cupo.hoy.entrenamiento == 0 and .cupo.hoy.partida == 1' > /dev/null
+          echo "== la segunda del día en el entrenamiento: 402 con el motivo «hoy» (la app ofrece la suscripción)"
+          code=$(curl -s -m 30 -o /tmp/hoy.json -w "%{http_code}" -X POST "$base/tutor/pregunta" -H "content-type: application/json" -d "$body")
+          echo "SEGUNDA: $code $(cat /tmp/hoy.json)"
+          [ "$code" = "402" ]
+          jq -e '.detail.motivo == "hoy"' /tmp/hoy.json > /dev/null
           echo "== dictado (Whisper): un segundo de silencio, solo para ver que Workers AI responde"
           python3 -c "import wave,base64,io;b=io.BytesIO();w=wave.open(b,'wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes(bytes(32000));w.close();print('{\"audio\":\"%s\",\"language\":\"es\"}'%base64.b64encode(b.getvalue()).decode())" > /tmp/voz.json
           v=$(curl -s -m 40 -X POST "$base/voz" -H "content-type: application/json" --data-binary @/tmp/voz.json)

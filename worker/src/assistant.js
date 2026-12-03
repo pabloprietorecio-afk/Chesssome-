@@ -36,7 +36,7 @@ export const TOOLS = [
   }, ["tema"]),
   tool("ver_partidas_online", "Mira cuánta gente está esperando rival online ahora mismo, por ritmo, y se lo enseña al jugador.", {}),
   tool("accion_partida", "Botones de la partida en curso.", { accion: { type: "string", enum: ["pista", "deshacer", "explicamelo"] } }, ["accion"]),
-  tool("preguntar_tutor", "Pasa una pregunta de ajedrez sobre la partida al tutor (que la analiza con Stockfish y la contesta).", { pregunta: { type: "string" } }, ["pregunta"]),
+  tool("preguntar_tutor", "Pasa al tutor una pregunta de ajedrez sobre la partida, o sobre el problema del entrenamiento que el jugador tiene delante (el tutor la analiza con Stockfish y la contesta).", { pregunta: { type: "string" } }, ["pregunta"]),
 ];
 
 // Lo único que se le enseña al jugador: el modelo debe usar herramientas siempre (tool_choice «any»), y el texto
@@ -83,7 +83,7 @@ export function assistantPrompt(text, state, language) {
     "- El texto suele venir del dictado por voz, que no sabe de ajedrez: «al fin» es «alfil», «peor» puede ser «peón», «reina» es la dama, «ce», «de», «e»… son columnas (c, d, e), y los números pueden venir en letra. Interprétalo siempre en clave de ajedrez.",
     "- Para mover: el jugador puede decir la jugada en notación («e4», «Cf3») o con palabras («peón de rey dos pasos», «enroque corto», «la dama come el alfil»). Elige la jugada de la lista de jugadas legales que te doy; si no está claro cuál es o no es legal, pregunta o explica por qué no se puede, sin mover.",
     "- No inventes funciones que la app no tiene. Si pide algo peligroso o irreversible (borrar el progreso, rendirse), explica cómo hacerlo él mismo y no lo hagas.",
-    "- Las preguntas de ajedrez sobre la partida (por qué una jugada es mala, qué planea el rival) van al tutor con «preguntar_tutor».",
+    "- Las preguntas de ajedrez sobre la partida o sobre el problema que está resolviendo (por qué una jugada es mala, qué planea el rival, por qué se entrega una pieza) van al tutor con «preguntar_tutor».",
     `- Contesta en el idioma ${language}. Sin markdown ni emojis.`,
     "",
     "Qué hay en la app (pantallas y qué hacer en cada una; úsalo para proponer y hacer cosas):",
@@ -100,7 +100,7 @@ export function assistantPrompt(text, state, language) {
     "- mi_nivel: «Mi nivel y mi plan»: nivel de táctica, en qué falla por temas y qué le toca practicar; también su Elo de juego.",
     "- mi_icono: elegir el icono o foto del avatar.",
     "- opciones: piezas (figuras 3D, fichas, simple), material (madera, mármol, metal, ilustrado), tema claro/oscuro, inclinación del tablero, animaciones, sonido, idioma, tutor IA y otros ajustes; también «Cómo se usa» y las licencias.",
-    "- El tutor IA (en partidas sin reloj contra la app): marca cada jugada (mejor, buena, imprecisión, error, error grave, oportunidad perdida), «Explícamelo» la enseña en el tablero, «Prueba otra vez» deja repetir una jugada mala y se le pueden hacer preguntas. 5 partidas gratis; después, la suscripción Tutor IA (el rival «experto», los campeonatos desde la tercera ronda y el gran hotel vienen con el «Juego completo», de pago único).",
+    "- El tutor IA (en partidas sin reloj contra la app): marca cada jugada (mejor, buena, imprecisión, error, error grave, oportunidad perdida), «Explícamelo» la enseña en el tablero, «Prueba otra vez» deja repetir una jugada mala y se le pueden hacer preguntas. También contesta preguntas mientras se resuelve un problema del entrenamiento (sin decir la solución antes de que se resuelva). Sin suscripción: 5 partidas gratis con el tutor y, después, una explicación o pregunta gratis al día en las partidas; en el entrenamiento, una pregunta gratis al día. Para más, la suscripción Tutor IA (el rival «experto», los campeonatos desde la tercera ronda y el gran hotel vienen con el «Juego completo», de pago único).",
     "Si lo que pide existe con otro nombre (p. ej. «el desafío de hoy» = reto_del_dia, «ejercicios» o «puzzles» = entrenar, «ver mis errores» = repasar_fallos), hazlo. Antes de decir que algo no existe, repasa esta lista. Usa el «perfil» del estado (nivel, Elo, reto de hoy, racha, si hay Stockfish) para recomendar con datos: p. ej. si el reto de hoy está a medias, dile cuánto le falta.",
   ].join("\n");
   const lines = [`Estado de la app ahora: ${JSON.stringify({ ...s, legal: undefined })}`];
