@@ -2,7 +2,7 @@ class_name Bot
 extends RefCounted
 ## Rival de las partidas de práctica: búsqueda alfa-beta propia sobre las reglas de core/chess.gd.
 ##
-## No es un motor fuerte (GDScript, sin tablas de transposición): sirve para principiantes y jugadores de club
+## No es un motor fuerte (GDScript): sirve para principiantes y jugadores de club
 ## flojos. La evaluación es propia y sencilla: material, casillas centrales, avance de peones, desarrollo y
 ## refugio del rey; nada copiado de otros motores. La fuerza de cada nivel no está medida contra jugadores reales.
 ##
@@ -10,6 +10,18 @@ extends RefCounted
 ## y probabilidad de jugar al azar. Con `variant == "peones"` se juegan las partidas sin reyes del curso (la
 ## guerra de peones, también con caballos): gana quien corona primero, quien captura todo o quien deja al otro
 ## sin jugadas.
+##
+## Cómo se equivoca cada nivel (3 dic 2026; antes solo había ruido y azar, y un «Medio» regalaba peones y piezas en
+## una jugada; docs/errores-rival.md):
+##   - La «mirada corta» es lo que ve un jugador atento: su jugada, la mejor respuesta y las capturas que siguen.
+##     Lo que una jugada deja peor que la mejor con esa mirada es lo que regala «a la vista»: una pieza a tiro, una
+##     pieza atacada que no se retira, algo gratis que no se come.
+##   - `blunder` (centipeones) es lo máximo que una jugada normal puede regalar a la vista; `guard`, lo máximo en un
+##     despiste (la jugada al azar). Sin ellos no hay límite. Desde «Medio» no se regala nada a la vista: sus errores
+##     son de los que no se ven en una jugada (un plan peor, una combinación que no calcula).
+##   - El ruido solo desordena las jugadas que pasan ese filtro.
+##   - Cada nivel acaba siempre su profundidad (`sure`, por defecto `depth`): un móvil lento tarda más, pero no juega
+##     peor. Antes cortaba el reloj y el mismo nivel jugaba distinto en cada aparato.
 
 const VALUE := [0, 100, 310, 330, 500, 900, 0]
 const MATE := 100000
@@ -20,7 +32,9 @@ const ARMOR_OPTION := 6
 const INF_SCORE := 1000000
 
 ## name (el grupo: los cinco niveles de siempre), sub (escalón dentro del grupo, del más fácil al más difícil),
-## depth, noise (centipeones), random (probabilidad de una jugada al azar), think (segundos como mucho);
+## depth, noise (centipeones), random (probabilidad de una jugada al azar), think (segundos que piensa: es el tope
+## para profundizar más allá de `sure` y para repartir el reloj), blunder y guard (lo que puede regalar a la vista
+## una jugada normal y un despiste; ver arriba), sure (profundidad que se acaba siempre; por defecto, depth);
 ## elo y rd: fuerza medida (15-17 nov 2026; .github/workflows/calibrar-bot.yml + tools/calibrar/ajustar.py con todas las
 ## tandas de tools/calibrar/resultados; docs/calibracion-rival.md) en partidas contra
 ## Stockfish 16 con UCI_Elo 1320, 1600 y 2000 (ritmo 60 s + 0,6 s) y entre niveles vecinos, en un servidor de
@@ -28,6 +42,10 @@ const INF_SCORE := 1000000
 ## típicos). Por debajo de 1320 (el Elo más bajo de Stockfish) la escala sale solo de las partidas entre niveles: es
 ## menos precisa. En un móvil, los niveles con tope de tiempo pueden jugar algo peor. Un nivel sin «elo» no cuenta
 ## para el nivel de juego del jugador (core/game_log.gd).
+## Los seis niveles cambiados el 3 dic 2026 (Fácil 3 y 4, Medio 1 a 3 y Difícil 1) llevan un Elo PROVISIONAL, medido
+## ese día en local con pocas partidas (tools/calibrar/resultados, docs/calibracion-rival.md): hay que volver a medir
+## la escalera entera con el flujo de GitHub. «elo0» y «rd0» son la fuerza medida que tenía ese índice antes del
+## cambio: con ella cuentan las partidas guardadas hasta entonces (core/game_log.gd).
 ##
 ## Los índices no se reordenan nunca: van guardados en el historial («bot:2»), en las partidas del curso y en las
 ## tandas de calibración. Los cinco primeros son los niveles de siempre (15-16 nov 2026); los escalones nuevos
@@ -35,10 +53,13 @@ const INF_SCORE := 1000000
 ## «name» y «sub» (GROUPS, group_levels).
 const LEVELS := [
 	{"name": "Muy fácil", "sub": 3, "depth": 1, "noise": 200, "random": 0.35, "think": 0.6, "elo": 447.0, "rd": 40.5},
-	{"name": "Fácil", "sub": 4, "depth": 2, "noise": 60, "random": 0.06, "think": 1.0, "elo": 1164.0, "rd": 38.5},
-	{"name": "Medio", "sub": 3, "depth": 4, "noise": 12, "random": 0.0, "think": 2.0, "elo": 1626.0, "rd": 39.0},
-	{"name": "Difícil", "sub": 2, "depth": 6, "noise": 0, "random": 0.0, "think": 3.0, "elo": 1828.0, "rd": 37.5},
-	{"name": "Muy difícil", "sub": 1, "depth": 12, "noise": 0, "random": 0.0, "think": 5.0, "elo": 1920.0, "rd": 45.5},
+	{"name": "Fácil", "sub": 4, "depth": 2, "noise": 60, "random": 0.06, "guard": 350, "think": 1.0, "elo": 1241.0, "rd": 39.5, "elo0": 1164.0, "rd0": 38.5},
+	# «Medio 3» (3 dic): calcula tres jugadas (ve su propia combinación de dos; la del rival, no). Hasta el 3 dic era
+	# profundidad 4 con ruido 12, que ahora es «Difícil 1».
+	{"name": "Medio", "sub": 3, "depth": 3, "noise": 20, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1567.0, "rd": 47.0, "elo0": 1626.0, "rd0": 39.0},
+	# Los dos más altos profundizan lo que les da su tiempo (3 y 5 s), pero nunca menos que «Difícil 1» (4).
+	{"name": "Difícil", "sub": 2, "depth": 6, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 3.0, "elo": 1828.0, "rd": 37.5},
+	{"name": "Muy difícil", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 5.0, "elo": 1920.0, "rd": 45.5},
 	# Escalones nuevos (17 nov), ajustados en tres rondas de calibración: tools/calibrar/pruebas/ronda1-17nov.json
 	# (Difícil 1 con profundidad 5 salía más fuerte que Difícil 2), ronda2-17nov.json (Medio 1 con profundidad 3 y
 	# poco ruido, casi como Medio 2) y la ronda 3, la definitiva (Medio 1 ≈ 1200, lo que pidió Pablo).
@@ -46,23 +67,34 @@ const LEVELS := [
 	{"name": "Muy fácil", "sub": 2, "depth": 1, "noise": 250, "random": 0.47, "think": 0.6, "elo": 276.0, "rd": 40.0},
 	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 672.0, "rd": 44.5},
 	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 867.0, "rd": 48.0},
-	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "think": 1.0, "elo": 1009.0, "rd": 41.0},
-	# «guard» (1 dic, Pablo: «que Medio 1 no se deje comer piezas grandes ni deje de comer piezas por error»): la
-	# jugada al azar se elige solo entre las que no pierden más de `guard` centipeones frente a la mejor (vista corta:
-	# una jugada y las capturas). El ruido ya no llega a tanto (como mucho 2 × noise). Medio 2 lo lleva también, para
-	# que no sea más descuidado que Medio 1. El Elo es el medido antes del cambio: hay que volver a medirlos.
-	{"name": "Medio", "sub": 1, "depth": 3, "noise": 110, "random": 0.05, "guard": 250, "think": 1.5, "elo": 1229.0, "rd": 36.5},
-	{"name": "Medio", "sub": 2, "depth": 3, "noise": 45, "random": 0.01, "guard": 250, "think": 1.5, "elo": 1442.0, "rd": 45.5},
-	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 0, "random": 0.0, "think": 2.5, "elo": 1733.0, "rd": 42.0},
-	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/), con la fuerza
-	# limitada por UCI_Elo («sf_elo»; 0 = sin límite). Es la misma escala con la que se midieron los niveles de arriba
-	# (Stockfish con UCI_Elo, 60 s + 0,6 s), pero en el móvil piensa «think» segundos por jugada y no está medido en
-	# la app: de ahí el rd grande. El último, sin límite, no tiene «elo» y no cuenta para el nivel de juego. Sin
-	# Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los ofrece (demo.gd, _level_groups).
-	{"name": "Experto", "sub": 1, "depth": 12, "noise": 0, "random": 0.0, "think": 1.5, "sf_elo": 2100, "elo": 2100.0, "rd": 100.0},
-	{"name": "Experto", "sub": 2, "depth": 12, "noise": 0, "random": 0.0, "think": 1.5, "sf_elo": 2400, "elo": 2400.0, "rd": 100.0},
-	{"name": "Experto", "sub": 3, "depth": 12, "noise": 0, "random": 0.0, "think": 2.0, "sf_elo": 2700, "elo": 2700.0, "rd": 100.0},
-	{"name": "Experto", "sub": 4, "depth": 12, "noise": 0, "random": 0.0, "think": 2.0, "sf_elo": 0},
+	# Los despistes de «Fácil 3» y «Fácil 4» ya no regalan cualquier cosa: como mucho una torre y una pieza menor.
+	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "guard": 550, "think": 1.0, "elo": 1041.0, "rd": 60.5, "elo0": 1009.0, "rd0": 41.0},
+	# «Medio» (3 dic, Pablo: «son errores demasiado básicos para un nivel intermedio»; antes, 1 dic: «que Medio 1 no
+	# se deje comer piezas grandes ni deje de comer piezas por error»): ninguna jugada regala a la vista más de medio
+	# peón (`blunder`) y ya no hay jugadas al azar. Lo que hace a un escalón más fácil que el siguiente es que calcula
+	# menos: Medio 1 elige mirando solo su jugada, Medio 2 mira también la respuesta y Medio 3 una jugada más. Los
+	# tres caen en una combinación de dos jugadas del rival; «Difícil», que calcula cuatro, ya no.
+	{"name": "Medio", "sub": 1, "depth": 1, "noise": 30, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1348.0, "rd": 43.5, "elo0": 1229.0, "rd0": 36.5},
+	{"name": "Medio", "sub": 2, "depth": 2, "noise": 30, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1417.0, "rd": 39.0, "elo0": 1442.0, "rd0": 45.5},
+	# «Difícil 1» (3 dic): el «Medio 3» de antes (profundidad 4 con un poco de ruido), para que no haya un salto
+	# demasiado grande entre Medio 3 y Difícil 2. Antes era profundidad 4 sin ruido.
+	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1675.0, "rd": 47.5, "elo0": 1733.0, "rd0": 42.0},
+	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/). Desde el 3 dic
+	# («Rehazlo como propones») los escalones 1 a 3 ya no usan su modo de fuerza limitada (UCI_Elo), que elige adrede
+	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba el 12 % de las jugadas únicas a la vista): juegan
+	# a toda fuerza con el cálculo cortado en «sf_nodes» posiciones por jugada (con un vaivén del 80 al 125 %, un
+	# solo hilo y la memoria del motor vacía). No regalan nada; se equivocan por no ver lo bastante lejos, y juegan
+	# igual en un móvil lento que en uno rápido. Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos
+	# le hacen 7,5 de 10 a «Muy difícil» (200 no le ganaban) y salen en 2470–2518 contra el modo UCI_Elo; 2.000, en
+	# 2749–2818; 6.000, en 3028–3059. «sf_elo» y «elo» (2200, 2500, 2800; «rd» 150) son una estimación gruesa, entre
+	# lo que sale contra «Muy difícil» (2110 el primero) y lo que sale contra UCI_Elo: no es Elo FIDE, y en el móvil
+	# juega Stockfish 19. El último, sin límite (piensa «think» segundos), no tiene «elo» y no cuenta para el nivel
+	# de juego. Sin Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los ofrece (demo.gd,
+	# _level_groups).
+	{"name": "Experto", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 600, "sf_elo": 2200, "elo": 2200.0, "rd": 150.0},
+	{"name": "Experto", "sub": 2, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 2000, "sf_elo": 2500, "elo": 2500.0, "rd": 150.0},
+	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_nodes": 6000, "sf_elo": 2800, "elo": 2800.0, "rd": 150.0},
+	{"name": "Experto", "sub": 4, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_elo": 0},
 ]
 ## Los grupos, de más fácil a más difícil. Los cinco primeros son del rival de la app; «Experto» es Stockfish
 ## (solo si está en el móvil).
@@ -76,9 +108,43 @@ static func uses_stockfish(lvl: int) -> bool:
 	return lvl >= 0 and lvl < LEVELS.size() and (LEVELS[lvl] as Dictionary).has("sf_elo")
 
 
-## Elo de Stockfish del nivel (0 = sin límite).
+## Elo de Stockfish del nivel (0 = sin límite): la etiqueta de su fuerza, con la que se reparten los rivales del
+## campeonato del hotel. Desde el 3 dic ya no es el UCI_Elo con el que juega (ver sf_nodes).
 static func sf_elo(lvl: int) -> int:
 	return int((LEVELS[clampi(lvl, 0, LEVELS.size() - 1)] as Dictionary).get("sf_elo", 0))
+
+
+## Posiciones (nodos) que Stockfish puede calcular por jugada en el nivel (0 = sin límite: lo que dé su tiempo).
+static func sf_nodes(lvl: int) -> int:
+	return int((LEVELS[clampi(lvl, 0, LEVELS.size() - 1)] as Dictionary).get("sf_nodes", 0))
+
+
+## La primera jugada de «Experto» (3 dic): con el cálculo cortado, Stockfish abriría casi siempre igual (1.e4). En la
+## salida y ante las cuatro primeras jugadas más habituales se elige al azar entre las de siempre, con su peso. Todas
+## quedan a menos de 0,2 peones de la mejor para Stockfish 18 a profundidad 20. Clave: las piezas y el turno.
+const SF_FIRST := {
+	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w": [["e2e4", 4], ["d2d4", 4], ["c2c4", 1], ["g1f3", 1]],
+	"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b": [["e7e5", 4], ["c7c5", 3], ["e7e6", 2], ["c7c6", 1]],
+	"rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b": [["d7d5", 1], ["g8f6", 1]],
+	"rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b": [["e7e5", 2], ["g8f6", 2], ["c7c5", 1]],
+	"rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b": [["d7d5", 1], ["g8f6", 1]],
+}
+
+
+## Jugada (UCI) con la que «Experto» abre en `pos`, o "" si ya no toca (entonces decide Stockfish).
+static func sf_first_move(pos: Chess, rng: RandomNumberGenerator) -> String:
+	var options: Array = SF_FIRST.get(" ".join(pos.fen().split(" ").slice(0, 2)), [])
+	var total := 0
+	for o: Array in options:
+		total += int(o[1])
+	if total <= 0:
+		return ""
+	var pick := rng.randi() % total
+	for o: Array in options:
+		pick -= int(o[1])
+		if pick < 0:
+			return str(o[0])
+	return ""
 
 
 ## Índices de los niveles de un grupo, del escalón más fácil al más difícil.
@@ -94,6 +160,18 @@ static func group_levels(group: int) -> Array:
 ## Grupo (0–4) de un nivel.
 static func group_of(lvl: int) -> int:
 	return maxi(0, GROUPS.find(str(LEVELS[clampi(lvl, 0, LEVELS.size() - 1)]["name"])))
+
+
+## Puesto del nivel en la escalera, del más fácil (0) al más difícil: los grupos en orden y, dentro, los escalones.
+## Para comparar niveles sin depender de su Elo, que cambia cada vez que se vuelven a medir.
+static func rank(lvl: int) -> int:
+	var n := 0
+	for g in GROUPS.size():
+		for lv: int in group_levels(g):
+			if lv == lvl:
+				return n
+			n += 1
+	return -1
 
 
 ## Nombre para el jugador, en su idioma: «Medio 2»; el grupo solo si no tiene escalones («Muy difícil»).
@@ -136,10 +214,17 @@ var params := {}
 var variant := ""
 ## Tope de tiempo para pensar (segundos; 0 = el del nivel): lo pone el reloj de la partida.
 var time_cap := 0.0
+## Con reloj: lo que le queda al rival (segundos; 0 = sin reloj). Para acabar su profundidad no gasta nunca más de
+## la cuarta parte: sin esto, un móvil lento podría hacerle perder por tiempo.
+var clock_left := 0.0
 ## Sin ruido ni jugadas al azar: para las pistas, que deben ser la mejor jugada que encuentra, no un error humano.
 var exact := false
 var rng := RandomNumberGenerator.new()
 var nodes := 0
+## Lo que pasó en la última decisión (pruebas, auditoría y diagnóstico): profundidad acabada, si fue un despiste,
+## cuántas jugadas pasaron el filtro de la mirada corta, si se cortó por tiempo, si fue un sacrificio que la
+## búsqueda entera prefiere, nodos y milisegundos.
+var last := {}
 ## Tabla de transposiciones (clave → [profundidad, valor, tipo, jugada]), jugadas «asesinas» por altura y
 ## historial de cortes: hacen que la búsqueda llegue más lejos en el mismo tiempo.
 var _tt := {}
@@ -150,10 +235,16 @@ const TT_LOWER := 1
 const TT_UPPER := 2
 const TT_MAX := 200000
 var _deadline := 0
-## Navegador (demo web, sin hilos y más lento): profundidad que se acaba siempre aunque pase el tiempo de
-## pensar, para que el nivel juegue como está medido. Como mucho REACH_MS. 0: como siempre.
+## Navegador (demo web, sin hilos: mientras piensa, la pantalla no responde): la profundidad que se acaba siempre
+## es esta y con un tope más corto, REACH_MS. 0: la del nivel (`sure`), con SURE_MS.
 var reach_depth := 0
 const REACH_MS := 4000
+## Tope de seguridad para acabar la profundidad del nivel (un móvil muy lento o muy cargado). Con el reloj
+## apurado (menos tiempo que el `think` del nivel) no se espera: manda el reloj, como a una persona.
+const SURE_MS := 8000
+## Un sacrificio (una jugada que a la vista regala material) se juega solo si la búsqueda entera lo ve mejor que
+## cualquier jugada tranquila por este margen: una combinación que el nivel sí calcula.
+const SACRIFICE := 80
 var _stopped := false
 ## Ruido fijo por jugada de la raíz (se sortea una vez por decisión): un error humano, no temblor.
 var _noise := {}
@@ -171,6 +262,7 @@ func _init(lvl: int = 0, var_name: String = "", seed_value: int = -1) -> void:
 ## Jugada elegida (formato de Chess) o -1 si no hay ninguna.
 func choose(pos: Chess) -> int:
 	var moves := legal(pos)
+	last = {}
 	if moves.is_empty():
 		return -1
 	var cfg: Dictionary = LEVELS[level] if params.is_empty() else params
@@ -179,10 +271,25 @@ func choose(pos: Chess) -> int:
 	_killers = {}
 	_history = {}
 	var think := float(cfg["think"])
+	# Con el reloj apurado manda el reloj: se juega lo que dé tiempo a calcular.
+	var rushed := time_cap > 0.0 and time_cap < think
 	if time_cap > 0.0:
 		think = minf(think, time_cap)
 	var start := Time.get_ticks_msec()
-	_deadline = start + int(think * 1000.0)
+	var soft := start + int(think * 1000.0)
+	var max_depth := int(cfg["depth"])
+	var sure := clampi(int(cfg.get("sure", max_depth)), 1, max_depth)
+	var sure_until := soft
+	if reach_depth > 0:
+		sure = reach_depth
+		sure_until = maxi(soft, start + REACH_MS)
+	elif not rushed and not exact:
+		# (Las pistas, `exact`, van en el hilo de la pantalla: esas no se alargan.)
+		var room := SURE_MS
+		if clock_left > 0.0:
+			room = mini(room, int(clock_left * 250.0))
+		sure_until = maxi(soft, start + room)
+	_deadline = sure_until
 	_noise = {}
 	var noise := 0 if exact else int(cfg["noise"])
 	for m in moves:
@@ -193,57 +300,129 @@ func choose(pos: Chess) -> int:
 		var c := pos.after(m)
 		if variant == "peones":
 			if peones_result(c, m) == pos.turn:
+				last = {"depth": 1, "mate": true}
 				return m
 		elif c.is_checkmate():
+			last = {"depth": 1, "mate": true}
 			return m
-	if not exact and rng.randf() < float(cfg["random"]):
-		return _random_move(pos, moves, int(cfg.get("guard", 0)))
-	var best := moves[0]
-	var ordered := _order(pos, moves, int((_tt.get(_key(pos), [0, 0, 0, -1]) as Array)[3]))
-	for depth in range(1, int(cfg["depth"]) + 1):
-		_deadline = maxi(start + int(think * 1000.0), start + REACH_MS) if depth <= reach_depth else start + int(think * 1000.0)
+	# ¿Jugada normal o despiste? Cada una con su límite de lo que puede regalar a la vista (0 = sin límite).
+	var lapse := not exact and rng.randf() < float(cfg["random"])
+	var limit := 0 if exact else int(cfg.get("guard" if lapse else "blunder", 0))
+	var tt_move := int((_tt.get(_key(pos), [0, 0, 0, -1]) as Array)[3])
+	if lapse:
+		# El despiste: una cualquiera de las que pasan su filtro (todas, si el nivel no lo lleva).
+		var slip := _lapse_move(pos, moves, limit, tt_move)
+		last = {"depth": 2 if limit > 0 else 0, "lapse": true, "moves": moves.size(), "nodes": nodes, "ms": Time.get_ticks_msec() - start}
+		return slip
+	var safe: Array = Array(moves)
+	if limit > 0 and moves.size() > 1:
+		safe = _safe_moves(pos, moves, limit, tt_move)
+	var cand := _order(pos, PackedInt32Array(safe), tt_move)
+	var best: int = cand[0]
+	var done := 0
+	# Cota superior del valor (sin ruido) de la mejor candidata, para medir los sacrificios.
+	var roof := -INF_SCORE
+	for depth in range(1, max_depth + 1):
+		_deadline = sure_until if depth <= sure else soft
+		if depth > sure and Time.get_ticks_msec() >= soft:
+			break
 		var alpha := -INF_SCORE
 		var found := -1
-		for m in ordered:
-			# Ventana rebajada en el ruido: así las jugadas que el ruido puede subir por encima de la mejor tienen su
-			# valor exacto, no una cota (con una cota, el ruido elegiría casi al azar).
-			var floor_score := alpha - 2 * noise - 1 if found >= 0 else -INF_SCORE
-			var score := -_search(pos.after(m), depth - 1, -INF_SCORE, -floor_score, 1) + int(_noise[m])
+		var scores := {}
+		var top := -INF_SCORE
+		for m in cand:
+			# A esta jugada solo le hace falta su valor exacto si, con su ruido, puede superar a la mejor: la ventana
+			# se rebaja justo en su ruido (antes, en el doble del ruido máximo: casi sin podas y muchos más nodos).
+			var floor_score := alpha - int(_noise[m]) - 1 if found >= 0 else -INF_SCORE
+			var value := -_search(pos.after(m), depth - 1, -INF_SCORE, -floor_score, 1)
 			if _stopped:
 				break
+			top = maxi(top, value)
+			var score := value + int(_noise[m])
+			scores[m] = score
 			if score > alpha or found < 0:
 				alpha = score
 				found = m
 		if _stopped:
+			# Ni la primera vuelta entera (no debería pasar): lo mejor visto hasta ahora.
+			if done == 0 and found >= 0:
+				best = found
 			break
 		best = found
-		# La mejor primero en la siguiente vuelta.
-		ordered.erase(best)
-		ordered.insert(0, best)
+		done = depth
+		roof = top
+		# La siguiente vuelta, de la que mejor quedó a la que peor: la ventana se cierra antes.
+		cand.sort_custom(func(x: int, y: int) -> bool: return int(scores[x]) > int(scores[y]))
+	# Las jugadas que a la vista regalan algo solo valen si la búsqueda entera ve una combinación: mejor que
+	# cualquier candidata por un margen claro.
+	var sacrifice := false
+	if not _stopped and limit > 0 and done >= 3 and safe.size() < moves.size() and absi(roof) < MATE / 2:
+		_deadline = sure_until
+		var bar := roof + SACRIFICE
+		for m in _order(pos, moves, -1):
+			if safe.has(m):
+				continue
+			var value := -_search(pos.after(m), done - 1, -INF_SCORE, -(bar - 1), 1)
+			if _stopped:
+				break
+			if value >= bar:
+				best = m
+				bar = value + 1
+				sacrifice = true
+	last = {"depth": done, "lapse": false, "safe": safe.size(), "moves": moves.size(), "cut": _stopped, "sacrifice": sacrifice, "nodes": nodes,
+		"ms": Time.get_ticks_msec() - start}
 	return best
 
 
-## La jugada «despistada» de los niveles con azar. Con `guard` > 0, solo entre las que no pierden más de `guard`
-## centipeones frente a la mejor con una vista corta (una jugada y las capturas que siguen): así no se deja una pieza
-## a tiro, no se le escapa una pieza que se podía comer gratis y no permite un mate en una.
-func _random_move(pos: Chess, moves: PackedInt32Array, guard: int) -> int:
-	if guard <= 0:
-		return moves[rng.randi() % moves.size()]
-	var saved := _deadline
-	_deadline = Time.get_ticks_msec() + 60000
-	_stopped = false
-	var scores := {}
+## El despiste: una jugada al azar entre las que no regalan a la vista más de `limit` (con 0, entre todas). En vez
+## de valorar todas las jugadas con una ventana tan ancha (carísimo: casi sin podas), se busca la mejor de la mirada
+## corta con la poda normal y se van probando jugadas en orden al azar hasta dar con una que pase: sale lo mismo
+## (cualquiera de las que pasan, con la misma probabilidad) con la décima parte de nodos.
+func _lapse_move(pos: Chess, moves: PackedInt32Array, limit: int, first: int = -1) -> int:
+	var pool: Array = Array(moves)
+	# Barajar (Fisher-Yates) con el azar del rival, para que la misma semilla dé la misma partida.
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi() % (i + 1)
+		var t: int = pool[i]
+		pool[i] = pool[j]
+		pool[j] = t
+	if limit <= 0 or pool.size() <= 1:
+		return int(pool[0])
 	var top := -INF_SCORE
+	for m in _order(pos, moves, first):
+		var value := -_search(pos.after(m), 1, -INF_SCORE, -top, 1)
+		if _stopped:
+			return int(pool[0])
+		top = maxi(top, value)
+	for m: int in pool:
+		# ¿Queda dentro del margen? Basta una ventana mínima alrededor del listón.
+		var value := -_search(pos.after(m), 1, -INF_SCORE, -(top - limit - 1), 1)
+		if _stopped or value >= top - limit:
+			return m
+	return int(pool[0])
+
+
+## Las jugadas que no regalan a la vista más de `limit` centipeones frente a la mejor. La mirada corta: la jugada,
+## la mejor respuesta y las capturas que siguen (y los jaques, que se siguen hasta el final). Así no se deja una
+## pieza a tiro, no se queda sin retirar una pieza atacada, no se escapa algo que se podía comer gratis y no se
+## permite un mate en una.
+func _safe_moves(pos: Chess, moves: PackedInt32Array, limit: int, first: int = -1) -> Array:
+	var values := {}
+	var top := -INF_SCORE
+	for m in _order(pos, moves, first):
+		# Exacto solo si puede entrar en el margen; si no, basta saber que queda por debajo.
+		var floor_score := top - limit - 1 if top > -INF_SCORE else -INF_SCORE
+		var value := -_search(pos.after(m), 1, -INF_SCORE, -floor_score, 1)
+		if _stopped:
+			# Sin tiempo ni para esto (no debería pasar): sin filtro antes que con una lista a medias.
+			return Array(moves)
+		values[m] = value
+		top = maxi(top, value)
+	var out: Array = []
 	for m in moves:
-		var sc := -_search(pos.after(m), 1, -INF_SCORE, INF_SCORE, 1)
-		scores[m] = sc
-		top = maxi(top, sc)
-	_deadline = saved
-	var ok: Array = []
-	for m in moves:
-		if int(scores[m]) >= top - guard:
-			ok.append(m)
-	return int(ok[rng.randi() % ok.size()])
+		if int(values[m]) >= top - limit:
+			out.append(m)
+	return out
 
 
 ## Para el detalle de una partida: la mejor jugada (sin ruido) y el valor de la jugada hecha, a la misma
@@ -438,12 +617,18 @@ func _quiesce(pos: Chess, alpha: int, beta: int, ply: int, left: int) -> int:
 	return alpha
 
 
-## Clave de la posición para la tabla de transposiciones (casillas, turno, enroques y al paso).
+## Clave de la posición para la tabla de transposiciones (casillas, turno, enroques y al paso). Son dos resúmenes
+## de 32 bits distintos (el tablero al derecho y al revés) juntos en uno de 64: con uno solo, de vez en cuando dos
+## posiciones distintas coincidían y la búsqueda usaba el valor de otra (medido el 3 dic: una vez en 60 jugadas de
+## «Muy difícil»).
 func _key(pos: Chess) -> int:
+	var rev := pos.b.duplicate()
+	rev.reverse()
 	if pos is WarChess:
 		var w := pos as WarChess
-		return hash([pos.b, pos.turn, pos.castle, pos.ep, w.armored, w.spent, w.cracked, w.armored_last])
-	return hash([pos.b, pos.turn, pos.castle, pos.ep])
+		return (hash([pos.b, pos.turn, pos.castle, pos.ep, w.armored, w.spent, w.cracked, w.armored_last]) << 32) \
+				| hash([rev, w.armored_last, w.cracked, w.spent, w.armored])
+	return (hash([pos.b, pos.turn, pos.castle, pos.ep]) << 32) | hash(rev)
 
 
 ## Jugada tranquila: ni captura, ni golpe a un blindaje (blindarse sí lo es).

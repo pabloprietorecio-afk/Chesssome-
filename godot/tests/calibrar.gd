@@ -7,7 +7,9 @@ extends SceneTree
 ##      [--stockfish /usr/games/stockfish] [--semilla 1]
 ## Stockfish juega con reloj de 60 s + 0,6 s por jugada, el ritmo con el que está calibrado su UCI_Elo.
 ##   --a      nivel del bot (índice de Bot.LEVELS: 0–12)
-##   --b      otro nivel («2») o Stockfish con un Elo («sf:1320»)
+##   --b      otro nivel («2»), Stockfish con un Elo («sf:1320») o Stockfish a toda fuerza con el cálculo cortado por
+##            nodos («sfn:200»: así juegan los escalones 1 a 3 de «Experto» desde el 3 dic 2026; vacía la memoria del
+##            motor antes de cada jugada, como la app)
 ##   --pa     (opcional) parámetros de prueba para A, en JSON ({"depth":3,"noise":60,"random":0.04,"think":1.5}):
 ##            para probar candidatos antes de fijar un nivel; el resultado lleva «pa» y «etiqueta».
 ## Colores alternos y aperturas variadas (líneas conocidas de unas pocas jugadas), para que los niveles sin ruido
@@ -30,6 +32,12 @@ const OPENINGS := [
 
 var _sf_pipe: FileAccess
 var _sf_pid := -1
+## Con «sfn:N»: nodos por jugada (0: Stockfish juega con su Elo y su reloj).
+var _sf_nodes := 0
+## Cómo acabó la última partida (mate, ahogado, repetición, 50 jugadas, sin material, límite de 160 jugadas…) y su
+## última posición: unas tablas por el límite de jugadas pueden esconder una posición ganada.
+var _end := ""
+var _end_fen := ""
 const SF_START_MS := 60000.0
 const SF_INC_MS := 600.0
 
@@ -51,8 +59,10 @@ func _init() -> void:
 					print("ERROR: a --pa le falta %s" % k)
 					quit(1)
 					return
-	if b.begins_with("sf:"):
-		if not _sf_start(str(args.get("stockfish", "stockfish")), int(b.substr(3))):
+	if b.begins_with("sfn:"):
+		_sf_nodes = maxi(1, int(b.substr(4)))
+	if b.begins_with("sf:") or b.begins_with("sfn:"):
+		if not _sf_start(str(args.get("stockfish", "stockfish")), 0 if _sf_nodes > 0 else int(b.substr(3))):
 			print("ERROR: no se puede arrancar Stockfish")
 			quit(1)
 			return
@@ -64,16 +74,16 @@ func _init() -> void:
 		var bot_a := Bot.new(a, "", seed_base * 1000 + g)
 		if not pa.is_empty():
 			bot_a.params = pa
-		var bot_b: Bot = null if b.begins_with("sf:") else Bot.new(int(b), "", seed_base * 1000 + g + 500)
+		var bot_b: Bot = null if b.begins_with("sf") else Bot.new(int(b), "", seed_base * 1000 + g + 500)
 		var r := _play(bot_a, bot_b, a_white, opening)
 		# r: 1 gana blancas, 0 tablas, −1 ganan negras → puntos de A
 		var pts := 0.5 if r == 0 else (1.0 if (r == 1) == a_white else 0.0)
 		score += pts
-		results.append({"partida": g, "a_blancas": a_white, "apertura": opening, "puntos_a": pts})
-		print("partida %d: A %s · %s → %.1f (total %.1f/%d)" % [g + 1, "blancas" if a_white else "negras", "inicial" if opening == "" else opening.substr(0, 20), pts, score, g + 1])
+		results.append({"partida": g, "a_blancas": a_white, "apertura": opening, "puntos_a": pts, "fin": _end, "fen": _end_fen})
+		print("partida %d: A %s · %s → %.1f (total %.1f/%d) · %s · %s" % [g + 1, "blancas" if a_white else "negras", "inicial" if opening == "" else opening.substr(0, 20), pts, score, g + 1, _end, _end_fen])
 	if _sf_pid >= 0:
 		_sf_send("quit")
-	var data := {"a": a, "b": b, "partidas": games, "puntos_a": score, "reloj_stockfish": "60+0.6", "resultados": results}
+	var data := {"a": a, "b": b, "partidas": games, "puntos_a": score, "reloj_stockfish": "nodos" if _sf_nodes > 0 else "60+0.6", "resultados": results}
 	if not pa.is_empty():
 		data["pa"] = pa
 		data["etiqueta"] = str(args.get("etiqueta", ""))
@@ -111,16 +121,22 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 		played.append(u)
 	var start := Board3D.START_FEN
 	var sf_ms := SF_START_MS
+	_end = "límite de 160 jugadas"
 	for ply in 160:
+		_end_fen = pos.fen()
 		if pos.legal_moves().is_empty():
 			if pos.in_check():
+				_end = "mate"
 				return -1 if pos.turn == 0 else 1
+			_end = "ahogado"
 			return 0
 		if pos.half >= 100 or _bare(pos):
+			_end = "50 jugadas" if pos.half >= 100 else "sin material"
 			return 0
 		var key := " ".join(pos.fen().split(" ").slice(0, 4))
 		seen[key] = int(seen.get(key, 0)) + 1
 		if int(seen[key]) >= 3:
+			_end = "repetición"
 			return 0
 		var a_turn := (pos.turn == 0) == a_white
 		var m := -1
@@ -134,13 +150,16 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 			sf_ms -= float(Time.get_ticks_msec() - t0)
 			if sf_ms <= 0.0:
 				# Stockfish pierde por tiempo (no debería pasar).
+				_end = "tiempo de Stockfish"
 				return 1 if a_white else -1
 			sf_ms += SF_INC_MS
 		if m < 0:
 			print("ERROR: jugada no válida en %s" % pos.fen())
+			_end = "jugada no válida"
 			return 0
 		played.append(Chess.uci(m))
 		pos.apply(m)
+	_end_fen = pos.fen()
 	return 0
 
 
@@ -169,8 +188,9 @@ func _sf_start(path: String, elo: int) -> bool:
 	_sf_wait("uciok")
 	_sf_send("setoption name Threads value 1")
 	_sf_send("setoption name Hash value 16")
-	_sf_send("setoption name UCI_LimitStrength value true")
-	_sf_send("setoption name UCI_Elo value %d" % elo)
+	if elo > 0:
+		_sf_send("setoption name UCI_LimitStrength value true")
+		_sf_send("setoption name UCI_Elo value %d" % elo)
 	_sf_send("isready")
 	_sf_wait("readyok")
 	return true
@@ -196,6 +216,14 @@ func _sf_wait(prefix: String) -> String:
 func _sf_move(start: String, played: Array, clock_ms: float) -> String:
 	_sf_send("position fen %s moves %s" % [start, " ".join(PackedStringArray(played))] if not played.is_empty() else "position fen %s" % start)
 	var c := int(clock_ms)
-	_sf_send("go wtime %d btime %d winc %d binc %d" % [c, c, int(SF_INC_MS), int(SF_INC_MS)])
+	if _sf_nodes > 0:
+		# Como la app: memoria vacía y un vaivén del 80 al 125 % en los nodos.
+		_sf_send("ucinewgame")
+		_sf_send("isready")
+		_sf_wait("readyok")
+		_sf_send("position fen %s moves %s" % [start, " ".join(PackedStringArray(played))] if not played.is_empty() else "position fen %s" % start)
+		_sf_send("go nodes %d" % maxi(1, int(_sf_nodes * randf_range(0.8, 1.25))))
+	else:
+		_sf_send("go wtime %d btime %d winc %d binc %d" % [c, c, int(SF_INC_MS), int(SF_INC_MS)])
 	var line := _sf_wait("bestmove")
 	return line.split(" ")[1] if line.split(" ").size() > 1 else ""

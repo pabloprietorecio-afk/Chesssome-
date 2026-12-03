@@ -1,8 +1,106 @@
 {
   "a": 10,
   "b": "sf:1320",
-  "partidas": 24,
-  "puntos_a": 9.5,
+  "partidas": 16,
+  "puntos_a": 10.0,
   "reloj_stockfish": "60+0.6",
-  "nota": "Tanda de la calibración del 17-11, ronda 3 (run 43999764358); reconstruida de la línea HECHO del registro (sin el detalle de cada partida)."
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "",
+      "partida": 0,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": false,
+      "apertura": "",
+      "partida": 1,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "partida": 2,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "partida": 3,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+      "partida": 4,
+      "puntos_a": 1.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+      "partida": 5,
+      "puntos_a": 1.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e6 d2d4 d7d5",
+      "partida": 6,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e6 d2d4 d7d5",
+      "partida": 7,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "partida": 8,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "partida": 9,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": true,
+      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+      "partida": 10,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+      "partida": 11,
+      "puntos_a": 1.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
+      "partida": 12,
+      "puntos_a": 1.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
+      "partida": 13,
+      "puntos_a": 1.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "c2c4 e7e5 b1c3 g8f6",
+      "partida": 14,
+      "puntos_a": 1.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "c2c4 e7e5 b1c3 g8f6",
+      "partida": 15,
+      "puntos_a": 1.0
+    }
+  ],
+  "nota": "Medido el 3 dic 2026 en local (Godot 4.7.2 sin interfaz, Stockfish 18, 2 núcleos) con el rival nuevo (filtro de la mirada corta, profundidad garantizada)."
 }

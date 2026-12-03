@@ -18,6 +18,10 @@ var _queue: Array = []
 var _quit := false
 var _pipe: FileAccess
 var _pid := -1
+## Hilos del análisis (tutor, pistas, «Experto 4»). El PC va sobrado, pero la app dibuja el 3D a la vez: como mucho 4.
+var analysis_threads := clampi(OS.get_processor_count() - 1, 1, 4)
+## Hilos con los que está configurado el motor ahora (el rival cortado por nodos piensa con uno).
+var _threads := 0
 
 
 static func binary_path() -> String:
@@ -43,11 +47,16 @@ func available() -> bool:
 
 
 func analyze(id: int, fen: String, millis: int) -> void:
-	_push([id, fen, millis, 0])
+	_push([id, fen, millis, 0, 0])
 
 
 func play(id: int, fen: String, millis: int, elo: int) -> void:
-	_push([id, fen, millis, elo])
+	_push([id, fen, millis, elo, 0])
+
+
+## A toda fuerza, con el cálculo cortado en `nodes` posiciones (y `millis` ms como mucho): igual que en Android.
+func play_nodes(id: int, fen: String, millis: int, nodes: int) -> void:
+	_push([id, fen, millis, 0, maxi(1, nodes)])
 
 
 func _push(job: Array) -> void:
@@ -88,7 +97,7 @@ func _loop() -> void:
 		_mutex.unlock()
 		if job.is_empty():
 			continue
-		var raw := _run(str(job[1]), int(job[2]), int(job[3]))
+		var raw := _run(str(job[1]), int(job[2]), int(job[3]), int(job[4]))
 		if raw == "":
 			_shutdown()
 			raw = "error=motor"
@@ -107,8 +116,8 @@ func _start() -> bool:
 	_send("uci")
 	if _wait("uciok") == "":
 		return false
-	# El PC va sobrado, pero la app dibuja el 3D a la vez: como mucho 4 hilos.
-	_send("setoption name Threads value %d" % clampi(OS.get_processor_count() - 1, 1, 4))
+	_send("setoption name Threads value %d" % analysis_threads)
+	_threads = analysis_threads
 	_send("setoption name Hash value 64")
 	_send("isready")
 	return _wait("readyok") != ""
@@ -140,8 +149,8 @@ func _wait(prefix: String) -> String:
 	return ""
 
 
-## «move=e2e4;depth=20;cp=35;pv=e2e4,e7e5», como el complemento de Android ("" si falla).
-func _run(fen: String, millis: int, elo: int) -> String:
+## «move=e2e4;depth=20;cp=35;nodes=812345;pv=e2e4,e7e5», como el complemento de Android ("" si falla).
+func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
 	if _pipe == null or not OS.is_process_running(_pid):
 		if not _start():
 			return ""
@@ -150,8 +159,27 @@ func _run(fen: String, millis: int, elo: int) -> String:
 		_send("setoption name UCI_Elo value %d" % clampi(elo, 1320, 3190))
 	else:
 		_send("setoption name UCI_LimitStrength value false")
+	# El rival cortado por nodos piensa con un solo hilo. Con más, Stockfish solo vigila la cuenta en el hilo principal
+	# y los demás se pasan del límite (medido el 3 dic 2026 con Stockfish 18: límite 200 y 4 hilos, 2.000 nodos de
+	# mediana y hasta 12.000): jugaría más fuerte de lo medido, y distinto en cada aparato.
+	var want := 1 if nodes > 0 else analysis_threads
+	if want != _threads:
+		_send("setoption name Threads value %d" % want)
+		_threads = want
+		_send("isready")
+		if _wait("readyok") == "":
+			return ""
+	if nodes > 0:
+		# Memoria del motor vacía: que no aproveche lo que dejaron calculado el tutor o la jugada anterior.
+		_send("ucinewgame")
+		_send("isready")
+		if _wait("readyok") == "":
+			return ""
 	_send("position fen " + fen)
-	_send("go movetime %d" % clampi(millis, 50, 5000))
+	if nodes > 0:
+		_send("go nodes %d movetime %d" % [nodes, clampi(millis, 50, 5000)])
+	else:
+		_send("go movetime %d" % clampi(millis, 50, 5000))
 	var last := ""
 	var until := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < until and not _quit:
@@ -175,6 +203,8 @@ static func parse(info: String, best: String) -> String:
 	for i in t.size():
 		if t[i] == "depth" and i + 1 < t.size():
 			r += ";depth=" + t[i + 1]
+		if t[i] == "nodes" and i + 1 < t.size():
+			r += ";nodes=" + t[i + 1]
 		if t[i] == "score" and i + 2 < t.size():
 			r += ";" + t[i + 1] + "=" + t[i + 2]
 		if t[i] == "pv":

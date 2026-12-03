@@ -1,0 +1,38 @@
+# Medidas de «Experto» del 3 dic 2026 (Stockfish 18, un hilo; servidor de 2 núcleos). Ver docs/errores-rival.md.
+
+## partidas_sf.py: nodos contra el modo UCI_Elo y entre sí (50 partidas por emparejamiento)
+n:200    contra e:2100    30.0 de  50  (+22 =16 -12)  diferencia de Elo   +70
+n:200    contra e:2400    15.5 de  50  (+12 =7 -31)  diferencia de Elo  -139
+n:200    contra n:600     12.0 de  50  (+3 =18 -29)  diferencia de Elo  -200
+n:600    contra e:2400    30.0 de  50  (+27 =6 -17)  diferencia de Elo   +70
+n:600    contra e:2700    13.0 de  50  (+7 =12 -31)  diferencia de Elo  -182
+n:2000   contra e:2700    28.5 de  50  (+20 =17 -13)  diferencia de Elo   +49
+n:2000   contra e:3000    13.0 de  50  (+4 =18 -28)  diferencia de Elo  -182
+n:2000   contra n:600     47.5 de  50  (+45 =5 -0)  diferencia de Elo  +512
+n:6000   contra e:3000    27.0 de  50  (+11 =32 -7)  diferencia de Elo   +28
+n:6000   contra e:3190    16.0 de  50  (+3 =26 -21)  diferencia de Elo  -131
+n:6000   contra n:2000    41.0 de  50  (+34 =14 -2)  diferencia de Elo  +263
+
+## unicas.py: ¿falla la única jugada buena? (60 posiciones)
+antes: UCI_Elo 2100                  a la vista falla  42 de 330 (12.7 %) · de calcular falla 10 de 30
+antes: UCI_Elo 2400                  a la vista falla  14 de 330 ( 4.2 %) · de calcular falla  7 de 30
+antes: UCI_Elo 2700                  a la vista falla   0 de 330 ( 0.0 %) · de calcular falla  0 de 30
+ahora: 200 nodos                     a la vista falla   0 de 440 ( 0.0 %) · de calcular falla 26 de 40
+ahora: 600 nodos                     a la vista falla   0 de 440 ( 0.0 %) · de calcular falla 18 de 40
+ahora: 2000 nodos                    a la vista falla   0 de 440 ( 0.0 %) · de calcular falla  0 de 40
+ahora: 6000 nodos                    a la vista falla   0 de 440 ( 0.0 %) · de calcular falla  0 de 40
+
+## tests/calibrar.gd: «Muy difícil» (nivel 4, 5 s por jugada) contra Stockfish cortado por nodos
+--a 4 --b sfn:200 --semilla 7   (parada a las 5 partidas): Muy difícil 3,0 de 5 (+1 =4 -0)
+--a 4 --b sfn:600 --semilla 8   (10 partidas, muy-dificil-sfn600.json): Muy difícil 2,5 de 10 (+1 =3 -6)
+
+## Hilos y límite de nodos (60 posiciones x 4; nodos gastados según la última línea «info»)
+hilos 1 ·  200 nodos: mediana 200, máximo 247
+hilos 2 ·  200 nodos: mediana 200, máximo 6005
+hilos 4 ·  200 nodos: mediana 2015, máximo 12767
+hilos 1 ·  600 nodos: mediana 600, máximo 631
+hilos 2 ·  600 nodos: mediana 602, máximo 7329
+hilos 4 ·  600 nodos: mediana 1924, máximo 12273
+hilos 1 · 2000 nodos: mediana 2000, máximo 2010
+hilos 2 · 2000 nodos: mediana 2733, máximo 10152
+hilos 4 · 2000 nodos: mediana 2828, máximo 15458

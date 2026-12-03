@@ -1,5 +1,6 @@
 extends SceneTree
-## Stockfish del móvil fuera del tutor (22 nov): rival «Experto» con su Elo, «Pista» y el análisis de la partida.
+## Stockfish del móvil fuera del tutor (22 nov): rival «Experto», «Pista» y el análisis de la partida. Desde el 3 dic
+## «Experto» 1 a 3 juegan a toda fuerza con el cálculo cortado por nodos (no con UCI_Elo) y abren variado.
 ## Stockfish simulado (LocalEngine.fake): contesta con la primera jugada legal, o con la que se le diga.
 ## Uso: godot --headless --path godot -s tests/test_stockfish_app.gd
 
@@ -9,15 +10,18 @@ var fallos := 0
 var hechos := 0
 ## Jugada que el Stockfish simulado da en una posición (FEN sin contadores), si no, la primera legal.
 var answers := {}
+## Veces que se le ha preguntado.
+var calls := 0
 
 
 func _fake(fen: String, _ms: int) -> String:
+	calls += 1
 	var key := " ".join(Array(fen.split(" ")).slice(0, 4))
 	var pos := Chess.from_fen(fen)
 	var mv := str(answers.get(key, ""))
 	if mv == "":
 		mv = Chess.uci(pos.legal_moves()[0])
-	return "move=%s;depth=20;cp=30;pv=%s" % [mv, mv]
+	return "move=%s;depth=20;cp=30;nodes=203;pv=%s" % [mv, mv]
 
 
 func _initialize() -> void:
@@ -73,7 +77,8 @@ func _initialize() -> void:
 	_ok(not demo._level_groups().has(5), "en War Chess, no")
 	demo.game_war = false
 
-	# Rival «Experto 1»: juega Stockfish con UCI_Elo 2100.
+	# Rival «Experto 1»: juega Stockfish a toda fuerza con el cálculo cortado en sus 600 nodos (con el vaivén del 80
+	# al 125 %), no con UCI_Elo.
 	var cfg := {"variant": "", "level": 13, "title": "Partida", "text": "", "kids": "", "unit": "", "fen": GIFT}
 	demo._start_game(cfg, 0)
 	await _frames(4)
@@ -81,7 +86,9 @@ func _initialize() -> void:
 	demo.view.show_move("g1e2")
 	demo._game_move("g1e2")
 	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
-	_ok(demo.game_moves.size() == 2 and str(demo.game_moves[1]) == "c7e5" and demo.local_engine.last_play_elo == 2100, "«Experto 1»: contesta Stockfish con Elo 2100 (%s, %d)" % [str(demo.game_moves), demo.local_engine.last_play_elo])
+	_ok(demo.game_moves.size() == 2 and str(demo.game_moves[1]) == "c7e5" and demo.local_engine.last_play_nodes >= 480 and demo.local_engine.last_play_nodes <= 750
+		and demo.local_engine.last_play_elo == -1 and demo.local_engine.last_nodes_used == 203,
+		"«Experto 1»: contesta Stockfish cortado por nodos, sin UCI_Elo (%s, %d nodos pedidos, Elo %d)" % [str(demo.game_moves), demo.local_engine.last_play_nodes, demo.local_engine.last_play_elo])
 
 	# Pista: la de Stockfish.
 	answers[" ".join(Array(demo.view.board.chess.fen().split(" ")).slice(0, 4))] = "d1d4"
@@ -141,8 +148,72 @@ func _initialize() -> void:
 	_ok(demo.confirm_node == null or not is_instance_valid(demo.confirm_node), "y se quita")
 	demo.online.phase = ""
 
+	# Comprobación a la vista (3 dic): las jugadas de «Experto» que contesta Stockfish se cuentan y, si no contesta,
+	# juega el rival de la app y queda apuntado. Se ve al pie de Opciones.
+	_ok(demo.sf_played == 1 and demo.sf_failed == 0, "la jugada de «Experto 1» quedó contada como de Stockfish (%d/%d)" % [demo.sf_played, demo.sf_failed])
+	demo._start_game({"variant": "", "level": 14, "title": "Partida", "text": "", "kids": "", "unit": "", "fen": GIFT}, 0)
+	await _frames(4)
+	answers["r3kbnr/1bqppp1p/p5p1/p1pPP3/2B5/2N2P2/PPP1N1PP/R2QK2R b KQkq -"] = "zzzz"
+	demo.view.show_move("g1e2")
+	demo._game_move("g1e2")
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
+	_ok(demo.game_moves.size() == 2 and demo.sf_failed == 1 and demo.sf_played == 1, "si Stockfish no da una jugada válida, juega el rival de la app y queda apuntado (%s, %d/%d)" % [str(demo.game_moves), demo.sf_played, demo.sf_failed])
+	demo._open_options()
+	await _frames(6)
+	_ok(_has_text(demo, "Stockfish: OK (d20) · 1/2 · n=203"), "al pie de Opciones: Stockfish responde, cuántas jugadas ha contestado y los nodos de la última cortada")
+	demo._open_home()
+	await _frames(2)
+
+	# Cada escalón pide más nodos que el anterior, y «Experto 4» juega sin límite (ni de nodos ni de Elo).
+	answers.clear()
+	var asked: Array = []
+	for lv: int in [13, 14, 15]:
+		demo._start_game({"variant": "", "level": lv, "title": "Partida", "text": "", "kids": "", "unit": "", "fen": GIFT}, 0)
+		await _frames(4)
+		demo.view.show_move("g1e2")
+		demo._game_move("g1e2")
+		await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
+		asked.append(demo.local_engine.last_play_nodes)
+	_ok(asked[0] >= 480 and asked[0] <= 750 and asked[1] >= 1600 and asked[1] <= 2500 and asked[2] >= 4800 and asked[2] <= 7500 and demo.local_engine.last_play_elo == -1,
+		"«Experto» 1, 2 y 3 piden 600, 2000 y 6000 nodos (con su vaivén): %s" % str(asked))
+	demo._start_game({"variant": "", "level": 16, "title": "Partida", "text": "", "kids": "", "unit": "", "fen": GIFT}, 0)
+	await _frames(4)
+	demo.view.show_move("g1e2")
+	demo._game_move("g1e2")
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
+	_ok(demo.game_moves.size() == 2 and demo.local_engine.last_play_elo == 0 and demo.local_engine.last_play_nodes == asked[2], "«Experto 4»: Stockfish sin límite (Elo %d)" % demo.local_engine.last_play_elo)
+
+	# La primera jugada, variada y sin preguntar a Stockfish: abre con una de las cuatro de siempre y contesta a
+	# 1.e4 con una de las cuatro de siempre.
+	var before := calls
+	var played_before: int = demo.sf_played
+	demo._start_game({"variant": "", "level": 13, "title": "Partida", "text": "", "kids": "", "unit": ""}, 1)
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 1)
+	_ok(demo.game_moves.size() == 1 and ["e2e4", "d2d4", "c2c4", "g1f3"].has(str(demo.game_moves[0])) and calls == before and demo.sf_played == played_before,
+		"«Experto» con blancas abre con una jugada de siempre, sin preguntar a Stockfish (%s)" % str(demo.game_moves))
+	demo._start_game({"variant": "", "level": 15, "title": "Partida", "text": "", "kids": "", "unit": ""}, 0)
+	await _frames(4)
+	demo.view.show_move("e2e4")
+	demo._game_move("e2e4")
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
+	_ok(demo.game_moves.size() == 2 and ["e7e5", "c7c5", "e7e6", "c7c6"].has(str(demo.game_moves[1])) and calls == before,
+		"y a 1.e4 contesta con una defensa de siempre, sin preguntar a Stockfish (%s)" % str(demo.game_moves))
+	demo.view.show_move("g1f3")
+	demo._game_move("g1f3")
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 4)
+	_ok(demo.game_moves.size() == 4 and calls == before + 1 and demo.sf_played == played_before + 1, "desde la segunda jugada ya decide Stockfish (%s)" % str(demo.game_moves))
+
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)
+
+
+func _has_text(node: Node, text: String) -> bool:
+	if node is Label and (node as Label).text.contains(text):
+		return true
+	for c in node.get_children():
+		if _has_text(c, text):
+			return true
+	return false
 
 
 func _has_button(node: Node, text: String) -> bool:

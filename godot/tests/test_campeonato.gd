@@ -21,7 +21,11 @@ func _initialize() -> void:
 			var lv := Campeonato.level_for(key, str(r["id"]))
 			_ok(Bot.group_of(lv) == int(t["group"]), "%s juega con un nivel de su grupo (%s)" % [r["name"], Bot.level_name(lv)])
 	_ok(Bot.LEVELS[Campeonato.level_for("escuela", "lucia")]["sub"] == 3 and Bot.LEVELS[Campeonato.level_for("escuela", "priya")]["sub"] == 1, "el más fuerte de la escuela juega con Muy fácil 3; el más flojo, con Muy fácil 1")
-	_ok(Bot.sf_elo(Campeonato.level_for("hotel", "viktor")) == 2700 and Bot.sf_elo(Campeonato.level_for("hotel", "lin")) == 2100, "en el hotel juega Stockfish con su Elo")
+	_ok(Bot.sf_elo(Campeonato.level_for("hotel", "viktor")) == 2800 and Bot.sf_elo(Campeonato.level_for("hotel", "lin")) == 2200, "en el hotel juega Stockfish: el favorito con «Experto 3» y el más flojo con «Experto 1»")
+	var hotel_levels := {}
+	for r: Dictionary in Campeonato.RIVALS["hotel"]:
+		hotel_levels[int(Bot.LEVELS[Campeonato.level_for("hotel", str(r["id"]))]["sub"])] = true
+	_ok(hotel_levels.has(1) and hotel_levels.has(2) and hotel_levels.has(3) and not hotel_levels.has(4), "y entre los siete del hotel salen los tres escalones medidos de «Experto» (nunca el de fuerza máxima)")
 
 	# Cuadro.
 	var rng := RandomNumberGenerator.new()

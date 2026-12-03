@@ -12,8 +12,12 @@ const THINK_MS := 800
 
 ## Pruebas: un Callable(fen, millis) -> String con la respuesta en bruto del complemento («move=…;cp=…;pv=…»).
 var fake: Callable
-## Pruebas: el Elo de la última jugada pedida con play().
+## Pruebas: el Elo de la última jugada pedida con play() y los nodos de la última pedida con play_nodes().
 var last_play_elo := -1
+var last_play_nodes := -1
+## Los nodos que gastó de verdad Stockfish en la última jugada pedida con play_nodes() (−1: aún ninguna, o no lo dijo).
+## Se ve al pie de Opciones: si el corte funciona en el aparato, queda cerca de los nodos del nivel.
+var last_nodes_used := -1
 var _p: Object
 var _wired := false
 var _next := 0
@@ -80,7 +84,37 @@ func play(fen: String, millis: int, elo: int) -> String:
 			await _arrived
 		raw = _results[id]
 		_results.erase(id)
-	# Del rival solo hace falta la jugada (sin puntuación, que con poca reflexión puede no venir).
+	return _move_of(raw)
+
+
+## Jugada del rival (UCI) a toda fuerza, con el cálculo cortado en `nodes` posiciones y `millis` ms como mucho: sin
+## el modo de fuerza limitada de Stockfish, que elige adrede jugadas peores. "" si no hay motor o falla.
+func play_nodes(fen: String, millis: int, nodes: int) -> String:
+	last_play_nodes = nodes
+	var raw := ""
+	if fake.is_valid():
+		await get_tree().process_frame
+		raw = str(fake.call(fen, millis))
+	else:
+		var p := _plugin()
+		if p == null:
+			return ""
+		_next += 1
+		var id := _next
+		p.call("play_nodes", id, fen, millis, nodes)
+		while not _results.has(id):
+			await _arrived
+		raw = _results[id]
+		_results.erase(id)
+	last_nodes_used = -1
+	for part in raw.split(";", false):
+		if part.begins_with("nodes=") and part.substr(6).is_valid_int():
+			last_nodes_used = int(part.substr(6))
+	return _move_of(raw)
+
+
+## Del rival solo hace falta la jugada (sin puntuación, que con poca reflexión puede no venir).
+static func _move_of(raw: String) -> String:
 	for part in raw.split(";", false):
 		if part.begins_with("move="):
 			var mv := part.substr(5)

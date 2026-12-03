@@ -3993,6 +3993,8 @@ func _build_sheet() -> void:
 	var about := _para(Loc.f("A Chess Way · %s", app_version), F_CAP, _c("quiet"), font_regular)
 	about.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(about)
+	if local_engine != null and local_engine.available():
+		_engine_check(about)
 
 
 ## Licencias del software de terceros que va dentro de la app. Stockfish (GPL v3): el aviso de copyright, la
@@ -6132,7 +6134,9 @@ const FULL_APP_URL := "https://achessway.com/#app"
 
 const PLAY_URL := "https://play.google.com/store/apps/details?id=com.pabloprieto.chessome"
 ## Hasta dónde llega el rival en la demo: «Medio 1» (decisión de Pablo, 30 nov). Los de más arriba, en la app.
-const DEMO_MAX_ELO := 1229.5
+## Por su puesto en la escalera (grupo «Medio», escalón 1), no por su Elo: el Elo cambia al volver a medir un nivel.
+const DEMO_MAX_GROUP := 2
+const DEMO_MAX_SUB := 1
 
 
 ## Demo web: ventana semitransparente que invita a conseguir la app. `what`: lo que se ha intentado empezar
@@ -7920,6 +7924,13 @@ func _record_game() -> void:
 	}
 	if game_helped:
 		g["ayudas"] = true
+	if not is_online:
+		# La fuerza medida del nivel hoy: si mañana se vuelve a medir o se cambia, esta partida sigue contando por
+		# lo que era (GameLog.game_rating).
+		var lcfg: Dictionary = Bot.LEVELS[clampi(int(game.get("level", 0)), 0, Bot.LEVELS.size() - 1)]
+		if lcfg.has("elo"):
+			g["rival_elo"] = float(lcfg["elo"])
+			g["rival_rd"] = float(lcfg.get("rd", 60.0))
 	GameLog.add(_log(), g, rival_info)
 	GameLog.save_log(_log())
 	# Una partida que abandonas no cuenta para el reto del día (si abandona el rival, sí: tú la has jugado).
@@ -8956,7 +8967,7 @@ func _start_unit_game(unit_id: String) -> void:
 
 ## Empieza una partida. color: 0 blancas, 1 negras, −1 lo elegido en la página (con «Al azar»).
 func _start_game(cfg: Dictionary, color: int) -> void:
-	if Edicion.demo() and str(cfg.get("unit", "")) == "" and float(Bot.LEVELS[clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)].get("elo", 9999.0)) > DEMO_MAX_ELO:
+	if Edicion.demo() and str(cfg.get("unit", "")) == "" and Bot.rank(clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)) > Bot.rank(Bot.group_levels(DEMO_MAX_GROUP)[DEMO_MAX_SUB - 1]):
 		_open_full_app("nivel")
 		return
 	detail_from_over = false
@@ -9114,6 +9125,7 @@ func _game_bot_turn() -> void:
 	# Con reloj, el rival reparte su tiempo: una treintava parte de lo que le queda, más casi todo el incremento.
 	if game_clocked:
 		game_bot.time_cap = maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8)
+		game_bot.clock_left = maxf(0.001, game_clock[1 - game_color] / 1000.0)
 	if not _threads_ok():
 		# Navegador: el nivel acaba siempre su profundidad (si no, en un móvil lento juega mucho peor de lo medido).
 		game_bot.reach_depth = int(Bot.LEVELS[game_bot.level]["depth"])
@@ -9124,18 +9136,54 @@ func _game_bot_turn() -> void:
 	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 
 
-## Rival «Experto»: juega Stockfish del móvil con su Elo. Si falla, el rival de la app.
+## Comprobación a la vista del rival «Experto» (Pablo, 3 dic: «ya dudo de que el nivel experto lo sea de verdad. Y no
+## sé cómo comprobarlo»): cuántas de sus jugadas ha contestado Stockfish en esta sesión y cuántas no (entonces juega
+## el rival de la app, y antes no había forma de saberlo). Se ve al pie de Opciones, junto a la versión.
+var sf_played := 0
+var sf_failed := 0
+
+
+## Al pie de Opciones: si Stockfish responde en este aparato (y hasta dónde calcula en 0,3 s) y las jugadas de
+## «Experto» que ha contestado. «Stockfish: OK (d21) · 34/34 · n=203» = responde, profundidad 21, 34 jugadas de 34 y
+## en la última jugada cortada («Experto» 1 a 3) calculó 203 posiciones: tiene que quedar cerca de las de su nivel
+## (Bot.sf_nodes, con su vaivén del 80 al 125 %). Si saliera mucho mayor, el corte no funciona en ese aparato.
+func _engine_check(label: Label) -> void:
+	var a: Dictionary = await local_engine.analyze(Board3D.START_FEN, 300)
+	if not is_instance_valid(label):
+		return
+	var cut := " · n=%d" % local_engine.last_nodes_used if local_engine.last_nodes_used >= 0 else ""
+	if a.is_empty():
+		label.text += "\nStockfish: ✗ · %d/%d%s" % [sf_played, sf_played + sf_failed, cut]
+	else:
+		label.text += "\nStockfish: OK (d%d) · %d/%d%s" % [int(a.get("depth", 0)), sf_played, sf_played + sf_failed, cut]
+
+
+## Rival «Experto»: juega Stockfish del móvil. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
+## de su nivel (con un vaivén del 80 al 125 %, para que la misma posición no dé siempre la misma jugada); el 4, sin
+## límite. Si falla, el rival de la app.
 func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 	var ms := int(float(Bot.LEVELS[game_bot.level]["think"]) * 1000.0)
 	if game_clocked:
 		ms = mini(ms, int(maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8) * 1000.0))
-	var uci := await local_engine.play(pos.fen(), maxi(100, ms), Bot.sf_elo(game_bot.level))
+	# La primera jugada, variada: con el cálculo cortado, Stockfish abriría casi siempre igual.
+	var first := Bot.sf_first_move(pos, _rng)
+	if first != "" and pos.find_uci(first) >= 0:
+		_game_bot_done(pos, pos.find_uci(first), my_run, started)
+		return
+	var nodes := Bot.sf_nodes(game_bot.level)
+	var uci := ""
+	if nodes > 0:
+		uci = await local_engine.play_nodes(pos.fen(), maxi(100, ms), maxi(1, int(nodes * _rng.randf_range(0.8, 1.25))))
+	else:
+		uci = await local_engine.play(pos.fen(), maxi(100, ms), 0)
 	if my_run != run_id or mode != "game":
 		return
 	var m := pos.find_uci(uci)
 	if m < 0:
+		sf_failed += 1
 		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 		return
+	sf_played += 1
 	_game_bot_done(pos, m, my_run, started)
 
 
@@ -12048,8 +12096,10 @@ func _game_hint() -> void:
 			return
 		m = view.board.chess.find_uci(str(a.get("move", "")))
 	if m < 0:
-		var helper := Bot.new(2, str(game.get("variant", "")))
+		# «Difícil 1» sin ruido: cuatro jugadas (lo que calculaba «Medio 3» hasta el 3 dic), dos segundos como mucho.
+		var helper := Bot.new(Bot.group_levels(3)[0], str(game.get("variant", "")))
 		helper.exact = true
+		helper.time_cap = 2.0
 		m = helper.choose(view.board.chess.copy())
 	if m < 0:
 		return
