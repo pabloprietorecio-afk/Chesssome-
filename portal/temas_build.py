@@ -1,5 +1,7 @@
 """Páginas de temas tácticos del portal: una por tema (es: /tactica/<tema>/, en: /en/tactics/<theme>/), su índice
-(/tactica/ y /en/tactics/), la página 404, robots.txt y el mapa del sitio.
+(/tactica/ y /en/tactics/), la página 404, robots.txt y el mapa del sitio. Y las «lecciones» (lecciones.py): las
+páginas de reglas (/reglas/, /en/rules/) y los tres mates famosos, que van dentro de los temas tácticos pero se
+escriben como una lección, con tableros de ejemplo intercalados (datos/lecciones.json, tools/verificar_lecciones.py).
 
 Desde el 2 dic 2026 las portadas (10 idiomas) se retocan directamente sobre la web publicada (repositorio
 achessway-web; ver tools/web_i18n en main), así que este módulo también sabe publicar SOLO lo suyo encima de una
@@ -16,6 +18,7 @@ import chess
 from contenido import T, PUZZLES
 from temas import THEMES as _BASE, PUZZLES_NEW
 from temas_extra import NEW_THEMES, ORDER_ALL, GROUPS, SHORT, UI, FAQ, PUZZLES_EXTRA, PUBLISHED, NEW_DATE
+from lecciones import PAGES, BOARDS, RULES, MATES, SECTION, UI_EXTRA, SHORT as LESSON_SHORT, LESSON_DATE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SITE = "https://achessway.com/"
@@ -66,12 +69,23 @@ main.tema .theme-links { margin-top: 16px; }
 .hub-list b { display: block; font-size: 1.1rem; }
 .hub-list span { display: block; margin-top: 4px; font-size: 0.95rem; color: var(--ink-soft); }
 .notfound { min-height: 60vh; display: grid; align-content: center; gap: 18px; }
+main.tema .lesson-boards { margin: 30px 0 38px; }
+main.tema .lesson-boards.n1 { grid-template-columns: minmax(0, 520px); }
+main.tema .lesson-boards .puzzle .src { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.74rem; }
+main.tema .prose + .prose { margin-top: 0; }
+main.tema .cross { margin-top: 16px; }
+main.tema .cross a + a { margin-left: 18px; }
 .notfound .ctas { display: flex; gap: 14px; flex-wrap: wrap; }
 @media (max-width: 520px) { .top .wrap { gap: 14px; } .top .hub-link { font-size: 0.88rem; } main.tema .lead { font-size: 1.1rem; } }
 """
 
 e = html.escape
 THEMES = {**_BASE, **NEW_THEMES}
+# Los mates famosos son lecciones, pero viven entre los temas tácticos (enlaces, índice y mapa del sitio).
+for _k in MATES:
+    THEMES[_k] = {"lesson": True, "slug": PAGES[_k]["slug"], "es": PAGES[_k]["es"], "en": PAGES[_k]["en"]}
+    SHORT[_k] = LESSON_SHORT[_k]
+    FAQ[_k] = {l: PAGES[_k][l]["faq"] for l in ("es", "en")}
 PUZZLES.update(PUZZLES_NEW)
 PUZZLES.update(PUZZLES_EXTRA)
 ORDER = ORDER_ALL
@@ -81,6 +95,8 @@ assert sorted(k for _, ks in GROUPS for k in ks) == sorted(ORDER), "el índice n
 
 def theme_puzzles(key):
     th = THEMES[key]
+    if th.get("lesson"):   # los mates famosos llevan tableros de ejemplo (lecciones.py), no problemas de Lichess
+        return []
     return th.get("puzzles") or [th["puzzle"]]
 
 
@@ -97,7 +113,18 @@ def home_url(lang):
 
 
 def published(key):
-    return PUBLISHED.get(key, NEW_DATE)
+    return LESSON_DATE if key in PAGES else PUBLISHED.get(key, NEW_DATE)
+
+
+def rules_hub_url(lang):
+    return ("" if lang == "es" else "en/") + SECTION[lang]["dir"] + "/"
+
+
+def page_url(lang, key):
+    """Dirección de cualquier página con clave: una regla, un mate famoso o un tema táctico."""
+    if key in RULES:
+        return rules_hub_url(lang) + PAGES[key]["slug"][lang] + "/"
+    return theme_url(lang, key)
 
 
 def long_date(lang, iso):
@@ -125,6 +152,7 @@ def ui_strings(lang):
     """Lo que necesita app.js en estas páginas: los textos del portal más los propios de los temas."""
     t = {k: v for k, v in T[lang].items() if isinstance(v, str)}
     t["pz_also"] = UI[lang]["pz_also"]
+    t.update({k: v for k, v in UI_EXTRA[lang].items() if not k.startswith("k_")})
     return t
 
 
@@ -161,13 +189,14 @@ def head(lang, title, desc, url, alt, og_type, jsonld, root, robots=None):
 """
 
 
-def top(lang, root, other_href, hub_current=False):
+def top(lang, root, other_href, hub_current=False, rules=False):
     u = UI[lang]
     other = "en" if lang == "es" else "es"
     cur = ' aria-current="page"' if hub_current else ""
+    hub, name = (rules_hub_url(lang), SECTION[lang]["name"]) if rules else (hub_url(lang), u["hub_name"])
     return f"""<header class="top"><div class="wrap">
   <a class="brand" href="{root}{home_url(lang)}"><img src="{root}assets/img/icono.png" alt="" width="38" height="38"><span>A Chess Way</span></a>
-  <a class="hub-link" href="{root}{hub_url(lang)}"{cur}>{e(u["hub_name"])}</a>
+  <a class="hub-link" href="{root}{hub}"{cur}>{e(name)}</a>
   <a class="lang" href="{other_href}" hreflang="{other}" lang="{other}">{e(T[lang]["other_label"])}</a>
 </div></header>
 """
@@ -182,22 +211,24 @@ def theme_links(lang, root, current=None):
     return " ".join(f'<a class="btn quiet" href="{root}{theme_url(lang, k)}"' + (' aria-current="page"' if k == current else "") + f'>{e(THEMES[k][lang]["name"])}</a>' for k in ORDER)
 
 
-def crumbs(lang, root, last=None):
+def crumbs(lang, root, last=None, rules=False):
     u = UI[lang]
+    hub, name = (rules_hub_url(lang), SECTION[lang]["name"]) if rules else (hub_url(lang), u["hub_name"])
     sep = '<span class="sep" aria-hidden="true">›</span>'
     parts = [f'<a href="{root}{home_url(lang)}">A Chess Way</a>']
     if last is None:
-        parts.append(f'<span aria-current="page">{e(u["hub_name"])}</span>')
+        parts.append(f'<span aria-current="page">{e(name)}</span>')
     else:
-        parts.append(f'<a href="{root}{hub_url(lang)}">{e(u["hub_name"])}</a>')
+        parts.append(f'<a href="{root}{hub}">{e(name)}</a>')
         parts.append(f'<span aria-current="page">{e(last)}</span>')
     return f'<nav class="crumbs" aria-label="{e(u["crumbs"])}">{sep.join(parts)}</nav>'
 
 
-def crumbs_ld(lang, last=None, url=None):
+def crumbs_ld(lang, last=None, url=None, rules=False):
     u = UI[lang]
+    hub, name = (rules_hub_url(lang), SECTION[lang]["name"]) if rules else (hub_url(lang), u["hub_name"])
     items = [{"@type": "ListItem", "position": 1, "name": "A Chess Way", "item": SITE + home_url(lang)},
-             {"@type": "ListItem", "position": 2, "name": u["hub_name"], "item": SITE + hub_url(lang)}]
+             {"@type": "ListItem", "position": 2, "name": name, "item": SITE + hub}]
     if last is not None:
         items.append({"@type": "ListItem", "position": 3, "name": last, "item": url})
     return {"@type": "BreadcrumbList", "itemListElement": items}
@@ -268,7 +299,7 @@ def theme_page(lang, key, today):
   <div class="more">
   <h2>{e(u["more_h"])}</h2>
   <p class="theme-links">{theme_links(lang, root, key)}</p>
-  <p style="margin-top:16px"><a href="{root}{hub_url(lang)}">{e(u["all"])}</a></p>
+  <p class="cross"><a href="{root}{hub_url(lang)}">{e(u["all"])}</a><a href="{root}{rules_hub_url(lang)}">{e(SECTION[lang]["name"])}</a></p>
   </div>
 </div></section>
 </main>
@@ -304,11 +335,187 @@ def hub_page(lang, today):
   <h1>{e(u["hub_h1"])}</h1>
   <p class="lead">{e(u["hub_lead"])}</p>
   {groups}
+  <p class="cross" style="margin-top:34px"><a href="{root}{rules_hub_url(lang)}">{e(SECTION[lang]["home_link"])}</a></p>
 </div></section>
 <section class="band paper"><div class="wrap">
   <div class="prose">
   <h2 style="margin-top:0">{e(u["hub_how_h"])}</h2>
   {how}
+  </div>
+  <div class="demo-box">
+    <div><p>{e(t["demo_p"])}</p></div>
+    <a class="store demo" href="/demo/"><b>{e(t["demo_cta"])}</b><small>{e(t["demo_note"])} · 3D</small></a>
+  </div>
+</div></section>
+</main>
+{foot(lang)}{ANALYTICS}
+</body>
+</html>
+"""
+
+
+def boards_data(lang, ids):
+    """Los tableros de una lección con sus textos en `lang`, listos para app.js."""
+    raw = {b["id"]: b for b in json.load(open(os.path.join(HERE, "datos", "lecciones.json"), encoding="utf-8"))["boards"]}
+    out = []
+    for bid in ids:
+        b, tx = dict(raw[bid]), BOARDS[bid][lang]
+        kind = b["kind"]
+        if kind == "explorer":
+            if not b["lone"]:
+                assert set(tx["to"]) == set(b["moves"]), (bid, lang, "un texto por casilla")
+            b["text"] = {"note": tx["note"], "to": tx.get("to", {})}
+        elif kind == "stepper":
+            assert len(tx["plies"]) == len(b["plies"]), (bid, lang, "un texto por jugada")
+            b["text"] = {"intro": tx["intro"], "plies": tx["plies"]}
+        elif kind == "drill":
+            assert len(tx["steps"]) == len(b["steps"]), (bid, lang, "un texto por paso")
+            steps = []
+            for st in b["steps"]:
+                st = dict(st)
+                st["also"] = {u: {"san": a["san"], "after": a["after"], "text": tx["also"][a["key"]]} for u, a in st["also"].items()}
+                st["notes"] = {u: tx["notes"][k] for u, k in st["notes"].items()}
+                st["traps"] = {u: tx["traps"][k] for u, k in st["traps"].items()}
+                steps.append(st)
+            b["steps"] = steps
+            b["text"] = {"q": tx["q"], "steps": tx["steps"], **({"no": tx["no"]} if tx.get("no") else {})}
+        b["h"] = tx["h"]
+        b["first"] = tx.get("note") or tx.get("intro") or tx.get("q")
+        out.append(b)
+    return out
+
+
+def rich(lang, root, text):
+    """Texto con enlaces [[clave|texto]] a otras páginas."""
+    return re.sub(r"\[\[([a-z0-9-]+)\|([^\]]+)\]\]", lambda m: f'<a href="{root}{page_url(lang, m.group(1))}">{m.group(2)}</a>', e(text))
+
+
+def lesson_page(lang, key, today):
+    """Una lección: texto y tableros de ejemplo intercalados. Sirve para las reglas y para los mates famosos."""
+    t, u, sec, pg = T[lang], UI[lang], SECTION[lang], PAGES[key]
+    x = pg[lang]
+    rules = key in RULES
+    root = "../" * (2 if lang == "es" else 3)
+    other = "en" if lang == "es" else "es"
+    url = SITE + page_url(lang, key)
+    alt = {l: SITE + page_url(l, key) for l in LANGS}
+    ids = [b for kind, b in x["body"] if kind == "board"]
+    assert ids == [b for kind, b in pg[other]["body"] if kind == "board"], (key, "los dos idiomas llevan los mismos tableros")
+    boards = {b["id"]: b for b in boards_data(lang, ids)}
+    data = {"t": ui_strings(lang), "games": [], "assets": root + "assets/", "puzzles": [],
+            "boards": [{k: v for k, v in b.items() if k not in ("h", "first")} for b in boards.values()]}
+
+    def board(bid):
+        b = boards[bid]
+        return (f'<article class="puzzle" data-kind="{b["kind"]}" data-id="{e(bid)}"><header><h3 class="theme">{e(b["h"])}</h3>'
+                f'<span class="src">{e(UI_EXTRA[lang]["k_" + b["kind"]])}</span></header>'
+                f'<div class="acw-board-host"></div><p class="note" aria-live="polite">{e(b["first"])}</p><div class="actions"></div></article>')
+
+    # Los bloques de texto seguidos van juntos; los tableros seguidos, en una rejilla.
+    html_body, run, kind_run = "", [], None
+
+    def flush():
+        nonlocal html_body, run
+        if not run:
+            return
+        if kind_run == "board":
+            html_body += f'  <div class="puzzles lesson-boards n{len(run)}">' + "\n".join(run) + "</div>\n"
+        else:
+            html_body += '  <div class="prose">\n  ' + "\n  ".join(run) + "\n  </div>\n"
+        run = []
+
+    for kind, val in x["body"]:
+        k = "board" if kind == "board" else "text"
+        if k != kind_run:
+            flush()
+            kind_run = k
+        if kind == "board":
+            run.append(board(val))
+        elif kind == "h2":
+            run.append(f"<h2>{e(val)}</h2>")
+        elif kind == "ul":
+            run.append("<ul>" + "".join(f"<li>{rich(lang, root, v)}</li>" for v in val) + "</ul>")
+        else:
+            run.append(f"<p>{rich(lang, root, val)}</p>")
+    flush()
+    src = ""
+    if pg.get("sources"):
+        src = f'<p class="src">{e(u["sources"])}: ' + " ".join(
+            f'<a href="{e(s)}" rel="noopener" target="_blank">{e(s.split("/")[2].replace("www.", ""))}</a>' for s in pg["sources"]) + "</p>"
+    faq = "".join(f"<h3>{e(q)}</h3><p>{rich(lang, root, a)}</p>" for q, a in x["faq"])
+    jsonld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "Article", "headline": x["h1"], "description": x["desc"], "inLanguage": lang, "mainEntityOfPage": url,
+         "image": OG_IMAGE, "datePublished": published(key), "dateModified": today,
+         "author": {"@type": "Person", "name": "Pablo Prieto Recio", "url": SITE}, "publisher": publisher()},
+        crumbs_ld(lang, x["name"], url, rules=rules)]}
+    updated = ("Actualizado el " if lang == "es" else "Updated ") + long_date(lang, today)
+    if rules:
+        links = " ".join(f'<a class="btn quiet" href="{root}{page_url(lang, k)}"' + (' aria-current="page"' if k == key else "") + f'>{e(PAGES[k][lang]["name"])}</a>' for k in RULES)
+        more = (f'<h2>{e(sec["more_h"])}</h2>\n  <p class="theme-links">{links}</p>\n'
+                f'  <p class="cross"><a href="{root}{rules_hub_url(lang)}">{e(sec["all"])}</a><a href="{root}{hub_url(lang)}">{e(sec["tactics"])}</a></p>')
+    else:
+        more = (f'<h2>{e(u["more_h"])}</h2>\n  <p class="theme-links">{theme_links(lang, root, key)}</p>\n'
+                f'  <p class="cross"><a href="{root}{hub_url(lang)}">{e(u["all"])}</a><a href="{root}{rules_hub_url(lang)}">{e(sec["name"])}</a></p>')
+    return head(lang, x["title"], x["desc"], url, alt, "article", jsonld, root) + f"""<body>
+{top(lang, root, root + page_url(other, key), rules=rules)}<main class="tema">
+<section class="band"><div class="wrap">
+  {crumbs(lang, root, x["name"], rules=rules)}
+  <h1>{e(x["h1"])}</h1>
+  <p class="lead">{e(x["lead"])}</p>
+  <p class="meta">{e(updated)}</p>
+{html_body}  {f'<div class="prose">{src}</div>' if src else ''}
+</div></section>
+<section class="band paper"><div class="wrap">
+  <div class="faq prose">
+  <h2 style="margin-top:0">{e(u["faq_h"])}</h2>
+  {faq}
+  </div>
+  <div class="demo-box">
+    <div><p>{e(t["demo_p"])}</p></div>
+    <a class="store demo" href="/demo/"><b>{e(t["demo_cta"])}</b><small>{e(t["demo_note"])} · 3D</small></a>
+  </div>
+  <div class="more">
+  {more}
+  </div>
+</div></section>
+</main>
+{foot(lang)}<script id="acw-data" type="application/json">{jd(data)}</script>
+<script src="{root}app.js"></script>
+{ANALYTICS}
+</body>
+</html>
+"""
+
+
+def rules_hub_page(lang, today):
+    t, sec = T[lang], SECTION[lang]
+    root = "../" * (1 if lang == "es" else 2)
+    other = "en" if lang == "es" else "es"
+    url = SITE + rules_hub_url(lang)
+    alt = {l: SITE + rules_hub_url(l) for l in LANGS}
+    items = "".join(f'<li><a href="{root}{page_url(lang, k)}"><b>{e(PAGES[k][lang]["name"])}</b><span>{e(LESSON_SHORT[k][lang])}</span></a></li>' for k in RULES)
+    jsonld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "CollectionPage", "name": sec["h1"], "description": sec["desc"], "inLanguage": lang, "url": url,
+         "dateModified": today, "publisher": publisher(),
+         "mainEntity": {"@type": "ItemList", "itemListElement": [
+             {"@type": "ListItem", "position": i + 1, "name": PAGES[k][lang]["name"], "url": SITE + page_url(lang, k)} for i, k in enumerate(RULES)]}},
+        crumbs_ld(lang, rules=True)]}
+    how = "".join(f"<p>{e(v)}</p>" for v in sec["how"])
+    fide = PAGES["enroque"]["sources"][0]
+    return head(lang, sec["title"], sec["desc"], url, alt, "website", jsonld, root) + f"""<body>
+{top(lang, root, root + rules_hub_url(other), hub_current=True, rules=True)}<main class="tema">
+<section class="band"><div class="wrap">
+  {crumbs(lang, root, rules=True)}
+  <h1>{e(sec["h1"])}</h1>
+  <p class="lead">{e(sec["lead"])}</p>
+  <div class="hub-group"><ul class="hub-list">{items}</ul></div>
+</div></section>
+<section class="band paper"><div class="wrap">
+  <div class="prose">
+  <h2 style="margin-top:0">{e(sec["how_h"])}</h2>
+  {how}
+  <p class="src">{e(UI[lang]["sources"])}: <a href="{fide}" rel="noopener" target="_blank">handbook.fide.com</a></p>
+  <p class="cross"><a href="{root}{hub_url(lang)}">{e(sec["next"])}</a></p>
   </div>
   <div class="demo-box">
     <div><p>{e(t["demo_p"])}</p></div>
@@ -373,8 +580,14 @@ def write_pages(out, today):
         if write_dated(os.path.join(out, hub_url(lang), "index.html"), lambda d, lang=lang: hub_page(lang, d), today):
             changed.append(hub_url(lang))
         for k in ORDER:
-            if write_dated(os.path.join(out, theme_url(lang, k), "index.html"), lambda d, lang=lang, k=k: theme_page(lang, k, d), today):
+            render = lesson_page if THEMES[k].get("lesson") else theme_page
+            if write_dated(os.path.join(out, theme_url(lang, k), "index.html"), lambda d, lang=lang, k=k, render=render: render(lang, k, d), today):
                 changed.append(theme_url(lang, k))
+        if write_dated(os.path.join(out, rules_hub_url(lang), "index.html"), lambda d, lang=lang: rules_hub_page(lang, d), today):
+            changed.append(rules_hub_url(lang))
+        for k in RULES:
+            if write_dated(os.path.join(out, page_url(lang, k), "index.html"), lambda d, lang=lang, k=k: lesson_page(lang, k, d), today):
+                changed.append(page_url(lang, k))
     write(os.path.join(out, "404.html"), not_found_page())
     return changed
 
@@ -408,6 +621,11 @@ def sitemap(dest, today):
     for k in ORDER:
         alt = {l: SITE + theme_url(l, k) for l in LANGS}
         body += "".join(url(alt[l], alt, theme_url(l, k) + "index.html") for l in LANGS)
+    rhub = {l: SITE + rules_hub_url(l) for l in LANGS}
+    body += "".join(url(rhub[l], rhub, rules_hub_url(l) + "index.html") for l in LANGS)
+    for k in RULES:
+        alt = {l: SITE + page_url(l, k) for l in LANGS}
+        body += "".join(url(alt[l], alt, page_url(l, k) + "index.html") for l in LANGS)
     body += url(SITE + "demo/", {}, "demo/index.html") + url(SITE + "cine/", {}, "cine/index.html")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + body + "</urlset>\n")
@@ -419,7 +637,8 @@ def patch_home(dest, lang):
     s = open(path, encoding="utf-8").read()
     root = "" if lang == "es" else "../"
     block = (f'<p class="theme-links">{theme_links(lang, root)}</p>\n'
-             f'  <p class="theme-all" style="margin-top:14px"><a href="{root}{hub_url(lang)}">{e(UI[lang]["all"])}</a></p>')
+             f'  <p class="theme-all" style="margin-top:14px"><a href="{root}{hub_url(lang)}">{e(UI[lang]["all"])}</a> · '
+             f'<a href="{root}{rules_hub_url(lang)}">{e(SECTION[lang]["home_link"])}</a></p>')
     new, n = re.subn(r'<p class="theme-links">.*?</p>(\s*<p class="theme-all".*?</p>)?', lambda m: block, s, count=1, flags=re.S)
     assert n == 1, (lang, "no encuentro el bloque de temas en la portada")
     return write(path, new)

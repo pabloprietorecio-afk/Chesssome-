@@ -8,13 +8,14 @@
 
 # Orden en que salen los temas en los enlaces de cada página.
 ORDER_ALL = ["ataque-doble", "clavada", "enfilada", "descubierta", "jaque-doble", "desviacion", "atraccion", "sacrificio",
-             "jugada-intermedia", "pasillo", "mate-de-legal", "mate-de-boden", "mate-en-1", "mate-en-2", "zugzwang"]
+             "jugada-intermedia", "mate-del-pastor", "mate-del-loco", "mate-de-la-coz", "pasillo", "mate-de-legal", "mate-de-boden",
+             "mate-en-1", "mate-en-2", "zugzwang"]   # los tres mates famosos están en lecciones.py
 
 # Grupos de la página índice.
 GROUPS = [
     ({"es": "Golpes tácticos básicos", "en": "Basic tactics"}, ["ataque-doble", "clavada", "enfilada", "descubierta", "jaque-doble"]),
     ({"es": "Quitar o engañar al defensor", "en": "Removing or luring the defender"}, ["desviacion", "atraccion", "sacrificio", "jugada-intermedia"]),
-    ({"es": "Mates con nombre", "en": "Named mates"}, ["pasillo", "mate-de-legal", "mate-de-boden"]),
+    ({"es": "Mates con nombre", "en": "Named mates"}, ["mate-del-pastor", "mate-del-loco", "mate-de-la-coz", "pasillo", "mate-de-legal", "mate-de-boden"]),
     ({"es": "Para practicar", "en": "Practice"}, ["mate-en-1", "mate-en-2"]),
     ({"es": "Finales", "en": "Endgames"}, ["zugzwang"]),
 ]
@@ -46,13 +47,13 @@ SHORT = {
 UI = {
     "es": {
         "hub_name": "Temas tácticos", "hub_crumb": "Táctica",
-        "hub_title": "Temas tácticos de ajedrez: 15 guías con problemas reales · A Chess Way",
-        "hub_desc": "Clavada, ataque doble, enfilada, jaque doble, zugzwang, mates con nombre… Cada tema, explicado con problemas reales de partida para resolver en el tablero.",
+        "hub_title": "Temas tácticos de ajedrez: 18 guías con problemas para resolver · A Chess Way",
+        "hub_desc": "Clavada, ataque doble, enfilada, jaque doble, mate del pastor, mate de la coz, zugzwang… Cada tema, explicado con problemas para resolver en el tablero.",
         "hub_h1": "Temas tácticos de ajedrez",
-        "hub_lead": "Los golpes tácticos se repiten: quien conoce los dibujos los ve antes. Aquí tienes cada tema explicado en pocas líneas, con problemas sacados de partidas reales para resolver en el tablero y la solución explicada jugada a jugada.",
+        "hub_lead": "Los golpes tácticos se repiten: quien conoce los dibujos los ve antes. Aquí tienes cada tema explicado en pocas líneas, con problemas para resolver en el tablero y la solución explicada jugada a jugada.",
         "hub_how_h": "Cómo usar estas páginas",
         "hub_how": ["Lee la idea, mira cómo se detecta y resuelve el problema moviendo las piezas en el tablero. Si no lo ves, «Ver la solución» te lo enseña paso a paso.",
-                    "Todos los problemas salen de partidas reales de la base pública de Lichess y cada solución está comprobada con el motor Stockfish. Son los mismos que trae la app, donde hay 330 ordenados por nivel."],
+                    "Los problemas salen de partidas reales de la base pública de Lichess y son los mismos que trae la app, donde hay 330 ordenados por nivel. En los tres mates más famosos (pastor, loco y coz) las posiciones son de ejemplo. En todos los casos la solución está comprobada con el motor Stockfish."],
         "practice_h": {1: "Practícalo con un problema real", 2: "Practícalo con dos problemas reales", 3: "Tres problemas reales, de menos a más"},
         "practice_p": "Primero mueve el rival; después te toca a ti. Toca una pieza y luego la casilla a la que va.",
         "faq_h": "Preguntas frecuentes", "more_h": "Más temas tácticos", "all": "Ver todos los temas", "home": "Inicio",
@@ -63,13 +64,13 @@ UI = {
     },
     "en": {
         "hub_name": "Tactical themes", "hub_crumb": "Tactics",
-        "hub_title": "Chess tactics: 15 themes explained with real-game puzzles · A Chess Way",
-        "hub_desc": "Pins, forks, skewers, double checks, zugzwang, named mates… Each theme explained in plain words, with real-game puzzles to solve on the board.",
+        "hub_title": "Chess tactics: 18 themes explained with puzzles to solve · A Chess Way",
+        "hub_desc": "Pins, forks, skewers, double checks, Scholar's mate, smothered mate, zugzwang… Each theme explained in plain words, with puzzles to solve on the board.",
         "hub_h1": "Chess tactics by theme",
-        "hub_lead": "Tactical blows repeat themselves: if you know the patterns, you see them sooner. Each theme here is explained in a few lines, with puzzles taken from real games to solve on the board and every solution explained move by move.",
+        "hub_lead": "Tactical blows repeat themselves: if you know the patterns, you see them sooner. Each theme here is explained in a few lines, with puzzles to solve on the board and every solution explained move by move.",
         "hub_how_h": "How to use these pages",
         "hub_how": ["Read the idea, see how to spot it and solve the puzzle by moving the pieces on the board. If you cannot find it, “Show the solution” walks you through it.",
-                    "Every puzzle comes from a real game in the Lichess public database and every solution is checked with the Stockfish engine. They are the same ones the app uses, where there are 330 sorted by level."],
+                    "The puzzles come from real games in the Lichess public database and are the same ones the app uses, where there are 330 sorted by level. In the three most famous mates (Scholar's, Fool's and smothered) the positions are examples. In every case the solution is checked with the Stockfish engine."],
         "practice_h": {1: "Practise it with a real puzzle", 2: "Practise it with two real puzzles", 3: "Three real puzzles, from easy to hard"},
         "practice_p": "Your opponent moves first; then it is your turn. Tap a piece and then the square it goes to.",
         "faq_h": "Frequently asked questions", "more_h": "More tactical themes", "all": "See all themes", "home": "Home",

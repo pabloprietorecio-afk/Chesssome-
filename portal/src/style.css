@@ -261,5 +261,11 @@ main.tema .theme-links { margin-top: 16px; }
 .hub-list b { display: block; font-size: 1.1rem; }
 .hub-list span { display: block; margin-top: 4px; font-size: 0.95rem; color: var(--ink-soft); }
 .notfound { min-height: 60vh; display: grid; align-content: center; gap: 18px; }
+main.tema .lesson-boards { margin: 30px 0 38px; }
+main.tema .lesson-boards.n1 { grid-template-columns: minmax(0, 520px); }
+main.tema .lesson-boards .puzzle .src { text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.74rem; }
+main.tema .prose + .prose { margin-top: 0; }
+main.tema .cross { margin-top: 16px; }
+main.tema .cross a + a { margin-left: 18px; }
 .notfound .ctas { display: flex; gap: 14px; flex-wrap: wrap; }
 @media (max-width: 520px) { .top .wrap { gap: 14px; } .top .hub-link { font-size: 0.88rem; } main.tema .lead { font-size: 1.1rem; } }

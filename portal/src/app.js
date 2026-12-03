@@ -34,19 +34,23 @@
 
   // ------------------------------------------------------------ tablero
   class Board {
-    constructor(el, { onMove } = {}) {
-      this.el = el; this.onMove = onMove; this.sel = null; this.legal = null; this.marks = {}; this.arrow = null;
+    // flip: el tablero se ve desde el lado de las negras. onMiss(desde, hasta): el jugador ha intentado una jugada
+    // que no es legal (sirve para explicar por qué no se puede, p. ej. un enroque).
+    constructor(el, { onMove, onMiss, flip = false } = {}) {
+      this.el = el; this.onMove = onMove; this.onMiss = onMiss; this.flip = flip; this.sel = null; this.legal = null; this.marks = {}; this.arrow = null;
       this.el.classList.add('acw-board');
       this.el.setAttribute('role', 'grid');
       this.cells = {};
-      for (let r = 8; r >= 1; r--) for (let f = 0; f < 8; f++) {
+      const ranks = flip ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
+      const files = flip ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+      for (const r of ranks) for (const f of files) {
         const sq = FILES[f] + r;
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'sq ' + ((f + r) % 2 ? 'light' : 'dark');
         b.dataset.sq = sq;
-        if (f === 0) b.insertAdjacentHTML('beforeend', `<span class="coord rank">${r}</span>`);
-        if (r === 1) b.insertAdjacentHTML('beforeend', `<span class="coord file">${FILES[f]}</span>`);
+        if (f === files[0]) b.insertAdjacentHTML('beforeend', `<span class="coord rank">${r}</span>`);
+        if (r === ranks[7]) b.insertAdjacentHTML('beforeend', `<span class="coord file">${FILES[f]}</span>`);
         b.addEventListener('click', () => this.tap(sq));
         this.el.appendChild(b);
         this.cells[sq] = b;
@@ -58,6 +62,11 @@
       this.layer = document.createElement('div');
       this.layer.className = 'glide';
       this.el.appendChild(this.layer);
+    }
+    // Columna y fila (0-7, desde arriba a la izquierda) en que se dibuja una casilla.
+    xy(sq) {
+      const f = FILES.indexOf(sq[0]), r = +sq[1];
+      return this.flip ? [7 - f, r - 1] : [f, 8 - r];
     }
     set(fen, { last = null, legal = null } = {}) {
       this.pos = parseFen(fen); this.legal = legal; this.sel = null; this.last = last; this.arrow = null; this.draw();
@@ -81,7 +90,7 @@
     }
     slide(moves, gone) {
       const layer = this.layer;
-      const at = (sq) => [FILES.indexOf(sq[0]) * 100, (8 - +sq[1]) * 100];
+      const at = (sq) => this.xy(sq).map((v) => v * 100);
       const ghosts = [];
       if (gone) {
         const g = document.createElement('img');
@@ -127,7 +136,7 @@
       }
       this.svg.innerHTML = '';
       if (this.arrow) {
-        const c = (sq) => [FILES.indexOf(sq[0]) * 100 + 50, (8 - +sq[1]) * 100 + 50];
+        const c = (sq) => this.xy(sq).map((v) => v * 100 + 50);
         const [x1, y1] = c(this.arrow.slice(0, 2)), [x2, y2] = c(this.arrow.slice(2, 4));
         const a = Math.atan2(y2 - y1, x2 - x1), ex = x2 - Math.cos(a) * 28, ey = y2 - Math.sin(a) * 28;
         const h = (d) => `${ex + Math.cos(a + d) * -34},${ey + Math.sin(a + d) * -34}`;
@@ -140,6 +149,7 @@
       if (this.sel && this.sel !== sq) {
         const uci = Object.keys(this.legal).find((u) => u.startsWith(this.sel + sq));
         if (uci) { this.sel = null; this.draw(); this.onMove?.(uci); return; }
+        if (this.onMiss && !(p && Object.keys(this.legal).some((u) => u.startsWith(sq)))) this.onMiss(this.sel, sq);
       }
       this.sel = p && Object.keys(this.legal).some((u) => u.startsWith(sq)) ? (this.sel === sq ? null : sq) : null;
       this.draw();
@@ -297,7 +307,10 @@
     open(DATA.games[0].id);
   }
 
-  // ------------------------------------------------------------ problemas (muestra de la app, Lichess CC0)
+  // ------------------------------------------------------------ problemas (muestra de la app, Lichess CC0) y ejercicios
+  // de las páginas de reglas (posiciones de ejemplo). Un ejercicio puede, además: no tener jugada previa del rival,
+  // verse desde las negras (flip), admitir varias jugadas buenas (also, con su texto), explicar una jugada legal que
+  // no vale (notes) o un intento ilegal (traps), y consistir solo en comprobar que algo no se puede (paso sin jugada).
   function puzzle(root, pz) {
     const boardEl = root.querySelector('.acw-board-host');
     const note = root.querySelector('.note');
@@ -314,6 +327,9 @@
       const s = pz.steps[step];
       const mv = s.legal[uci];
       const fill = (t) => t.replace('{mv}', san(mv.san)).replace('{n}', Math.abs(mv.mate ?? 0));
+      if (s.notes && s.notes[uci]) return s.notes[uci];
+      if (mv.stale) return fill(T.pz_stale);
+      if (tx.no) return tx.no;
       if (mv.mate != null && mv.mate < 0) return fill(T.pz_mated);
       if (mv.mate != null && mv.mate > 0) return fill(T.pz_mate_too);
       if ((mv.cp ?? 0) >= 150) return fill(T.pz_better);
@@ -321,37 +337,53 @@
       return fill(T.pz_bad);
     }
     // Una jugada buena: se mueve, se explica y, si toca, contesta el rival.
-    async function good(head) {
+    async function good(head, lead) {
       const me = ++run;
       const s = pz.steps[step];
       const last = step === pz.steps.length - 1;
       board.legal = null;
-      say('good', `${head ? `<strong>${esc(head)}</strong> ` : ''}${esc(tx.steps[step])}`);
+      say('good', `${head ? `<strong>${esc(head)}</strong> ` : ''}${lead ? esc(lead) + ' ' : ''}${esc(tx.steps[step])}`);
       buttons([]);
       // Primero la jugada del jugador, sola; después, la respuesta del rival.
-      await board.play(s.uci, s.after);
-      if (me !== run) return;
-      if (last) { buttons([[T.retry, reset, 'quiet']]); return; }
+      if (s.uci) { await board.play(s.uci, s.after); if (me !== run) return; }
+      if (last && !s.reply) { buttons([[T.retry, reset, 'quiet']]); return; }
       await wait(650);
       if (me !== run) return;
+      if (last) {   // la respuesta del rival cierra el ejercicio (por ejemplo, captura y el rey queda ahogado)
+        await board.play(s.reply.uci, s.reply.after);
+        if (me !== run) return;
+        buttons([[T.retry, reset, 'quiet']]);
+        return;
+      }
       step += 1;
       await board.play(s.reply.uci, pz.steps[step].fen, { legal: pz.steps[step].legal });
       if (me !== run) return;
-      note.insertAdjacentHTML('beforeend', ` ${esc(T.pz_reply.replace('{mv}', san(s.reply.san)))} ${esc(T.pz_again)}`);
+      note.insertAdjacentHTML('beforeend', ` ${esc(replyTx.replace('{mv}', san(s.reply.san)))} ${esc(T.pz_again)}`);
       buttons([[T.show, () => good(''), 'quiet'], [T.retry, reset, 'quiet']]);
     }
     // Otra jugada que también da mate en el acto (solo en el último paso): vale igual que la de la solución.
     async function other(uci) {
+      const s = pz.steps[step], a = s.also[uci];
+      // Si no es el último paso, se da por buena y el ejercicio sigue por la jugada principal.
+      if (step < pz.steps.length - 1) { good(T.pz_ok, `${a.text || ''} ${(T.pz_main || '').replace('{mv}', san(s.san))}`.trim()); return; }
       const me = ++run;
-      const a = pz.steps[step].also[uci];
       board.legal = null;
-      say('good', `<strong>${esc(T.pz_done)}</strong> ${esc((T.pz_also || '{mv}').replace('{mv}', san(a.san).replace('#', '')))}`);
+      say('good', `<strong>${esc(T.pz_done)}</strong> ${esc(a.text || (T.pz_also || '{mv}').replace('{mv}', san(a.san).replace('#', '')))}`);
       buttons([]);
       await board.play(uci, a.after);
       if (me !== run) return;
       buttons([[T.retry, reset, 'quiet']]);
     }
+    const replyTx = pz.solver === 'b' ? T.pz_reply_w || T.pz_reply : T.pz_reply;
     const board = new Board(boardEl, {
+      flip: !!pz.flip,
+      onMiss: (from, to) => {
+        const s = pz.steps[step];
+        const t = s.traps && s.traps[from + to];
+        if (!t) return;
+        // Si el ejercicio era justo comprobar que eso no se puede, con la explicación queda resuelto.
+        if (!s.uci) { run++; board.legal = null; say('ask', esc(t)); buttons([[T.retry, reset, 'quiet']]); } else say('bad', esc(t));
+      },
       onMove: (uci) => {
         const s = pz.steps[step];
         if (uci === s.uci) {
@@ -365,22 +397,104 @@
     async function reset() {
       const me = ++run;
       step = 0;
+      const hint = ` <span class="hint">${esc(T.board_hint)}</span>`;
+      buttons([[T.show, () => good(''), 'quiet']]);
+      if (!pz.pre) { board.set(pz.start, { last: null, legal: pz.steps[0].legal }); say('', esc(tx.q) + hint); return; }
       board.set(pz.pre.fen, { last: null });
       say('', esc(tx.q));
-      buttons([[T.show, () => good(''), 'quiet']]);
       await wait(started ? 250 : 600); started = true;
       if (me !== run) return;
       await board.play(pz.pre.uci, pz.start, { legal: pz.steps[0].legal });
       if (me !== run) return;
-      note.insertAdjacentHTML('beforeend', ` <span class="hint">${esc(T.board_hint)}</span>`);
+      note.insertAdjacentHTML('beforeend', hint);
     }
     // La jugada previa del rival se ve al llegar al problema, no al cargar la página.
-    board.set(pz.pre.fen, { last: null });
+    board.set(pz.pre ? pz.pre.fen : pz.start, { last: null });
     say('', esc(tx.q));
+    if (!pz.pre) { reset(); return; }   // sin jugada previa no hay nada que esperar a enseñar
     const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); reset(); } }, { threshold: 0.5 });
     io.observe(boardEl);
   }
-  document.querySelectorAll('.puzzle').forEach((el) => puzzle(el, DATA.puzzles.find((p) => p.id === el.dataset.id)));
+  // ------------------------------------------------------------ tableros de las lecciones (reglas y mates famosos)
+  const tools = (root) => {
+    const note = root.querySelector('.note'), actions = root.querySelector('.actions');
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    return {
+      esc,
+      say: (cls, html) => { note.className = 'note ' + cls; note.innerHTML = html; },
+      buttons: (list) => {
+        actions.innerHTML = '';
+        for (const [label, fn, cls, off] of list) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ' + (cls || ''); b.textContent = label; b.disabled = !!off; b.addEventListener('click', fn); actions.appendChild(b); }
+      },
+    };
+  };
+  // Una secuencia de jugadas que se recorre adelante y atrás, con una frase por jugada.
+  function stepper(root, st) {
+    const { esc, say, buttons } = tools(root);
+    const board = new Board(root.querySelector('.acw-board-host'), { flip: !!st.flip });
+    const n = st.plies.length;
+    let i = 0;   // jugadas ya hechas
+    const fen = (k) => (k === 0 ? st.start : st.plies[k - 1].after);
+    const last = (k) => (k > 0 ? st.plies[k - 1].uci : null);
+    function show(how) {
+      if (how === 'fwd') board.play(st.plies[i - 1].uci, fen(i));
+      else if (how === 'back') board.play(st.plies[i].uci, fen(i), { back: true, last: last(i) });
+      else board.set(fen(i), { last: last(i) });
+      if (i === 0) say('', esc(st.text.intro));
+      else { const p = st.plies[i - 1]; say(i === n && st.end ? 'good' : 'ask', `<strong>${esc(p.n)} ${esc(san(p.san))}</strong> ${esc(st.text.plies[i - 1])}`); }
+      buttons([[T.start, () => { i = 0; show(); }, 'quiet', i === 0], [T.prev, () => { i -= 1; show('back'); }, 'quiet', i === 0],
+        [T.fwd, () => { i += 1; show('fwd'); }, '', i === n]]);
+    }
+    show();
+  }
+  // Una pieza y las casillas a las que puede ir. Sola en el tablero (lone) se pasea: cada jugada enseña las nuevas
+  // casillas. En una posición fija solo se prueba una jugada y se vuelve atrás.
+  function explorer(root, ex) {
+    const { esc, say, buttons } = tools(root);
+    const tx = ex.text;
+    if (ex.lone) {
+      const sym = ex.piece.toUpperCase();
+      const place = (sq) => {
+        const f = FILES.indexOf(sq[0]), r = +sq[1];
+        const rows = [];
+        for (let y = 8; y >= 1; y--) rows.push(y === r ? (f || '') + sym + (7 - f || '') : '8');
+        return rows.join('/');
+      };
+      const legal = (sq) => { const o = {}, t = ex.moves[sq]; for (let k = 0; k < t.length; k += 2) o[sq + t.slice(k, k + 2)] = {}; return o; };
+      const board = new Board(root.querySelector('.acw-board-host'), { onMove: (uci) => put(uci.slice(2, 4), uci) });
+      const put = async (sq, uci) => {
+        const l = legal(sq);
+        if (uci) await board.play(uci, place(sq), { legal: l, last: null }); else board.set(place(sq), { legal: l });
+        board.sel = sq; board.draw();
+        say('', `${esc(tx.note)} <span class="hint">${esc(T.ex_from.replace('{sq}', sq).replace('{n}', ex.moves[sq].length / 2))}</span>`);
+      };
+      put(ex.start);
+      return;
+    }
+    const legal = {};
+    for (const m of Object.values(ex.moves)) legal[m.uci] = { san: m.san };
+    const board = new Board(root.querySelector('.acw-board-host'), {
+      flip: !!ex.flip,
+      onMove: async (uci) => {
+        const to = Object.keys(ex.moves).find((k) => ex.moves[k].uci === uci), m = ex.moves[to];
+        board.legal = null;
+        say('good', `<strong>${esc(san(m.san))}</strong> ${esc((tx.to && tx.to[to]) || '')}`);
+        buttons([[T.ex_back, start, 'quiet']]);
+        await board.play(uci, m.after);
+      },
+    });
+    function start() { board.set(ex.fen, { legal }); board.sel = ex.sel; board.draw(); say('', esc(tx.note)); buttons([]); }
+    start();
+  }
+  document.querySelectorAll('.puzzle').forEach((el) => {
+    const kind = el.dataset.kind;
+    if (!kind) { puzzle(el, DATA.puzzles.find((p) => p.id === el.dataset.id)); return; }
+    const d = DATA.boards.find((b) => b.id === el.dataset.id);
+    if (kind === 'drill') puzzle(el, d);
+    else if (kind === 'stepper') stepper(el, d);
+    else if (kind === 'explorer') explorer(el, d);
+    else new Board(el.querySelector('.acw-board-host'), { flip: !!d.flip }).set(d.fen);
+  });
   // Menú desplegable en el móvil.
   const top = document.querySelector('.top');
   const btn = document.querySelector('.menu-btn');

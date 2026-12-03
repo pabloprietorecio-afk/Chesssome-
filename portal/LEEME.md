@@ -51,3 +51,37 @@ La web publicada vive en el repositorio público `pabloprietorecio-afk/achessway
 3. Añadir a `comprobar_textos.py` las afirmaciones de los textos y pasar los dos comprobadores.
 4. `python3 portal/build.py --temas <copia de achessway-web>`, revisar en el navegador y publicar.
 5. Avisar a los buscadores: IndexNow (clave en la raíz de la web) y, si corre prisa, «Solicitar indexación» en Search Console.
+
+## Lecciones: reglas y mates famosos (3 dic 2026)
+
+Además de los temas tácticos hay «lecciones»: texto con tableros de ejemplo intercalados.
+
+- `lecciones.py`: los textos (es/en). `RULES` son las páginas de `/reglas/` y `/en/rules/` (con su índice);
+  `MATES` son los mates del pastor, del loco y de la coz, que se publican dentro de `/tactica/` y `/en/tactics/`.
+- `tools/verificar_lecciones.py`: define los 27 tableros y comprueba con python-chess y Stockfish lo que las páginas
+  dicen de ellos (jugadas legales, mates, ahogados, qué enroque se puede y por qué, que el mate del loco es el más
+  rápido y tiene 8 versiones…). Escribe `datos/lecciones.json`. Las posiciones son de ejemplo, no de partidas reales.
+- Tipos de tablero (los pinta `src/app.js`): `explorer` (una pieza y adónde llega), `diagram`, `stepper` (secuencia
+  con «Siguiente») y `drill` (ejercicio; puede verse desde las negras, admitir varias jugadas buenas, explicar una
+  jugada legal que no vale o un intento ilegal, y avisar de un ahogado).
+- En los textos, `[[clave|texto]]` enlaza a otra página (regla, mate o tema).
+- `tools/prueba_lecciones.py`: 73 comprobaciones en un navegador real (Playwright) contra `http://localhost:8765/`.
+
+Para añadir una regla: el tablero en `verificar_lecciones.py`, sus textos en `BOARDS`, la página en `PAGES`, la
+clave en `RULES`, y `python3 portal/build.py --temas <copia de achessway-web>`.
+
+## Vídeo del tutor (`tools/video_tutor/`)
+
+El vídeo de la portada (`assets/video/tutor-ia*.mp4`, en la web publicada) se corrigió el 3 dic 2026:
+
+- `oir.py`: transcribe cada tramo de voz (Whisper, vía sherpa-onnx) para saber qué se dice y cuándo. Con eso se vio
+  que los subtítulos en español iban un paso por delante de la voz entre los segundos 19 y 55, y que en los nueve
+  idiomas doblados la locución se había colocado en esos tramos equivocados (la voz explicaba la jugada siguiente
+  mientras la pantalla seguía en la anterior).
+- `retiempo.py`: vuelve a montar la pista de imagen para los idiomas doblados, quitando o repitiendo solo fotogramas
+  quietos. El audio de cada idioma no se toca. La versión española (grabación original) no cambia.
+- `marco.py` y `montar.py`: versión horizontal 16:9 para YouTube (un vídeo vertical de menos de 3 minutos se
+  clasifica como Short y los enlaces de su descripción no se pueden pulsar).
+
+Si se vuelve a doblar el vídeo: los tramos buenos son 1,4–12,5 (Cc3), 12,7–24,4 (Axe3), 25,0–34,1 (fxe3),
+35,0–39,8 (d6), 40,3–54,1 (Axa7), 54,7–63,9 (b6) y, desde 64,3, la pregunta y la respuesta.
