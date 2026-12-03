@@ -73,8 +73,14 @@ static func game_rating(log: Dictionary, levels: Array = []) -> Dictionary:
 		var opp := {}
 		if id.begins_with("bot:"):
 			var lv := int(id.substr(4))
-			if lv >= 0 and lv < levels.size() and (levels[lv] as Dictionary).has("elo"):
-				opp = {"r": float(levels[lv]["elo"]), "rd": float(levels[lv].get("rd", 60.0))}
+			if g.has("rival_elo"):
+				# La fuerza que tenía ese nivel el día de la partida (se guarda con ella desde el 3 dic 2026).
+				opp = {"r": float(g["rival_elo"]), "rd": float(g.get("rival_rd", 60.0))}
+			elif lv >= 0 and lv < levels.size() and (levels[lv] as Dictionary).has("elo"):
+				# Partidas de antes: si el nivel se ha cambiado después, cuenta la fuerza medida que tenía entonces
+				# («elo0»), no la de ahora. Así, volver a medir un nivel no mueve el nivel de juego ya ganado.
+				var cfg: Dictionary = levels[lv]
+				opp = {"r": float(cfg.get("elo0", cfg["elo"])), "rd": float(cfg.get("rd0", cfg.get("rd", 60.0)))}
 		else:
 			# Online: el nivel de juego que enseñó el rival (lo calcula su app; no se puede comprobar).
 			var rj: Variant = g.get("rival_juego", {})

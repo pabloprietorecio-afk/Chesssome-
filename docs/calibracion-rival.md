@@ -1,7 +1,64 @@
 # Fuerza medida de los niveles del rival
 
-Elo de Stockfish UCI_Elo (anclado a CCRL 40/4); no es Elo FIDE ni de Lichess. La app enseña el Elo redondeado a la
-decena en la ventana de subniveles, con esa aclaración.
+Elo de Stockfish UCI_Elo (anclado a CCRL 40/4); no es Elo FIDE ni de Lichess. Desde el 30 nov la app ya no enseña
+este número (se confundía con el Elo de las personas): se usa por dentro para el nivel de juego del jugador, para
+elegir el rival de la espera online y para repartir los rivales de los campeonatos.
+
+## Escalera del 3 dic 2026 (provisional)
+
+El 3 dic se cambió la manera de equivocarse del rival (`docs/errores-rival.md`): desde «Medio 1» ningún nivel regala
+material a la vista y cada nivel acaba siempre su profundidad. Cambian seis niveles; los otros siete conservan sus
+parámetros y su Elo.
+
+| Nivel | Índice | Elo | Margen (±) | Profundidad | Ruido | Al azar | Regala a la vista, como mucho | Antes del 3 dic |
+|---|---|---|---|---|---|---|---|---|
+| Muy fácil 1 | 5 | 132 | 102 | 1 | 300 | 0.57 | sin límite | igual |
+| Muy fácil 2 | 6 | 276 | 80 | 1 | 250 | 0.47 | sin límite | igual |
+| Muy fácil 3 | 0 | 447 | 81 | 1 | 200 | 0.35 | sin límite | igual |
+| Fácil 1 | 7 | 672 | 89 | 1 | 130 | 0.22 | sin límite | igual |
+| Fácil 2 | 8 | 867 | 96 | 2 | 100 | 0.18 | sin límite | igual |
+| **Fácil 3** | 9 | **1041** | 121 | 2 | 75 | 0.1 | una torre (550) en un despiste | 1009; despistes sin límite |
+| **Fácil 4** | 1 | **1241** | 79 | 2 | 60 | 0.06 | una pieza menor (350) en un despiste | 1164; despistes sin límite |
+| **Medio 1** | 10 | **1348** | 87 | 1 | 30 | 0 | medio peón (50) | 1229; profundidad 3, ruido 110, azar 0.05 |
+| **Medio 2** | 11 | **1417** | 78 | 2 | 30 | 0 | medio peón (50) | 1442; profundidad 3, ruido 45, azar 0.01 |
+| **Medio 3** | 2 | **1567** | 94 | 3 | 20 | 0 | medio peón (50) | 1626; profundidad 4, ruido 12 |
+| **Difícil 1** | 12 | **1675** | 95 | 4 | 12 | 0 | medio peón (50) | 1733; profundidad 4, sin ruido |
+| Difícil 2 | 3 | 1828 | 75 | 4 a 6 (3 s) | 0 | 0 | medio peón (50) | igual (antes podía quedarse en menos de 4) |
+| Muy difícil | 4 | 1920 | 91 | 4 a 12 (5 s) | 0 | 0 | medio peón (50) | igual (antes podía quedarse en menos de 4) |
+
+- **Por qué es provisional.** Los seis Elo nuevos salen de 232 partidas jugadas el 3 dic en local (Godot 4.7.2 sin
+  interfaz, Stockfish 18, 2 núcleos; 16 o 24 partidas por tanda), ajustadas con `tools/calibrar/ajustar.py` junto a
+  las tandas de noviembre de los niveles que no cambian. Los siete que no cambian conservan su Elo de noviembre
+  aunque ese mismo ajuste los mueva (con menos enlaces, los de abajo salen unos 90 puntos más bajos): no hay dato
+  nuevo sobre ellos. «Difícil 1» es la configuración que hasta el 3 dic era «Medio 3»: sus tandas de noviembre
+  (contra «Difícil 2» y contra Stockfish 1320) se han pasado a su índice nuevo.
+- **La escala no es transitiva.** «Medio 3» nuevo (profundidad 3, sin regalos) saca 15,5 de 16 a Stockfish 1320 y
+  solo 4 de 24 a «Difícil 1» (profundidad 4). Contra un rival que regala material al azar, como Stockfish limitado,
+  no regalar nada pesa más que calcular; entre dos que no regalan, manda quién calcula más. El orden de la
+  escalera se ha comprobado con partidas directas entre vecinos, que es lo que nota el jugador.
+- **Pendiente:** volver a medir la escalera entera con el flujo de GitHub (`.github/workflows/calibrar-bot.yml`),
+  también los niveles altos: con el código nuevo ya no se cortan por tiempo y es probable que jueguen algo mejor.
+  Tandas propuestas en `docs/errores-rival.md`.
+
+### Tandas del 3 dic (local)
+
+| A | B | Puntos de A | Partidas |
+|---|---|---|---|
+| Fácil 2 | Fácil 3 | 4.0 | 24 |
+| Fácil 3 | Fácil 4 | 5.5 | 24 |
+| Fácil 4 | sf:1320 | 6.0 | 16 |
+| Medio 1 | Fácil 4 | 17.0 | 24 |
+| Medio 1 | Medio 2 | 7.0 | 24 |
+| Medio 1 | sf:1320 | 10.0 | 16 |
+| Medio 2 | Fácil 4 | 16.5 | 24 |
+| Medio 2 | sf:1320 | 11.0 | 16 |
+| Medio 3 | Medio 2 | 19.0 | 24 |
+| Medio 3 | sf:1320 | 15.5 | 16 |
+| Medio 3 | Difícil 1 | 4.0 | 24 |
+
+Las tandas de noviembre de los niveles que han cambiado están en `tools/calibrar/pruebas/antes-3dic/`.
+
+## Escalera del 17 nov 2026 (la de antes)
 
 13 niveles en los cinco grupos de siempre (decisión de Pablo, 17 nov 2026: Muy fácil 1–3, Fácil 1–4, Medio 1–3,
 Difícil 1–2 y Muy difícil; Medio 1 hacia 1200). Los cinco niveles de siempre no cambiaron de parámetros: son el

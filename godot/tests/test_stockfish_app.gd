@@ -141,8 +141,31 @@ func _initialize() -> void:
 	_ok(demo.confirm_node == null or not is_instance_valid(demo.confirm_node), "y se quita")
 	demo.online.phase = ""
 
+	# Comprobación a la vista (3 dic): las jugadas de «Experto» que contesta Stockfish se cuentan y, si no contesta,
+	# juega el rival de la app y queda apuntado. Se ve al pie de Opciones.
+	_ok(demo.sf_played == 1 and demo.sf_failed == 0, "la jugada de «Experto 1» quedó contada como de Stockfish (%d/%d)" % [demo.sf_played, demo.sf_failed])
+	demo._start_game({"variant": "", "level": 14, "title": "Partida", "text": "", "kids": "", "unit": "", "fen": GIFT}, 0)
+	await _frames(4)
+	answers["r3kbnr/1bqppp1p/p5p1/p1pPP3/2B5/2N2P2/PPP1N1PP/R2QK2R b KQkq -"] = "zzzz"
+	demo.view.show_move("g1e2")
+	demo._game_move("g1e2")
+	await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 2)
+	_ok(demo.game_moves.size() == 2 and demo.sf_failed == 1 and demo.sf_played == 1, "si Stockfish no da una jugada válida, juega el rival de la app y queda apuntado (%s, %d/%d)" % [str(demo.game_moves), demo.sf_played, demo.sf_failed])
+	demo._open_options()
+	await _frames(6)
+	_ok(_has_text(demo, "Stockfish: OK (d20) · 1/2"), "al pie de Opciones: Stockfish responde y cuántas jugadas ha contestado")
+
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)
+
+
+func _has_text(node: Node, text: String) -> bool:
+	if node is Label and (node as Label).text.contains(text):
+		return true
+	for c in node.get_children():
+		if _has_text(c, text):
+			return true
+	return false
 
 
 func _has_button(node: Node, text: String) -> bool:

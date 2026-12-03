@@ -1,9 +1,27 @@
 extends SceneTree
-## Medio 1 y Medio 2 (Pablo, 1 dic): su jugada «despistada» no deja una pieza grande a tiro ni se salta una pieza
-## que se puede comer gratis. Se fuerza el azar al 100 % para ver solo esas jugadas.
+## Errores básicos del rival (core/bot.gd; docs/errores-rival.md). Pablo, 1 dic: «que Medio 1 no se deje comer piezas
+## grandes ni deje de comer piezas por error»; 3 dic: «son errores demasiado básicos para un nivel intermedio» (Medio 2
+## le regaló un peón y, a la jugada siguiente, no salvó un caballo atacado por un peón).
+##   - desde «Medio», ninguna jugada regala a la vista más de medio peón: con muchas semillas, en las dos posiciones
+##     de esa partida y en otras de manual (dama atacada, dama gratis, peón gratis, pieza atacada por un peón)
+##   - los despistes de «Fácil 3» y «Fácil 4» tienen tope (una torre, una pieza menor); los de más abajo, no
+##   - cada nivel acaba siempre su profundidad aunque el tiempo de pensar sea mínimo (un móvil lento no juega peor)
+##     y, con la misma semilla, juega siempre igual
+##   - un sacrificio que la búsqueda entera ve bueno se sigue jugando
 ## Uso: godot --headless --path godot -s tests/test_bot_guard.gd
 
 var fallos := 0
+var _ref: Bot
+
+## La partida de Pablo del 3 dic (Medio 2 con blancas). A: el caballo de g5 está atacado por el peón de h6 y el
+## rival jugó c4, que además regala un peón (Axc4). B: una jugada después, con el caballo todavía atacado, jugó f4.
+const PABLO_A := "r2qkbnr/ppp2pp1/2n4p/3bp1N1/P2p3P/6N1/1PPPPPP1/R1BQKB1R w KQkq - 0 9"
+const PABLO_B := "r2qkbnr/ppp2pp1/2n4p/4p1N1/P1bp3P/6N1/1P1PPPP1/R1BQKB1R w KQkq - 0 10"
+## De manual: dama atacada por un peón, dama rival gratis, peón rival gratis y caballo atacado por un peón.
+const QUEEN_HIT := "4k3/8/8/3q4/4P3/8/8/4K3 b - - 0 1"
+const QUEEN_FREE := "3rk3/8/8/8/3Q4/8/8/4K3 b - - 0 1"
+const PAWN_FREE := "r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 3"
+const KNIGHT_HIT := "rnbqkb1r/pppppppp/5n2/4P3/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2"
 
 
 func _ok(cond: bool, msg: String) -> void:
@@ -19,38 +37,133 @@ func _level(name: String, sub: int) -> int:
 	return -1
 
 
+## Lo que la jugada `m` regala a la vista (centipeones): la mejor jugada con la mirada corta menos esta.
+func _seen_loss(pos: Chess, m: int) -> int:
+	var a := _ref.analyse(pos, m, 2, 60.0)
+	return int(a["best_score"]) - int(a["played_score"])
+
+
+## Lo peor que regala a la vista el nivel en `fen` con `n` semillas, y con qué jugada.
+func _worst(lvl: int, fen: String, n: int, params: Dictionary = {}) -> Array:
+	var worst := 0
+	var move := ""
+	for k in n:
+		var bot := Bot.new(lvl, "", 700 + k)
+		if not params.is_empty():
+			bot.params = params
+		var pos := Chess.from_fen(fen)
+		var m := bot.choose(pos)
+		if bool(bot.last.get("sacrifice", false)):
+			continue
+		var loss := _seen_loss(pos, m)
+		if loss > worst:
+			worst = loss
+			move = Chess.uci(m)
+	return [worst, move]
+
+
 func _initialize() -> void:
-	for sub in [1, 2]:
-		var lvl := _level("Medio", sub)
-		_ok(lvl >= 0 and int(Bot.LEVELS[lvl].get("guard", 0)) >= 250, "Medio %d lleva la protección" % sub)
-		var bot := Bot.new(lvl, "", 7)
-		bot.params = (Bot.LEVELS[lvl] as Dictionary).duplicate()
-		bot.params["random"] = 1.0
-		# 1) Su dama, atacada por un peón: nunca la deja ahí.
-		var hung := 0
-		for k in 60:
-			var p := Chess.from_fen("4k3/8/8/3q4/4P3/8/8/4K3 b - - 0 1")
-			var m := bot.choose(p)
-			var a := p.after(m)
-			for r in a.legal_moves():
-				if a.b[Chess.move_to(r)] != 0 and Chess.type_of(a.b[Chess.move_to(r)]) == Chess.QUEEN:
-					hung += 1
-					break
-		_ok(hung == 0, "Medio %d: la dama atacada no se queda a tiro (%d de 60)" % [sub, hung])
-		# 2) Una dama rival que se puede comer gratis: se la come siempre.
+	_ref = Bot.new(4, "", 1)
+	var medio1 := _level("Medio", 1)
+	var medio2 := _level("Medio", 2)
+	var medio3 := _level("Medio", 3)
+	var dificil1 := _level("Difícil", 1)
+	# 1) Los parámetros: desde «Medio 1» no se regala nada a la vista ni se juega al azar.
+	for lvl: int in [medio1, medio2, medio3, dificil1, _level("Difícil", 2), 4]:
+		var cfg: Dictionary = Bot.LEVELS[lvl]
+		_ok(int(cfg.get("blunder", 0)) > 0 and int(cfg.get("blunder", 0)) <= 60 and float(cfg["random"]) == 0.0,
+			"%s: como mucho regala medio peón a la vista y no juega al azar" % Bot.level_name(lvl))
+	_ok(int(Bot.LEVELS[_level("Fácil", 4)].get("guard", 0)) == 350 and int(Bot.LEVELS[_level("Fácil", 3)].get("guard", 0)) == 550,
+		"los despistes de Fácil 4 y Fácil 3 tienen tope: una pieza menor y una torre")
+	_ok(int(Bot.LEVELS[_level("Fácil", 2)].get("guard", 0)) == 0 and int(Bot.LEVELS[_level("Muy fácil", 3)].get("guard", 0)) == 0,
+		"Fácil 2 y Muy fácil siguen sin tope: pueden regalar cualquier cosa")
+	# 2) La partida de Pablo y las posiciones de manual: desde «Medio», nada de regalos a la vista.
+	var cases := {"partida de Pablo, antes de c4": PABLO_A, "partida de Pablo, antes de f4": PABLO_B, "dama atacada por un peón": QUEEN_HIT,
+		"dama rival gratis": QUEEN_FREE, "peón rival gratis": PAWN_FREE, "caballo atacado por un peón": KNIGHT_HIT}
+	for lvl: int in [medio1, medio2, medio3, dificil1]:
+		var seeds := 40 if lvl != dificil1 else 4
+		for what: String in cases:
+			var w := _worst(lvl, str(cases[what]), seeds)
+			_ok(int(w[0]) <= 60, "%s · %s: lo peor en %d intentos regala %d (%s)" % [Bot.level_name(lvl), what, seeds, int(w[0]), str(w[1])])
+	# En concreto: ni c4 ni f4, y la dama gratis se come siempre.
+	for lvl: int in [medio1, medio2, medio3]:
+		var bad := 0
 		var missed := 0
-		for k in 60:
-			var p := Chess.from_fen("3rk3/8/8/8/3Q4/8/8/4K3 b - - 0 1")
-			if Chess.uci(bot.choose(p)) != "d8d4":
+		for k in 40:
+			var a := Chess.uci(Bot.new(lvl, "", 900 + k).choose(Chess.from_fen(PABLO_A)))
+			var b := Chess.uci(Bot.new(lvl, "", 900 + k).choose(Chess.from_fen(PABLO_B)))
+			if a == "c2c4" or b == "f2f4":
+				bad += 1
+			if Chess.uci(Bot.new(lvl, "", 900 + k).choose(Chess.from_fen(QUEEN_FREE))) != "d8d4":
 				missed += 1
-		_ok(missed == 0, "Medio %d: no se le escapa la dama gratis (%d de 60)" % [sub, missed])
-		# 3) Sin nada en juego, el azar sigue eligiendo jugadas distintas (no se vuelve perfecto).
+		_ok(bad == 0, "%s: ni c4 ni f4 en la partida de Pablo (%d de 40)" % [Bot.level_name(lvl), bad])
+		_ok(missed == 0, "%s: no se le escapa la dama gratis (%d de 40)" % [Bot.level_name(lvl), missed])
+	# 3) Sin nada en juego siguen variando (no se vuelven una máquina que repite la misma partida).
+	for lvl: int in [medio1, medio2]:
 		var seen := {}
 		for k in 40:
-			seen[bot.choose(Chess.from_fen(Board3D.START_FEN))] = true
-		_ok(seen.size() >= 5, "Medio %d: en la salida sigue variando (%d jugadas distintas)" % [sub, seen.size()])
-	# Los niveles fáciles no cambian: pueden seguir despistándose.
-	var easy := _level("Fácil", 3)
-	_ok(int(Bot.LEVELS[easy].get("guard", 0)) == 0, "Fácil 3 sigue sin protección")
+			seen[Bot.new(lvl, "", 300 + k).choose(Chess.from_fen(Board3D.START_FEN))] = true
+		_ok(seen.size() >= 4, "%s: en la salida sigue variando (%d jugadas distintas)" % [Bot.level_name(lvl), seen.size()])
+	# 4) Los despistes con tope: con el azar forzado al 100 %, Fácil 4 no deja la dama a tiro ni se salta una dama
+	#    gratis; Fácil 3 tampoco (una dama por un peón pasa de su tope). Fácil 2, sin tope, sí puede.
+	for sub: int in [4, 3, 2]:
+		var lvl := _level("Fácil", sub)
+		var forced: Dictionary = (Bot.LEVELS[lvl] as Dictionary).duplicate()
+		forced["random"] = 1.0
+		var w1 := _worst(lvl, QUEEN_HIT, 60, forced)
+		var w2 := _worst(lvl, QUEEN_FREE, 60, forced)
+		var cap := int(forced.get("guard", 0))
+		if cap > 0:
+			_ok(int(w1[0]) <= cap and int(w2[0]) <= cap, "Fácil %d: sus despistes no pasan de %d (peor: %d y %d)" % [sub, cap, int(w1[0]), int(w2[0])])
+		else:
+			_ok(int(w1[0]) > 550 or int(w2[0]) > 550, "Fácil %d: sin tope, un despiste puede costar la dama (peor: %d y %d)" % [sub, int(w1[0]), int(w2[0])])
+	# 5) Cada nivel acaba su profundidad aunque el tiempo de pensar sea mínimo (antes, en un móvil lento, cortaba el
+	#    reloj y el nivel jugaba a menos profundidad de la medida). Con el reloj de la partida apurado, sí se corta.
+	for lvl: int in [_level("Fácil", 4), medio1, medio2, medio3, dificil1, _level("Difícil", 2), 4]:
+		var slow: Dictionary = (Bot.LEVELS[lvl] as Dictionary).duplicate()
+		slow["think"] = 0.001
+		var bot := Bot.new(lvl, "", 5)
+		bot.params = slow
+		bot.choose(Chess.from_fen(PABLO_B))
+		var sure := int(slow.get("sure", slow["depth"]))
+		_ok(int(bot.last.get("depth", 0)) == sure, "%s: acaba su profundidad (%d) aunque el tiempo de pensar sea mínimo (%d ms)" % [Bot.level_name(lvl), sure, int(bot.last.get("ms", 0))])
+	var hurried := Bot.new(dificil1, "", 5)
+	hurried.time_cap = 0.02
+	hurried.choose(Chess.from_fen(PABLO_B))
+	_ok(int(hurried.last.get("depth", 9)) < 4, "con el reloj apurado manda el reloj: Difícil 1 se queda en profundidad %d" % int(hurried.last.get("depth", 9)))
+	# 6) Misma semilla, misma partida (sin depender de lo rápido que vaya el aparato).
+	var lines: Array = []
+	for round in 2:
+		var bots := [Bot.new(medio2, "", 41), Bot.new(medio1, "", 42)]
+		var pos := Chess.from_fen(Board3D.START_FEN)
+		var line := ""
+		for ply in 16:
+			var m: int = (bots[pos.turn] as Bot).choose(pos)
+			line += Chess.uci(m) + " "
+			pos.apply(m)
+		lines.append(line)
+	_ok(lines[0] == lines[1], "misma semilla, misma partida (%s)" % str(lines[0]).substr(0, 40))
+	# 7) Un sacrificio que la búsqueda entera ve bueno se sigue jugando: Txd5 entrega la torre por un caballo (a la
+	#    vista regala 200), pero tras Dxd5 viene Ce7+, que gana la dama. Medio 3 y Difícil 1 lo calculan; Medio 1 y
+	#    Medio 2, que no ven más allá de la respuesta, no (y juegan una tranquila: tampoco regalan nada).
+	for lvl: int in [medio3, dificil1]:
+		var sac := Bot.new(lvl, "", 1)
+		var sac_pos := Chess.from_fen(SACRIFICE_FEN)
+		var sm := sac.choose(sac_pos)
+		_ok(Chess.uci(sm) == SACRIFICE_MOVE and bool(sac.last.get("sacrifice", false)), "%s: el sacrificio que gana se juega (%s, a la vista regala %d)" % [Bot.level_name(lvl), Chess.uci(sm), _seen_loss(sac_pos, sm)])
+	for lvl: int in [medio1, medio2]:
+		var shy := Bot.new(lvl, "", 1)
+		var shy_pos := Chess.from_fen(SACRIFICE_FEN)
+		var shy_m := shy.choose(shy_pos)
+		_ok(Chess.uci(shy_m) != SACRIFICE_MOVE and _seen_loss(shy_pos, shy_m) <= 60, "%s no lo ve y juega una tranquila (%s)" % [Bot.level_name(lvl), Chess.uci(shy_m)])
+	# 8) La escalera de «Medio»: cada escalón calcula una jugada más que el anterior, y «Difícil 1», cuatro.
+	_ok(int(Bot.LEVELS[medio1]["depth"]) == 1 and int(Bot.LEVELS[medio2]["depth"]) == 2 and int(Bot.LEVELS[medio3]["depth"]) == 3 and int(Bot.LEVELS[dificil1]["depth"]) == 4,
+		"Medio 1, 2 y 3 calculan una, dos y tres jugadas; Difícil 1, cuatro")
 	print("TODO OK" if fallos == 0 else "HAY FALLOS: %d" % fallos)
 	quit(1 if fallos > 0 else 0)
+
+
+## Una posición donde la mejor jugada regala material a la vista y lo recupera con creces dos jugadas después:
+## 1. Txd5! Dxd5 2. Ce7+ y 3. Cxd5. Comprobada con Stockfish 18 (3 dic 2026): Txd5 +4,8; la siguiente, +0,7.
+const SACRIFICE_FEN := "5rk1/pp3ppp/2q5/3n1N2/8/7P/PP3PP1/Q2R2K1 w - - 0 1"
+const SACRIFICE_MOVE := "d1d5"

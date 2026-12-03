@@ -50,6 +50,20 @@ func _init() -> void:
 	GameLog.add(glog, {"fecha": 3000, "tipo": "online", "rival_id": "u9", "rival_nombre": "Eva", "color": 1, "resultado": 0, "motivo": "", "inicio": "", "jugadas": ["e2e4"], "rival_juego": {"r": 1700, "rd": 90, "n": 12}}, {})
 	GameLog.add(glog, {"fecha": 3100, "tipo": "online", "rival_id": "u8", "rival_nombre": "Leo", "color": 1, "resultado": 1, "motivo": "", "inicio": "", "jugadas": ["e2e4"]}, {})
 	_ok(int(GameLog.game_rating(glog, levels)["n"]) == 7, "online cuenta si el rival enseñó su nivel de juego")
+	# Volver a medir (o cambiar) un nivel no mueve lo ya jugado: las partidas de antes cuentan por la fuerza medida de
+	# entonces («elo0») y las nuevas llevan guardada la del día («rival_elo»).
+	var old_game := {"fecha": 10, "tipo": "ordenador", "rival_id": "bot:1", "rival_nombre": "B", "color": 0, "resultado": 1, "motivo": "", "inicio": "", "jugadas": ["e2e4"]}
+	var then_log := {"partidas": [old_game.duplicate()], "rivales": {}}
+	var before := float(GameLog.game_rating(then_log, [{"name": "A"}, {"name": "B", "elo": 1200.0, "rd": 40.0}])["r"])
+	var remeasured := [{"name": "A"}, {"name": "B", "elo": 1400.0, "rd": 50.0, "elo0": 1200.0, "rd0": 40.0}]
+	_ok(is_equal_approx(float(GameLog.game_rating(then_log, remeasured)["r"]), before), "una partida de antes cuenta por la fuerza que tenía el nivel entonces")
+	var new_game := old_game.duplicate()
+	new_game["rival_elo"] = 1400.0
+	new_game["rival_rd"] = 50.0
+	var now_log := {"partidas": [new_game], "rivales": {}}
+	var want := float(GameLog.game_rating(then_log, [{"name": "A"}, {"name": "B", "elo": 1400.0, "rd": 50.0}])["r"])
+	_ok(is_equal_approx(float(GameLog.game_rating(now_log, [{"name": "A"}, {"name": "B", "elo": 1999.0, "rd": 99.0}])["r"]), want) and want > before,
+		"una partida nueva cuenta por la fuerza guardada con ella, aunque el nivel cambie después")
 	# Nombres
 	_ok(GameLog.name_problem("Penélope") == "", "Penélope vale")
 	_ok(GameLog.name_problem("Pablo_88") == "", "con números y guion bajo")

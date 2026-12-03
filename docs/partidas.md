@@ -14,6 +14,10 @@ cada grupo de lecciones, acorde a lo aprendido.
   peones (doblados, aislados, pasados), torres en columnas abiertas, pareja de alfiles y refugio del rey.
   «Medio» calcula ahora hasta 4 jugadas (antes 2); en partidas de prueba gana a «Fácil» y «Difícil» le gana o
   hace tablas.
+- **Cómo se equivoca cada nivel (3 dic, tras ver Pablo que «Medio 2» regalaba un peón y un caballo en dos
+  jugadas):** `docs/errores-rival.md`. Desde «Medio 1» ningún nivel regala material a la vista (una pieza a tiro,
+  una atacada sin retirar, una captura gratis sin hacer); los tres «Medio» calculan una, dos y tres jugadas, y
+  «Difícil», cuatro o más. Cada nivel acaba siempre su profundidad: en un móvil lento tarda más, no juega peor.
 - Cinco niveles: Muy fácil, Fácil, Medio, Difícil y Muy difícil. Cambian la profundidad, un ruido fijo por jugada
   (errores «humanos», no temblor) y la probabilidad de jugar al azar. Todos dan el mate en una si lo tienen.
 - **La fuerza no está medida contra jugadores reales.** Es un rival para principiantes y aficionados; el nivel más
