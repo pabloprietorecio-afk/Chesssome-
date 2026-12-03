@@ -23,7 +23,7 @@ import java.util.concurrent.Executors;
  * librerías nativas) y se habla con él por UCI, como cualquier interfaz de ajedrez: posición, «go movetime» y se lee
  * la última línea «info» antes de «bestmove».
  * Desde GDScript: Engine.get_singleton("MotorStockfish") (lo usa core/local_engine.gd). Señal: analisis(id, datos),
- * datos en texto «clave=valor» separados por «;» (move, depth, cp o mate desde el bando que mueve, pv).
+ * datos en texto «clave=valor» separados por «;» (move, depth, cp o mate desde el bando que mueve, nodes, pv).
  */
 public class MotorStockfish extends GodotPlugin {
 	private static final String BINARY = "libstockfish.so";
@@ -31,6 +31,9 @@ public class MotorStockfish extends GodotPlugin {
 	private Process process;
 	private BufferedReader out;
 	private Writer in;
+	/** Hilos del análisis (tutor, pistas, «Experto 4») y hilos con los que está configurado el motor ahora. */
+	private int cores = 1;
+	private int threads = 0;
 
 	public MotorStockfish(Godot godot) {
 		super(godot);
@@ -67,7 +70,7 @@ public class MotorStockfish extends GodotPlugin {
 		worker.execute(() -> {
 			String result;
 			try {
-				result = run(fen, millis, 0);
+				result = run(fen, millis, 0, 0);
 			} catch (Exception e) {
 				shutdown();
 				result = "error=" + e.getClass().getSimpleName();
@@ -80,13 +83,36 @@ public class MotorStockfish extends GodotPlugin {
 	/**
 	 * Juega como rival: la jugada elegida en `millis` ms con la fuerza limitada a `elo` (UCI_LimitStrength y UCI_Elo,
 	 * de 1320 a 3190 en Stockfish) o sin límite con `elo` 0. Llega por la misma señal «analisis» (move=…).
+	 * Desde el 3 dic 2026 la app solo lo usa con `elo` 0 («Experto 4»): el modo de fuerza limitada de Stockfish elige
+	 * adrede jugadas peores, también las evidentes (docs/errores-rival.md). Los demás escalones van por play_nodes.
 	 */
 	@UsedByGodot
 	public void play(final int id, final String fen, final int millis, final int elo) {
 		worker.execute(() -> {
 			String result;
 			try {
-				result = run(fen, millis, elo);
+				result = run(fen, millis, elo, 0);
+			} catch (Exception e) {
+				shutdown();
+				result = "error=" + e.getClass().getSimpleName();
+			}
+			final String r = result;
+			runOnRenderThread(() -> emitSignal("analisis", id, r));
+		});
+	}
+
+	/**
+	 * Juega como rival a toda fuerza, pero con el cálculo cortado en `nodes` posiciones (y, como mucho, `millis` ms):
+	 * no regala nada adrede y solo se equivoca por no calcular más lejos. Antes se vacía la memoria del motor, para
+	 * que no aproveche lo que dejaron calculado el tutor o la jugada anterior (jugaría mucho más fuerte de lo medido).
+	 * Llega por la misma señal «analisis» (move=…).
+	 */
+	@UsedByGodot
+	public void play_nodes(final int id, final String fen, final int millis, final int nodes) {
+		worker.execute(() -> {
+			String result;
+			try {
+				result = run(fen, millis, 0, Math.max(1, nodes));
 			} catch (Exception e) {
 				shutdown();
 				result = "error=" + e.getClass().getSimpleName();
@@ -120,24 +146,41 @@ public class MotorStockfish extends GodotPlugin {
 		send("uci");
 		waitFor("uciok");
 		// Poco: es un móvil, y la app juega a la vez.
-		int cores = Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() - 1));
+		cores = Math.max(1, Math.min(2, Runtime.getRuntime().availableProcessors() - 1));
 		send("setoption name Threads value " + cores);
+		threads = cores;
 		send("setoption name Hash value 32");
 		send("isready");
 		waitFor("readyok");
 	}
 
-	private String run(String fen, int millis, int elo) throws Exception {
+	private String run(String fen, int millis, int elo, int nodes) throws Exception {
 		if (process == null || !process.isAlive()) start();
-		// El análisis (tutor, pistas) siempre a toda fuerza; el rival, con su Elo.
+		// El análisis (tutor, pistas) siempre a toda fuerza; el rival, con su Elo o con su límite de nodos.
 		if (elo > 0) {
 			send("setoption name UCI_LimitStrength value true");
 			send("setoption name UCI_Elo value " + Math.max(1320, Math.min(3190, elo)));
 		} else {
 			send("setoption name UCI_LimitStrength value false");
 		}
+		// El rival cortado por nodos piensa con un solo hilo. Con más, Stockfish solo vigila la cuenta en el hilo
+		// principal y los demás se pasan del límite (medido el 3 dic 2026 con Stockfish 18: límite 200 y 4 hilos, 2.000
+		// nodos de mediana y hasta 12.000): jugaría más fuerte de lo medido, y distinto en cada móvil.
+		int want = nodes > 0 ? 1 : cores;
+		if (want != threads) {
+			send("setoption name Threads value " + want);
+			threads = want;
+			send("isready");
+			waitFor("readyok");
+		}
+		if (nodes > 0) {
+			send("ucinewgame");
+			send("isready");
+			waitFor("readyok");
+		}
 		send("position fen " + fen);
-		send("go movetime " + Math.max(50, Math.min(millis, 5000)));
+		int ms = Math.max(50, Math.min(millis, 5000));
+		send(nodes > 0 ? "go nodes " + nodes + " movetime " + ms : "go movetime " + ms);
 		String last = "";
 		String line;
 		while ((line = out.readLine()) != null) {
@@ -157,6 +200,7 @@ public class MotorStockfish extends GodotPlugin {
 		String[] t = info.split(" ");
 		for (int i = 0; i < t.length; i++) {
 			if (t[i].equals("depth") && i + 1 < t.length) r.append(";depth=").append(t[i + 1]);
+			if (t[i].equals("nodes") && i + 1 < t.length) r.append(";nodes=").append(t[i + 1]);
 			if (t[i].equals("score") && i + 2 < t.length) r.append(";").append(t[i + 1]).append("=").append(t[i + 2]);
 			if (t[i].equals("pv")) {
 				r.append(";pv=");

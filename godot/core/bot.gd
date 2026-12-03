@@ -79,14 +79,21 @@ const LEVELS := [
 	# «Difícil 1» (3 dic): el «Medio 3» de antes (profundidad 4 con un poco de ruido), para que no haya un salto
 	# demasiado grande entre Medio 3 y Difícil 2. Antes era profundidad 4 sin ruido.
 	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1675.0, "rd": 47.5, "elo0": 1733.0, "rd0": 42.0},
-	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/), con la fuerza
-	# limitada por UCI_Elo («sf_elo»; 0 = sin límite). Es la misma escala con la que se midieron los niveles de arriba
-	# (Stockfish con UCI_Elo, 60 s + 0,6 s), pero en el móvil piensa «think» segundos por jugada y no está medido en
-	# la app: de ahí el rd grande. El último, sin límite, no tiene «elo» y no cuenta para el nivel de juego. Sin
-	# Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los ofrece (demo.gd, _level_groups).
-	{"name": "Experto", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_elo": 2100, "elo": 2100.0, "rd": 100.0},
-	{"name": "Experto", "sub": 2, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_elo": 2400, "elo": 2400.0, "rd": 100.0},
-	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_elo": 2700, "elo": 2700.0, "rd": 100.0},
+	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/). Desde el 3 dic
+	# («Rehazlo como propones») los escalones 1 a 3 ya no usan su modo de fuerza limitada (UCI_Elo), que elige adrede
+	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba el 12 % de las jugadas únicas a la vista): juegan
+	# a toda fuerza con el cálculo cortado en «sf_nodes» posiciones por jugada (con un vaivén del 80 al 125 %, un
+	# solo hilo y la memoria del motor vacía). No regalan nada; se equivocan por no ver lo bastante lejos, y juegan
+	# igual en un móvil lento que en uno rápido. Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos
+	# le hacen 7,5 de 10 a «Muy difícil» (200 no le ganaban) y salen en 2470–2518 contra el modo UCI_Elo; 2.000, en
+	# 2749–2818; 6.000, en 3028–3059. «sf_elo» y «elo» (2200, 2500, 2800; «rd» 150) son una estimación gruesa, entre
+	# lo que sale contra «Muy difícil» (2110 el primero) y lo que sale contra UCI_Elo: no es Elo FIDE, y en el móvil
+	# juega Stockfish 19. El último, sin límite (piensa «think» segundos), no tiene «elo» y no cuenta para el nivel
+	# de juego. Sin Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los ofrece (demo.gd,
+	# _level_groups).
+	{"name": "Experto", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 600, "sf_elo": 2200, "elo": 2200.0, "rd": 150.0},
+	{"name": "Experto", "sub": 2, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 2000, "sf_elo": 2500, "elo": 2500.0, "rd": 150.0},
+	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_nodes": 6000, "sf_elo": 2800, "elo": 2800.0, "rd": 150.0},
 	{"name": "Experto", "sub": 4, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_elo": 0},
 ]
 ## Los grupos, de más fácil a más difícil. Los cinco primeros son del rival de la app; «Experto» es Stockfish
@@ -101,9 +108,43 @@ static func uses_stockfish(lvl: int) -> bool:
 	return lvl >= 0 and lvl < LEVELS.size() and (LEVELS[lvl] as Dictionary).has("sf_elo")
 
 
-## Elo de Stockfish del nivel (0 = sin límite).
+## Elo de Stockfish del nivel (0 = sin límite): la etiqueta de su fuerza, con la que se reparten los rivales del
+## campeonato del hotel. Desde el 3 dic ya no es el UCI_Elo con el que juega (ver sf_nodes).
 static func sf_elo(lvl: int) -> int:
 	return int((LEVELS[clampi(lvl, 0, LEVELS.size() - 1)] as Dictionary).get("sf_elo", 0))
+
+
+## Posiciones (nodos) que Stockfish puede calcular por jugada en el nivel (0 = sin límite: lo que dé su tiempo).
+static func sf_nodes(lvl: int) -> int:
+	return int((LEVELS[clampi(lvl, 0, LEVELS.size() - 1)] as Dictionary).get("sf_nodes", 0))
+
+
+## La primera jugada de «Experto» (3 dic): con el cálculo cortado, Stockfish abriría casi siempre igual (1.e4). En la
+## salida y ante las cuatro primeras jugadas más habituales se elige al azar entre las de siempre, con su peso. Todas
+## quedan a menos de 0,2 peones de la mejor para Stockfish 18 a profundidad 20. Clave: las piezas y el turno.
+const SF_FIRST := {
+	"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w": [["e2e4", 4], ["d2d4", 4], ["c2c4", 1], ["g1f3", 1]],
+	"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b": [["e7e5", 4], ["c7c5", 3], ["e7e6", 2], ["c7c6", 1]],
+	"rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b": [["d7d5", 1], ["g8f6", 1]],
+	"rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b": [["e7e5", 2], ["g8f6", 2], ["c7c5", 1]],
+	"rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b": [["d7d5", 1], ["g8f6", 1]],
+}
+
+
+## Jugada (UCI) con la que «Experto» abre en `pos`, o "" si ya no toca (entonces decide Stockfish).
+static func sf_first_move(pos: Chess, rng: RandomNumberGenerator) -> String:
+	var options: Array = SF_FIRST.get(" ".join(pos.fen().split(" ").slice(0, 2)), [])
+	var total := 0
+	for o: Array in options:
+		total += int(o[1])
+	if total <= 0:
+		return ""
+	var pick := rng.randi() % total
+	for o: Array in options:
+		pick -= int(o[1])
+		if pick < 0:
+			return str(o[0])
+	return ""
 
 
 ## Índices de los niveles de un grupo, del escalón más fácil al más difícil.

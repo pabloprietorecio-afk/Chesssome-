@@ -120,43 +120,120 @@ nivel), ni f4 en la siguiente (`test_bot_guard.gd`).
 
 ## El nivel «Experto»
 
-Pablo (3 dic): «Ya dudo de que el nivel experto lo sea de verdad. Y no sé cómo comprobarlo.»
+Pablo (3 dic): «Ya dudo de que el nivel experto lo sea de verdad. Y no sé cómo comprobarlo.» Tenía razón en dudar:
+los escalones 1 y 2 regalaban jugadas evidentes. Decisión de Pablo el mismo día: «Rehazlo como propones».
 
-- **Qué es.** Los escalones 1, 2 y 3 son Stockfish 19 con `UCI_LimitStrength` y `UCI_Elo` 2100, 2400 y 2700; el 4,
-  Stockfish sin límite. Según la propia documentación de Stockfish, ese modo lo hace jugar peor «eligiendo
-  adrede jugadas subóptimas»: saca al menos cuatro candidatas y les suma un empujón al azar, mayor cuanto más
-  bajo el nivel, y elige en la profundidad 1 + nivel. Con su fórmula (`src/search.h`, etiqueta `sf_19`), 2100 es
-  nivel 4,6 (elige en profundidad 5), 2400 es 6,1 (profundidad 7) y 2700 es 8,9 (profundidad 9).
-- **Medido** (3 dic, Stockfish 18, mismo mecanismo; 60 posiciones de partidas del rival en las que una sola jugada
-  es buena: la segunda es 2,5 peones peor o más, confirmado a profundidad 20; con los tiempos de la app):
+### Qué era y qué fallaba
 
-  | | Falla la única jugada buena |
-  |---|---|
-  | Experto 1 (2100, 1,5 s) | 9 de 120 (7,5 %) |
-  | Experto 2 (2400, 1,5 s) | 4 de 120 (3,3 %) |
-  | Experto 3 (2700, 2 s) | 0 de 120 |
-  | Experto 4 (sin límite, 2 s) | 0 de 60 |
-  | Sin límite, cortado en 3.000 nodos | 0 de 60 |
-  | Sin límite, cortado en 300 nodos | 3 de 60 (5 %) |
+Los escalones 1, 2 y 3 eran Stockfish 19 con `UCI_LimitStrength` y `UCI_Elo` 2100, 2400 y 2700; el 4, Stockfish
+sin límite. Según la propia documentación de Stockfish, ese modo lo hace jugar peor «eligiendo adrede jugadas
+subóptimas»: saca al menos cuatro candidatas, les suma un empujón al azar (mayor cuanto más bajo el nivel) y elige
+en la profundidad 1 + nivel. Con su fórmula (`src/search.h`, etiqueta `sf_19`), 2100 es nivel 4,6 (elige en
+profundidad 5), 2400 es 6,1 (profundidad 7) y 2700 es 8,9 (profundidad 9).
 
-  Es decir: «Experto 1» y «Experto 2» sí cometen errores gruesos a propósito (no comerse una pieza, no retirar la
-  atacada), cosa que no hace un jugador experto. «Experto 3» no falló ninguna de estas, aunque por diseño sigue
-  eligiendo a veces jugadas algo peores. «Experto 4» es Stockfish entero.
-- **Lo que no se puede comprobar desde aquí:** que en un móvil concreto Stockfish arranque y conteste. Si falla, la
-  app pone a jugar al rival propio sin avisar. Desde el 3 dic se ve al pie de Opciones:
-  `Stockfish: OK (d21) · 34/34` = responde, llega a profundidad 21 en 0,3 s y ha contestado 34 de las 34 jugadas de
-  «Experto» de la sesión; `Stockfish: ✗` = no responde.
-- **Propuesta (sin hacer, a decidir por Pablo):** que «Experto» no use el modo de errores adrede, sino Stockfish a
-  toda fuerza con el cálculo limitado (nodos), que no regala nada y se equivoca solo por no ver lo bastante lejos.
-  Hay que medir qué límites dan cuatro escalones bien separados y tocar el complemento de Android
-  (`android_motor/MotorStockfish.java`), que solo se puede probar en un móvil.
+Medido el 3 dic con Stockfish 18 (mismo mecanismo; un hilo; la memoria del motor vacía en cada posición) sobre 60
+posiciones de partidas del rival en las que una sola jugada es buena (la segunda es 2,5 peones peor o más,
+confirmado a profundidad 20): 55 «a la vista» (Stockfish la encuentra calculando una o dos jugadas: comerse una
+pieza, retirar la atacada, recapturar) y 5 «de calcular» (hacen falta de tres a cinco).
+
+| | Falla una jugada única a la vista | Falla una de calcular |
+|---|---|---|
+| Experto 1 de antes (UCI_Elo 2100) | 40 a 42 de 330 (12–13 %) | 10 a 12 de 30 |
+| Experto 2 de antes (UCI_Elo 2400) | 14 a 16 de 330 (4–5 %) | 7 a 11 de 30 |
+| Experto 3 de antes (UCI_Elo 2700) | 0 a 2 de 330 (0–0,6 %) | 0 a 1 de 30 |
+| **Experto 1 ahora** (600 nodos) | **0 de 440** | 18 de 40 |
+| **Experto 2 ahora** (2.000 nodos) | **0 de 440** | 0 de 40 |
+| **Experto 3 ahora** (6.000 nodos) | **0 de 440** | 0 de 40 |
+
+Los de antes tienen azar y bailan de una medida a otra (las cifras son de tres); los de ahora salen siempre igual.
+Se repite con `python3 -I tools/calibrar/experto/unicas.py /ruta/a/stockfish` (las 60 posiciones van en
+`unicas.json`). La primera versión de este documento daba 7,5 %, 3,3 % y 0 para los de antes: estaba medida
+repitiendo posiciones sin vaciar la memoria del motor, que le ayudaba. La de esta tabla es la buena, y es peor.
+
+### Qué es ahora
+
+- **Experto 1, 2 y 3: Stockfish a toda fuerza con el cálculo cortado** en 600, 2.000 y 6.000 posiciones («nodos»)
+  por jugada, con un vaivén del 80 al 125 % para que no repita partida (`"sf_nodes"` en `Bot.LEVELS`,
+  `LocalEngine.play_nodes`). No elige nada peor adrede: juega siempre lo mejor que ve, y se equivoca solo por no
+  ver más lejos. La fuerza ya no depende de lo rápido que sea el móvil (los nodos son los mismos en todos).
+- **Experto 4: Stockfish sin límite** (2 s por jugada), como antes. No cuenta para el nivel de juego.
+- **Un solo hilo y la memoria vacía** antes de cada jugada cortada. Con más de un hilo Stockfish solo vigila la
+  cuenta de nodos en el hilo principal y los demás se pasan (medido: límite 200, con 2 hilos hasta 6.000 nodos; con
+  4 hilos, 2.000 de mediana y hasta 12.000); y con la memoria llena aprovecharía el análisis que el tutor acaba de
+  hacer de esa misma posición. En los dos casos jugaría mucho más fuerte de lo medido y distinto en cada móvil.
+- **La primera jugada, variada** (`Bot.SF_FIRST`): cortado, Stockfish abriría casi siempre igual. Con blancas elige
+  entre e4, d4, c4 y Cf3; ante esas cuatro, entre las defensas de siempre (a 1.e4: e5, c5, e6, c6…). Todas quedan a
+  menos de 0,2 peones de la mejor para Stockfish 18 a profundidad 20. Desde la segunda jugada decide Stockfish.
+
+### Cuánto juegan (medido el 3 dic, Stockfish 18, un hilo)
+
+Partidas contra el modo UCI_Elo del propio Stockfish (50 por emparejamiento, 20 aperturas, colores alternos;
+`tools/calibrar/experto/partidas_sf.py`, resultados en `resultados-3dic.txt`):
+
+| Nodos | Contra | Puntos | Diferencia | Sale |
+|---|---|---|---|---|
+| 200 | UCI_Elo 2100 | 30 de 50 | +70 | 2170 |
+| 200 | UCI_Elo 2400 | 15,5 de 50 | −139 | 2261 |
+| **600** | UCI_Elo 2400 | 30 de 50 | +70 | 2470 |
+| **600** | UCI_Elo 2700 | 13 de 50 | −182 | 2518 |
+| **2.000** | UCI_Elo 2700 | 28,5 de 50 | +49 | 2749 |
+| **2.000** | UCI_Elo 3000 | 13 de 50 | −182 | 2818 |
+| **6.000** | UCI_Elo 3000 | 27 de 50 | +28 | 3028 |
+| **6.000** | UCI_Elo 3190 (el máximo) | 16 de 50 | −131 | 3059 |
+
+Entre ellos: 600 contra 200, 38 de 50; 2.000 contra 600, 47,5 de 50; 6.000 contra 2.000, 41 de 50.
+
+Y contra «Muy difícil», el rival más fuerte de la app (con sus 5 s por jugada, en el servidor de pruebas;
+`tests/calibrar.gd --a 4 --b sfn:N`; las partidas de más de 80 jugadas cuentan como tablas):
+
+| Nodos | Puntos de Stockfish | |
+|---|---|---|
+| 200 | 2 de 5 (0 ganadas, 4 tablas, 1 perdida) | No supera a «Muy difícil»: descartado como «Experto 1» |
+| **600** | **7,5 de 10** (6 ganadas, 3 tablas, 1 perdida) | Unos 190 puntos de Elo por encima, con solo 10 partidas |
+
+Por eso «Experto 1» son 600 nodos y no 200, aunque 200 ya no fallaba ninguna jugada a la vista: contra el modo
+UCI_Elo salía 2200, pero «Muy difícil» (que en sus 5 s revisa todas las jugadas hasta 4–6 de profundidad, sin
+descartar ninguna a ojo) le aguantaba.
+
+**La etiqueta de Elo** (`"sf_elo"` y `"elo"`: 2200, 2500 y 2800, con margen `rd` 150) es una estimación gruesa, a
+propósito por debajo de lo que sale contra el modo UCI_Elo (2500, 2800 y 3050): contra «Muy difícil» (1920 en la
+escala de la app) los 600 nodos salen en 2110. Las dos medidas no casan porque son estilos distintos (el
+Elo entre programas no es transitivo), y ninguna es Elo FIDE. Sirve para el nivel de juego del jugador y para
+repartir a los rivales del hotel (`Campeonato.level_for`): Viktor juega con «Experto 3»; Mariana, Arjun, Sophie y
+Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1».
+
+### Cómo se comprueba
+
+- `tests/test_stockfish_app.gd` (en la CI, con un Stockfish simulado): cada escalón pide sus nodos, el 4 va sin
+  límite, la primera jugada sale del libro sin preguntar al motor y el pie de Opciones.
+- `tests/test_stockfish_real.gd` (a mano, con un Stockfish de verdad: `ACW_STOCKFISH=/ruta/stockfish`): no falla
+  jugadas evidentes, no se pasa de sus nodos con el análisis a dos hilos, juega lo mismo tras un análisis que con el
+  motor recién abierto y el análisis sigue a toda fuerza. Quitando el paso a un hilo, falla (comprobado).
+- `android_motor/pruebas/probar.sh /ruta/stockfish`: lo mismo ejecutando de verdad el complemento de Android
+  (`MotorStockfish.java`) en un PC. Es lo más cerca del móvil que se puede llegar sin móvil.
+- **En el móvil** (lo único que no se puede comprobar desde aquí): al pie de Opciones,
+  `Stockfish: OK (d21) · 34/34 · n=612` = responde, llega a profundidad 21 en 0,3 s, ha contestado 34 de las 34
+  jugadas de «Experto» de la sesión y en la última jugada cortada calculó 612 posiciones (cerca de las de su
+  escalón). `Stockfish: ✗` = no responde; si `n` sale muy por encima de los nodos del escalón, el corte no funciona
+  en ese aparato.
+
+### Lo que queda sin saber
+
+- Todo está medido con Stockfish 18 en un servidor; en el móvil va Stockfish 19 (otra red neuronal): la fuerza con
+  los mismos nodos puede variar algo. Nada se ha probado en un móvil.
+- «Experto 1» todavía falla jugadas únicas que piden calcular de tres a cinco jugadas (18 de 40): es lo que lo hace
+  ganable. No regala nada a la vista.
+- Contra personas no hay ninguna medida: un programa que calcula poco pero valora muy bien se le puede hacer más
+  duro o más blando a una persona que lo que dicen estas partidas entre programas.
 
 ## Pendiente
 
 1. **Volver a medir la escalera entera** con el flujo de GitHub (con el repositorio público no gasta minutos). El
    Elo de los seis niveles cambiados es provisional (`docs/calibracion-rival.md`). Tandas:
    `[{"a":5,"b":"6","n":40},{"a":6,"b":"0","n":40},{"a":0,"b":"7","n":40},{"a":7,"b":"8","n":32},{"a":8,"b":"9","n":32},{"a":9,"b":"1","n":32},{"a":1,"b":"10","n":32},{"a":10,"b":"11","n":32},{"a":11,"b":"2","n":32},{"a":2,"b":"12","n":32},{"a":12,"b":"3","n":24},{"a":3,"b":"4","n":24},{"a":1,"b":"sf:1320","n":24},{"a":10,"b":"sf:1320","n":24},{"a":11,"b":"sf:1320","n":24},{"a":2,"b":"sf:1320","n":24},{"a":2,"b":"sf:1600","n":24},{"a":12,"b":"sf:1320","n":24},{"a":12,"b":"sf:1600","n":24},{"a":3,"b":"sf:1600","n":24},{"a":4,"b":"sf:1600","n":24},{"a":4,"b":"sf:2000","n":24}]`
-2. **«Experto»**: la propuesta de arriba.
+2. **«Experto»**: medir «Experto» 1 a 3 con Stockfish 19 (el del móvil) y con más partidas contra «Muy difícil»
+   (`tests/calibrar.gd --b sfn:600`, `sfn:2000`, `sfn:6000`; el flujo `calibrar-bot.yml` usa el Stockfish del
+   sistema, que es más antiguo: habría que bajarle el 19).
 3. **Las aperturas del rival.** No es un error de material, pero se ve raro: su evaluación valora 1.e4 igual que
    1.f4 y peor que 1.a4 (en la posición inicial, a profundidad 2: Cc3 y Cf3, 0; Ca3 y Ch3, −16; a4 y h4, −31;
    e4, d4 y f4, −37), y el ruido de los niveles bajos y medios hace el resto. En la partida de Pablo, «Medio 2»

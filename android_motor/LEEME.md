@@ -26,8 +26,34 @@ antes de publicar):
 
 ## Más allá del tutor (22 nov)
 
-- **Rival «Experto»** (core/bot.gd, niveles 13–16): `play(id, fen, millis, elo)` juega con `UCI_LimitStrength` y
-  `UCI_Elo` (2100, 2400, 2700; 0 = sin límite). Solo se ofrece si Stockfish está en el móvil y fuera de Kids y War Chess.
+- **Rival «Experto»** (core/bot.gd, niveles 13–16). Solo se ofrece si Stockfish está en el móvil y fuera de Kids y
+  War Chess. Desde el 3 dic 2026 (`docs/errores-rival.md`):
+  - «Experto» 1, 2 y 3: `play_nodes(id, fen, millis, nodes)`, Stockfish **a toda fuerza con el cálculo cortado** en
+    600, 2.000 y 6.000 posiciones por jugada (con un vaivén del 80 al 125 %). Antes de cada una se pasa a **un solo
+    hilo** y se vacía la memoria del motor (`ucinewgame`): con más hilos Stockfish se pasa del límite (con 4 hilos y
+    límite 200 gastaba 2.000 nodos de mediana y hasta 12.000) y con la memoria llena aprovecharía el análisis del
+    tutor; en los dos casos jugaría más fuerte de lo medido y distinto en cada móvil. Así la fuerza no depende de
+    lo rápido que sea el móvil.
+  - «Experto 4»: `play(id, fen, millis, 0)`, sin límite (2 s).
+  - `play(id, fen, millis, elo)` con `elo` > 0 (`UCI_LimitStrength` y `UCI_Elo`) sigue en el complemento, pero la
+    app ya no lo usa: ese modo elige adrede jugadas peores, también las evidentes.
 - **«Pista»**: la mejor jugada de Stockfish (600 ms); sin él, la del rival «Medio» de la app.
 - **Análisis de la partida**: cada posición una vez (500 ms) y la nota por la caída de la probabilidad de ganar,
   con los umbrales de chess.com, como el tutor (GameDetail.pre_from_engine).
+
+## Cómo se prueba sin móvil (3 dic)
+
+El complemento no se puede probar en la CI (hace falta Android), pero sí ejecutar de verdad en un PC, con un
+Stockfish de escritorio en el sitio del que va en el móvil y unas clases de pega de Godot y Android:
+
+    android_motor/pruebas/probar.sh /ruta/a/stockfish
+
+Comprueba (`pruebas/PruebaMotor.java`) que el rival cortado por nodos no se pasa de su límite aunque el análisis
+use dos hilos, que juega lo mismo tras un análisis largo que con el motor recién abierto, que el análisis sigue a
+toda fuerza después, y que todo vuelve a funcionar tras cerrar y reabrir el motor (la app en segundo plano). Hace
+falta un JDK. Lo mismo para el PC (`core/desktop_stockfish.gd`):
+`ACW_STOCKFISH=/ruta/a/stockfish godot --headless --path godot -s tests/test_stockfish_real.gd`.
+
+En el móvil, al pie de Opciones se ve `Stockfish: OK (d21) · 34/34 · n=612`: responde, llega a profundidad 21 en
+0,3 s, ha contestado 34 de las 34 jugadas de «Experto» de la sesión y en la última jugada cortada calculó 612
+posiciones (tiene que quedar cerca de las del escalón: 600, 2.000 o 6.000, con su vaivén).

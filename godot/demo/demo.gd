@@ -9144,23 +9144,38 @@ var sf_failed := 0
 
 
 ## Al pie de Opciones: si Stockfish responde en este aparato (y hasta dónde calcula en 0,3 s) y las jugadas de
-## «Experto» que ha contestado. «Stockfish: OK (d21) · 34/34» = responde, profundidad 21, 34 jugadas de 34.
+## «Experto» que ha contestado. «Stockfish: OK (d21) · 34/34 · n=203» = responde, profundidad 21, 34 jugadas de 34 y
+## en la última jugada cortada («Experto» 1 a 3) calculó 203 posiciones: tiene que quedar cerca de las de su nivel
+## (Bot.sf_nodes, con su vaivén del 80 al 125 %). Si saliera mucho mayor, el corte no funciona en ese aparato.
 func _engine_check(label: Label) -> void:
 	var a: Dictionary = await local_engine.analyze(Board3D.START_FEN, 300)
 	if not is_instance_valid(label):
 		return
+	var cut := " · n=%d" % local_engine.last_nodes_used if local_engine.last_nodes_used >= 0 else ""
 	if a.is_empty():
-		label.text += "\nStockfish: ✗ · %d/%d" % [sf_played, sf_played + sf_failed]
+		label.text += "\nStockfish: ✗ · %d/%d%s" % [sf_played, sf_played + sf_failed, cut]
 	else:
-		label.text += "\nStockfish: OK (d%d) · %d/%d" % [int(a.get("depth", 0)), sf_played, sf_played + sf_failed]
+		label.text += "\nStockfish: OK (d%d) · %d/%d%s" % [int(a.get("depth", 0)), sf_played, sf_played + sf_failed, cut]
 
 
-## Rival «Experto»: juega Stockfish del móvil con su Elo. Si falla, el rival de la app.
+## Rival «Experto»: juega Stockfish del móvil. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
+## de su nivel (con un vaivén del 80 al 125 %, para que la misma posición no dé siempre la misma jugada); el 4, sin
+## límite. Si falla, el rival de la app.
 func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 	var ms := int(float(Bot.LEVELS[game_bot.level]["think"]) * 1000.0)
 	if game_clocked:
 		ms = mini(ms, int(maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8) * 1000.0))
-	var uci := await local_engine.play(pos.fen(), maxi(100, ms), Bot.sf_elo(game_bot.level))
+	# La primera jugada, variada: con el cálculo cortado, Stockfish abriría casi siempre igual.
+	var first := Bot.sf_first_move(pos, _rng)
+	if first != "" and pos.find_uci(first) >= 0:
+		_game_bot_done(pos, pos.find_uci(first), my_run, started)
+		return
+	var nodes := Bot.sf_nodes(game_bot.level)
+	var uci := ""
+	if nodes > 0:
+		uci = await local_engine.play_nodes(pos.fen(), maxi(100, ms), maxi(1, int(nodes * _rng.randf_range(0.8, 1.25))))
+	else:
+		uci = await local_engine.play(pos.fen(), maxi(100, ms), 0)
 	if my_run != run_id or mode != "game":
 		return
 	var m := pos.find_uci(uci)

@@ -47,7 +47,36 @@ func _init() -> void:
 	for g in Bot.GROUPS.size():
 		counts.append(Bot.group_levels(g).size())
 	_comprueba(Bot.LEVELS.size() == 17 and counts == [3, 4, 3, 2, 1, 4], "13 niveles de la app y 4 de Stockfish: %s" % str(counts))
-	_comprueba(Bot.uses_stockfish(13) and Bot.sf_elo(13) == 2100 and Bot.sf_elo(16) == 0 and not Bot.uses_stockfish(4), "«Experto»: Stockfish con su Elo (el último, sin límite)")
+	_comprueba(Bot.uses_stockfish(13) and Bot.sf_elo(13) == 2200 and Bot.sf_elo(14) == 2500 and Bot.sf_elo(15) == 2800 and Bot.sf_elo(16) == 0 and not Bot.uses_stockfish(4),
+		"«Experto»: Stockfish con su fuerza medida (el último, sin límite)")
+	# Desde el 3 dic, «Experto» 1 a 3 no usan el modo de fuerza limitada de Stockfish (regala jugadas evidentes):
+	# juegan a toda fuerza con el cálculo cortado por nodos, cada escalón con más que el anterior.
+	_comprueba(Bot.sf_nodes(13) == 600 and Bot.sf_nodes(14) == 2000 and Bot.sf_nodes(15) == 6000 and Bot.sf_nodes(16) == 0 and Bot.sf_nodes(4) == 0,
+		"«Experto» 1 a 3: cálculo cortado por nodos, de menos a más; el 4 y los niveles de la app, sin ese límite")
+	# Su primera jugada: variada (cortado, Stockfish abriría casi siempre igual) y siempre de las de toda la vida.
+	var book_rng := RandomNumberGenerator.new()
+	book_rng.seed = 5
+	var openings := {}
+	var replies := {}
+	for i in 400:
+		openings[Bot.sf_first_move(Chess.from_fen(Board3D.START_FEN), book_rng)] = true
+		replies[Bot.sf_first_move(Chess.from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"), book_rng)] = true
+	var opening_list := openings.keys()
+	opening_list.sort()
+	var reply_list := replies.keys()
+	reply_list.sort()
+	_comprueba(opening_list == ["c2c4", "d2d4", "e2e4", "g1f3"] and reply_list == ["c7c5", "c7c6", "e7e5", "e7e6"],
+		"«Experto» abre variado (%s) y contesta variado a 1.e4 (%s)" % [str(opening_list), str(reply_list)])
+	var book_legal := true
+	for key: String in Bot.SF_FIRST:
+		var book_pos := Chess.from_fen(key + " KQkq - 0 1")
+		for option: Array in Bot.SF_FIRST[key]:
+			if book_pos.find_uci(str(option[0])) < 0 or int(option[1]) <= 0:
+				book_legal = false
+	_comprueba(book_legal and Bot.SF_FIRST.size() == 5, "las primeras jugadas del libro son legales en su posición")
+	_comprueba(Bot.sf_first_move(Chess.from_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"), book_rng) == ""
+		and Bot.sf_first_move(Chess.from_fen("rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR b KQkq - 0 1"), book_rng) == "",
+		"a partir de ahí (o ante una primera jugada rara) decide Stockfish")
 	_comprueba(not Bot.uses_stockfish(Bot.closest_level(3000.0)), "el rival de la espera online nunca es Stockfish")
 	for g in 5:
 		_comprueba(Bot.group_levels(g)[-1] == g, "el nivel de siempre %d es el último escalón de su grupo" % g)

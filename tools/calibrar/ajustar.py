@@ -29,6 +29,9 @@ def main():
     pairs = []  # (a, b_key, puntos_a, partidas)
     for f in args.files:
         d = json.load(open(f))
+        if str(d["b"]).startswith("sfn:"):
+            # Stockfish cortado por nodos («Experto» desde el 3 dic 2026): ni es un nivel de la app ni fija la escala.
+            continue
         pairs.append((int(d["a"]), str(d["b"]), float(d["puntos_a"]), int(d["partidas"])))
     # Agrupar por emparejamiento.
     agg = {}
