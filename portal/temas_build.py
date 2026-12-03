@@ -18,6 +18,7 @@ import chess
 from contenido import T, PUZZLES
 from temas import THEMES as _BASE, PUZZLES_NEW
 from temas_extra import NEW_THEMES, ORDER_ALL, GROUPS, SHORT, UI, FAQ, PUZZLES_EXTRA, PUBLISHED, NEW_DATE
+from video_tutor import VIDEO, VIDEO_CSS, VIDEO_DATE
 from lecciones import PAGES, BOARDS, RULES, MATES, SECTION, UI_EXTRA, SHORT as LESSON_SHORT, LESSON_DATE
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,7 +78,7 @@ main.tema .cross { margin-top: 16px; }
 main.tema .cross a + a { margin-left: 18px; }
 .notfound .ctas { display: flex; gap: 14px; flex-wrap: wrap; }
 @media (max-width: 520px) { .top .wrap { gap: 14px; } .top .hub-link { font-size: 0.88rem; } main.tema .lead { font-size: 1.1rem; } }
-"""
+"""+VIDEO_CSS+""""""
 
 e = html.escape
 THEMES = {**_BASE, **NEW_THEMES}
@@ -114,6 +115,10 @@ def home_url(lang):
 
 def published(key):
     return LESSON_DATE if key in PAGES else PUBLISHED.get(key, NEW_DATE)
+
+
+def video_url(lang):
+    return ("" if lang == "es" else "en/") + "tutor/"
 
 
 def rules_hub_url(lang):
@@ -335,7 +340,7 @@ def hub_page(lang, today):
   <h1>{e(u["hub_h1"])}</h1>
   <p class="lead">{e(u["hub_lead"])}</p>
   {groups}
-  <p class="cross" style="margin-top:34px"><a href="{root}{rules_hub_url(lang)}">{e(SECTION[lang]["home_link"])}</a></p>
+  <p class="cross" style="margin-top:34px"><a href="{root}{rules_hub_url(lang)}">{e(SECTION[lang]["home_link"])}</a><a href="{root}{video_url(lang)}">{e(VIDEO[lang]["h1"])}</a></p>
 </div></section>
 <section class="band paper"><div class="wrap">
   <div class="prose">
@@ -515,7 +520,7 @@ def rules_hub_page(lang, today):
   <h2 style="margin-top:0">{e(sec["how_h"])}</h2>
   {how}
   <p class="src">{e(UI[lang]["sources"])}: <a href="{fide}" rel="noopener" target="_blank">handbook.fide.com</a></p>
-  <p class="cross"><a href="{root}{hub_url(lang)}">{e(sec["next"])}</a></p>
+  <p class="cross"><a href="{root}{hub_url(lang)}">{e(sec["next"])}</a><a href="{root}{video_url(lang)}">{e(VIDEO[lang]["h1"])}</a></p>
   </div>
   <div class="demo-box">
     <div><p>{e(t["demo_p"])}</p></div>
@@ -524,6 +529,62 @@ def rules_hub_page(lang, today):
 </div></section>
 </main>
 {foot(lang)}{ANALYTICS}
+</body>
+</html>
+"""
+
+
+def video_page(lang, today):
+    """Página dedicada al vídeo del tutor: imagen propia hasta que se pulsa ▶, luego el reproductor de YouTube."""
+    v = VIDEO[lang]
+    root = "../" * (1 if lang == "es" else 2)
+    other = "en" if lang == "es" else "es"
+    url = SITE + video_url(lang)
+    alt = {l: SITE + video_url(l) for l in LANGS}
+    yt = v["yt"]
+    jsonld = {"@context": "https://schema.org", "@graph": [
+        {"@type": "VideoObject", "name": v["h1"], "description": v["desc"], "inLanguage": lang,
+         "thumbnailUrl": [SITE + v["thumb"]], "uploadDate": VIDEO_DATE, "duration": "PT1M42S",
+         "embedUrl": f"https://www.youtube-nocookie.com/embed/{yt}", "url": url, "publisher": publisher()},
+        {"@type": "BreadcrumbList", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "A Chess Way", "item": SITE + home_url(lang)},
+            {"@type": "ListItem", "position": 2, "name": v["name"], "item": url}]}]}
+    sep = '<span class="sep" aria-hidden="true">›</span>'
+    chapters = "".join(f"<li><time>{e(t)}</time> {e(c)}</li>" for t, c in v["chapters"])
+    text = "".join(f"<p>{e(x)}</p>" for x in v["text"])
+    note = f'<p class="yt-note">{e(v["note"])}</p>' if v.get("note") else ""
+    player = (f'<div class="yt-box" data-yt="{yt}"><img src="{root}{v["thumb"]}" alt="{e(v["h1"])}" width="1280" height="720">'
+              f'<button type="button" aria-label="{e(v["play"])}"><span class="yt-play">▶ {e(v["play"])}</span></button></div>'
+              f'<p class="yt-note">{e(v["consent"])} <a href="https://www.youtube.com/watch?v={yt}" rel="noopener" target="_blank">{e(v["yt_link"])}</a></p>')
+    script = ("<script>document.querySelectorAll('.yt-box').forEach(function(b){b.querySelector('button').addEventListener('click',function(){"
+              "var f=document.createElement('iframe');f.src='https://www.youtube-nocookie.com/embed/'+b.dataset.yt+'?autoplay=1&rel=0';"
+              "f.title=b.querySelector('img').alt;f.allow='autoplay; encrypted-media; picture-in-picture; fullscreen';f.allowFullscreen=true;"
+              "b.innerHTML='';b.appendChild(f);});});</script>")
+    return head(lang, v["title"], v["desc"], url, alt, "video.other", jsonld, root) + f"""<body>
+{top(lang, root, root + video_url(other))}<main class="tema">
+<section class="band"><div class="wrap">
+  <nav class="crumbs" aria-label="{e(UI[lang]["crumbs"])}"><a href="{root}{home_url(lang)}">A Chess Way</a>{sep}<span aria-current="page">{e(v["name"])}</span></nav>
+  <h1>{e(v["h1"])}</h1>
+  <p class="lead">{e(v["lead"])}</p>
+  {player}
+  {note}
+  <div class="prose">
+  <h2>{e(v["chapters_h"])}</h2>
+  <ul class="chapters">{chapters}</ul>
+  <h2>{e(v["text_h"])}</h2>
+  {text}
+  </div>
+</div></section>
+<section class="band paper"><div class="wrap">
+  <div class="prose">
+  <h2 style="margin-top:0">{e(v["more_h"])}</h2>
+  <p>{e(v["more"])}</p>
+  <p class="cross"><a href="{root}{home_url(lang)}">{e(v["home"])}</a><a href="{root}{hub_url(lang)}">{e(v["tactics"])}</a><a href="{root}{rules_hub_url(lang)}">{e(v["rules"])}</a></p>
+  </div>
+</div></section>
+</main>
+{foot(lang)}{script}
+{ANALYTICS}
 </body>
 </html>
 """
@@ -588,6 +649,8 @@ def write_pages(out, today):
         for k in RULES:
             if write_dated(os.path.join(out, page_url(lang, k), "index.html"), lambda d, lang=lang, k=k: lesson_page(lang, k, d), today):
                 changed.append(page_url(lang, k))
+        if write_dated(os.path.join(out, video_url(lang), "index.html"), lambda d, lang=lang: video_page(lang, d), today):
+            changed.append(video_url(lang))
     write(os.path.join(out, "404.html"), not_found_page())
     return changed
 
@@ -626,6 +689,8 @@ def sitemap(dest, today):
     for k in RULES:
         alt = {l: SITE + page_url(l, k) for l in LANGS}
         body += "".join(url(alt[l], alt, page_url(l, k) + "index.html") for l in LANGS)
+    vid = {l: SITE + video_url(l) for l in LANGS}
+    body += "".join(url(vid[l], vid, video_url(l) + "index.html") for l in LANGS)
     body += url(SITE + "demo/", {}, "demo/index.html") + url(SITE + "cine/", {}, "cine/index.html")
     return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
             'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' + body + "</urlset>\n")

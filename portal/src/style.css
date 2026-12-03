@@ -269,3 +269,12 @@ main.tema .cross { margin-top: 16px; }
 main.tema .cross a + a { margin-left: 18px; }
 .notfound .ctas { display: flex; gap: 14px; flex-wrap: wrap; }
 @media (max-width: 520px) { .top .wrap { gap: 14px; } .top .hub-link { font-size: 0.88rem; } main.tema .lead { font-size: 1.1rem; } }
+
+.yt-box { position: relative; aspect-ratio: 16 / 9; border-radius: 18px; overflow: hidden; background: #2b2540; margin: 26px 0 10px; }
+.yt-box img, .yt-box iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; object-fit: cover; }
+.yt-box button { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.yt-box .yt-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px;
+  background: #f0872a; color: #fff; font-weight: 700; font-size: 1.05rem; padding: 14px 24px; border-radius: 999px; box-shadow: 0 8px 22px rgba(43,37,64,.35); }
+.yt-note { font-size: .86rem; color: var(--muted, #5d5674); }
+.chapters { list-style: none; padding: 0; display: grid; gap: 6px; }
+.chapters time { display: inline-block; min-width: 3.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
