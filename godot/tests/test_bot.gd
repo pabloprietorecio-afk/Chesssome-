@@ -81,10 +81,18 @@ func _init() -> void:
 	for g in 5:
 		_comprueba(Bot.group_levels(g)[-1] == g, "el nivel de siempre %d es el último escalón de su grupo" % g)
 	_comprueba(Bot.level_name(10) == "Medio 1" and Bot.level_name(2) == "Medio 3" and Bot.level_name(4) == "Muy difícil", "nombres: «Medio 1», «Medio 3», «Muy difícil»")
-	_comprueba(Bot.level_elo(2) == 1570 and Bot.level_elo(10) == 1350, "Elo medido, redondeado a la decena")
-	# Los niveles cambiados el 3 dic guardan la fuerza medida de antes, para las partidas ya jugadas.
-	_comprueba(float(Bot.LEVELS[10].get("elo0", 0.0)) == 1229.0 and float(Bot.LEVELS[2].get("elo0", 0.0)) == 1626.0 and not (Bot.LEVELS[4] as Dictionary).has("elo0"),
-		"los niveles cambiados guardan su Elo de antes; los demás no")
+	_comprueba(Bot.level_elo(2) == 1550 and Bot.level_elo(10) == 1310, "Elo medido, redondeado a la decena")
+	# Tras volver a medir la escalera el 3 dic, todos los niveles de la app guardan la fuerza medida de antes, para
+	# las partidas ya jugadas (las nuevas llevan la del día).
+	var with_old := 0
+	for old_i in 13:
+		if (Bot.LEVELS[old_i] as Dictionary).has("elo0") and (Bot.LEVELS[old_i] as Dictionary).has("rd0"):
+			with_old += 1
+	_comprueba(with_old == 13 and float(Bot.LEVELS[10]["elo0"]) == 1229.0 and float(Bot.LEVELS[2]["elo0"]) == 1626.0 and float(Bot.LEVELS[4]["elo0"]) == 1920.0,
+		"los trece niveles de la app guardan su Elo de antes de volver a medir")
+	# «Experto»: su fuerza medida («elo») va aparte de la etiqueta que reparte a los rivales del hotel («sf_elo»).
+	_comprueba(float(Bot.LEVELS[13]["elo"]) == 2500.0 and float(Bot.LEVELS[14]["elo"]) == 2800.0 and float(Bot.LEVELS[15]["elo"]) == 3000.0 and not (Bot.LEVELS[16] as Dictionary).has("elo"),
+		"«Experto» 1 a 3 cuentan con su fuerza medida; el 4 no cuenta")
 	_comprueba(Bot.rank(5) == 0 and Bot.rank(10) == 7 and Bot.rank(2) == 9 and Bot.rank(12) == 10 and Bot.rank(4) == 12, "puesto en la escalera: Muy fácil 1 el primero, Medio 1 el octavo")
 	# Todos medidos y, dentro de cada grupo y entre grupos, de menos a más.
 	var ladder: Array = []

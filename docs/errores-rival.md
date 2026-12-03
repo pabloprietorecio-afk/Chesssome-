@@ -229,15 +229,13 @@ Por eso «Experto 1» son 600 nodos y no 200, aunque 200 ya no fallaba ninguna j
 UCI_Elo salía 2200, pero «Muy difícil» (que en sus 5 s revisa todas las jugadas hasta 4–6 de profundidad, sin
 descartar ninguna a ojo) le aguantaba.
 
-**La etiqueta de Elo** (`"sf_elo"` y `"elo"`: 2200, 2500 y 2800, con margen `rd` 150) **se queda corta**. Se fijó
-antes del remate, a medio camino entre lo que salía contra el modo UCI_Elo y contra «Muy difícil» (1920 en la
-escala de la app; los 600 nodos sin remate le sacaban unos 190 puntos: 2110). Con el remate, «Experto 1» le gana
-10 de 10 y sale en 2480–2560 contra UCI_Elo; los otros dos, en 2750–2820 y 2980–3070. Lo coherente con el resto de
-la escalera (medida contra UCI_Elo) sería 2500, 2800 y 3000. No se ha cambiado todavía porque `"sf_elo"` también
-reparte a los rivales del hotel (`Campeonato.level_for`: Viktor juega con «Experto 3»; Mariana, Arjun, Sophie y
-Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1») y con las etiquetas nuevas casi todos caerían en
-«Experto 1»: hay que decidir las dos cosas juntas. Mientras, quien gane a «Experto» sube algo menos de lo que
-debería. Ninguna de estas cifras es Elo FIDE: es la escala de Stockfish (anclada a CCRL 40/4).
+**El Elo de «Experto» en la app**: `"elo"` 2500, 2800 y 3000 (`rd` 100), lo que sale contra el modo UCI_Elo, que es
+la escala del resto de la escalera. Cuenta para el nivel de juego del jugador y no se enseña. Hasta el 3 dic a
+mediodía eran 2200, 2500 y 2800, fijados antes del remate, y se quedaban cortos. `"sf_elo"` (2200, 2500, 2800) ya
+no es su fuerza: es solo la etiqueta con la que `Campeonato.level_for` reparte a los rivales del hotel (Viktor juega
+con «Experto 3»; Mariana, Arjun, Sophie y Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1»), y no se ha
+tocado para no cambiar ese reparto. Ninguna de estas cifras es Elo FIDE: es la escala de Stockfish (anclada a CCRL
+40/4).
 
 ### Cómo se comprueba
 
@@ -269,18 +267,17 @@ debería. Ninguna de estas cifras es Elo FIDE: es la escala de Stockfish (anclad
 
 ## Pendiente
 
-1. **Volver a medir la escalera entera** con el flujo de GitHub (con el repositorio público no gasta minutos). El
-   Elo de los seis niveles cambiados es provisional (`docs/calibracion-rival.md`). Tandas:
-   `[{"a":5,"b":"6","n":40},{"a":6,"b":"0","n":40},{"a":0,"b":"7","n":40},{"a":7,"b":"8","n":32},{"a":8,"b":"9","n":32},{"a":9,"b":"1","n":32},{"a":1,"b":"10","n":32},{"a":10,"b":"11","n":32},{"a":11,"b":"2","n":32},{"a":2,"b":"12","n":32},{"a":12,"b":"3","n":24},{"a":3,"b":"4","n":24},{"a":1,"b":"sf:1320","n":24},{"a":10,"b":"sf:1320","n":24},{"a":11,"b":"sf:1320","n":24},{"a":2,"b":"sf:1320","n":24},{"a":2,"b":"sf:1600","n":24},{"a":12,"b":"sf:1320","n":24},{"a":12,"b":"sf:1600","n":24},{"a":3,"b":"sf:1600","n":24},{"a":4,"b":"sf:1600","n":24},{"a":4,"b":"sf:2000","n":24}]`
-2. **«Experto»**: decidir las etiquetas de Elo (se quedan cortas: ver arriba) junto con el reparto de los rivales
-   del hotel; medirlo con Stockfish 19 (el del móvil; el flujo `calibrar-bot.yml` usa el del sistema, que es el 16);
-   y pasarle a Stockfish las jugadas de la partida, no solo la posición: hoy no ve las repeticiones, así que puede
-   repetir posición tres veces sin querer (le pasa también a «Experto 4» desde el 22 nov).
+1. **La escalera entera ya está medida** (3 dic, flujo de GitHub, 22 emparejamientos): `docs/calibracion-rival.md`.
+   Sale ordenada y ningún nivel se movió más de 65 puntos. Habrá que repetirla si se tocan las aperturas (punto 3).
+2. **«Experto»**: medirlo con Stockfish 19 (el del móvil; el flujo `calibrar-bot.yml` usa el del sistema, que es el
+   16); y pasarle a Stockfish las jugadas de la partida, no solo la posición: hoy no ve las repeticiones, así que
+   puede repetir posición tres veces sin querer (le pasa también a «Experto 4» desde el 22 nov).
 3. **Las aperturas del rival.** No es un error de material, pero se ve raro: su evaluación valora 1.e4 igual que
    1.f4 y peor que 1.a4 (en la posición inicial, a profundidad 2: Cc3 y Cf3, 0; Ca3 y Ch3, −16; a4 y h4, −31;
    e4, d4 y f4, −37), y el ruido de los niveles bajos y medios hace el resto. En la partida de Pablo, «Medio 2»
    llevaba a4, h4 y los caballos en g3 y g5 en la jugada 9. Arreglo posible: un libro de aperturas pequeño y
-   comprobado, y enseñar a la evaluación a valorar el centro. Cambia la fuerza de todos los niveles: mejor hacerlo
-   junto con la medida del punto 1.
-4. **Ramas `web` y `pc`**: el arreglo está en `main`; hay que llevarlo a las dos.
+   comprobado, y enseñar a la evaluación a valorar el centro. Cambia la fuerza de todos los niveles: después hay
+   que volver a medir la escalera.
+4. **Ramas `web` y `pc`**: la demo web y la versión de PC ya salen de `main` con el arreglo; si esas ramas llevan
+   trabajo propio, hay que llevárselo.
 5. **En el móvil no se ha probado nada**: todo lo de arriba se ha medido en un servidor.

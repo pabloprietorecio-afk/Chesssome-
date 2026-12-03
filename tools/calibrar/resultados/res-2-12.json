@@ -1,154 +1,265 @@
 {
-  "a": 2,
-  "b": "12",
-  "partidas": 24,
-  "puntos_a": 4.0,
-  "reloj_stockfish": "60+0.6",
-  "resultados": [
-    {
-      "a_blancas": true,
-      "apertura": "",
-      "partida": 0,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "",
-      "partida": 1,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
-      "partida": 2,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
-      "partida": 3,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
-      "partida": 4,
-      "puntos_a": 0.5
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
-      "partida": 5,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 e7e6 d2d4 d7d5",
-      "partida": 6,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 e7e6 d2d4 d7d5",
-      "partida": 7,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 c7c6 d2d4 d7d5",
-      "partida": 8,
-      "puntos_a": 1.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 c7c6 d2d4 d7d5",
-      "partida": 9,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
-      "partida": 10,
-      "puntos_a": 0.5
-    },
-    {
-      "a_blancas": false,
-      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
-      "partida": 11,
-      "puntos_a": 0.5
-    },
-    {
-      "a_blancas": true,
-      "apertura": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
-      "partida": 12,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
-      "partida": 13,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "c2c4 e7e5 b1c3 g8f6",
-      "partida": 14,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "c2c4 e7e5 b1c3 g8f6",
-      "partida": 15,
-      "puntos_a": 0.5
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
-      "partida": 16,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
-      "partida": 17,
-      "puntos_a": 0.5
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
-      "partida": 18,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
-      "partida": 19,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": true,
-      "apertura": "g1f3 d7d5 g2g3 g8f6 f1g2",
-      "partida": 20,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "g1f3 d7d5 g2g3 g8f6 f1g2",
-      "partida": 21,
-      "puntos_a": 0.5
-    },
-    {
-      "a_blancas": true,
-      "apertura": "e2e4 g7g6 d2d4 f8g7",
-      "partida": 22,
-      "puntos_a": 0.0
-    },
-    {
-      "a_blancas": false,
-      "apertura": "e2e4 g7g6 d2d4 f8g7",
-      "partida": 23,
-      "puntos_a": 0.0
-    }
-  ],
-  "nota": "Medido el 3 dic 2026 en local (Godot 4.7.2 sin interfaz, Stockfish 18, 2 núcleos) con el rival nuevo (filtro de la mirada corta, profundidad garantizada). «Medio 3» contra «Difícil 1» (profundidad 4 con ruido 12)."
+ "a": 2,
+ "b": "12",
+ "partidas": 32,
+ "puntos_a": 6.0,
+ "reloj_stockfish": "60+0.6",
+ "resultados": [
+  {
+   "a_blancas": true,
+   "apertura": "",
+   "fen": "6k1/8/1p6/p1p1B3/P1P2p2/1P3b2/1R4r1/5K1r w - - 2 50",
+   "fin": "mate",
+   "partida": 0,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "",
+   "fen": "7k/4p1Q1/7B/5P2/p2P4/q1P5/2PK4/8 b - - 8 42",
+   "fin": "mate",
+   "partida": 1,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+   "fen": "r3r1k1/1Qb2ppp/p7/4p3/3p1n2/1B1P1P1b/1PPN1Pq1/R1B1R2K w - - 3 27",
+   "fin": "mate",
+   "partida": 2,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+   "fen": "R3k3/2Q5/8/2p4p/8/8/5PPP/6K1 b - - 4 50",
+   "fin": "mate",
+   "partida": 3,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+   "fen": "8/8/8/8/6K1/8/4Qk2/3Q4 b - - 8 79",
+   "fin": "mate",
+   "partida": 4,
+   "puntos_a": 1.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+   "fen": "8/1Q6/8/8/8/k5K1/8/Q7 b - - 6 60",
+   "fin": "mate",
+   "partida": 5,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 e7e6 d2d4 d7d5",
+   "fen": "3r4/4k2p/8/7p/7P/5p2/6q1/7K w - - 2 46",
+   "fin": "mate",
+   "partida": 6,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 e7e6 d2d4 d7d5",
+   "fen": "2r2br1/pp4p1/n3Rkq1/1B3pNp/1P3B2/P1N5/3R1PPP/2K5 b - - 0 25",
+   "fin": "mate",
+   "partida": 7,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 c7c6 d2d4 d7d5",
+   "fen": "3Qk3/5pr1/8/p3p3/2PR2p1/8/P3q1PP/7K b - - 5 34",
+   "fin": "mate",
+   "partida": 8,
+   "puntos_a": 1.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 c7c6 d2d4 d7d5",
+   "fen": "5r1r/4Npb1/4R3/6pk/8/6pQ/P1P2P1P/6K1 b - - 1 34",
+   "fin": "mate",
+   "partida": 9,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+   "fen": "8/8/8/6np/5k2/1P3p2/3Qp3/4K3 b - - 28 75",
+   "fin": "repetición",
+   "partida": 10,
+   "puntos_a": 0.5
+  },
+  {
+   "a_blancas": false,
+   "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+   "fen": "3r1r1k/1p3n1R/p1pbb2P/8/4B2p/2N1BP2/PP2P3/2K4R b - - 8 30",
+   "fin": "repetición",
+   "partida": 11,
+   "puntos_a": 0.5
+  },
+  {
+   "a_blancas": true,
+   "apertura": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
+   "fen": "2k5/1p3p2/2p3pr/p1P2b1p/P6P/3p2P1/1P1Nq3/R1Q2KR1 w - - 2 25",
+   "fin": "mate",
+   "partida": 12,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "d2d4 g8f6 c2c4 g7g6 b1c3 f8g7",
+   "fen": "2bqk1Q1/3p4/2p2P2/2rp3p/p6p/7P/PP1R2PR/1K6 b - - 5 42",
+   "fin": "mate",
+   "partida": 13,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "c2c4 e7e5 b1c3 g8f6",
+   "fen": "4r1k1/5pp1/7p/Q7/1p1Pp3/1bq5/1r2B1P1/R1K5 w - - 2 38",
+   "fin": "mate",
+   "partida": 14,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "c2c4 e7e5 b1c3 g8f6",
+   "fen": "r2q2k1/P2b1nQ1/3p2pB/3P1P2/1P4P1/5B2/2p1P3/4K3 b - - 1 39",
+   "fin": "mate",
+   "partida": 15,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+   "fen": "3b3k/6p1/2p2r2/p1p1p2p/PrP1p3/1P3bP1/2QBNPq1/1R4K1 w - - 2 49",
+   "fin": "mate",
+   "partida": 16,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+   "fen": "8/5KP1/k7/2n5/8/8/5r2/8 w - - 13 84",
+   "fin": "límite de 160 jugadas",
+   "partida": 17,
+   "puntos_a": 0.5
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+   "fen": "8/8/2p3p1/1p6/1k4KP/5rq1/8/8 w - - 8 58",
+   "fin": "mate",
+   "partida": 18,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+   "fen": "8/8/8/4B3/6PR/4N3/5PP1/3Qk1K1 b - - 6 71",
+   "fin": "mate",
+   "partida": 19,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "g1f3 d7d5 g2g3 g8f6 f1g2",
+   "fen": "4r3/8/7p/4PK2/8/Pk6/1ppR4/8 b - - 1 83",
+   "fin": "límite de 160 jugadas",
+   "partida": 20,
+   "puntos_a": 0.5
+  },
+  {
+   "a_blancas": false,
+   "apertura": "g1f3 d7d5 g2g3 g8f6 f1g2",
+   "fen": "1r1r2k1/2R2bb1/4p3/4P2p/2P2B1P/P7/P3P3/2K3Q1 b - - 8 36",
+   "fin": "repetición",
+   "partida": 21,
+   "puntos_a": 0.5
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 g7g6 d2d4 f8g7",
+   "fen": "3k1Q2/R7/7p/6p1/1p4P1/1P2K3/1P4P1/8 b - - 0 55",
+   "fin": "mate",
+   "partida": 22,
+   "puntos_a": 1.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 g7g6 d2d4 f8g7",
+   "fen": "3r3r/1Qkq4/1p1p3p/2p2P2/3b4/P5N1/1nP3BP/R3R2K b - - 4 32",
+   "fin": "mate",
+   "partida": 23,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "",
+   "fen": "1k6/1p6/P7/1KP5/1q4r1/8/4r3/8 w - - 0 56",
+   "fin": "mate",
+   "partida": 24,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "",
+   "fen": "8/8/6Q1/4p2k/3pB1p1/3P2P1/4P3/4K3 b - - 6 47",
+   "fin": "mate",
+   "partida": 25,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+   "fen": "8/8/7p/p5p1/P5PP/4k3/3pp3/4K3 w - - 0 80",
+   "fin": "mate",
+   "partida": 26,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+   "fen": "2R5/p4Q1k/6pp/1P2p3/3qP3/3P4/5PPP/6K1 b - - 1 38",
+   "fin": "mate",
+   "partida": 27,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+   "fen": "8/8/5R1p/7P/4k3/4p3/4K3/r7 b - - 19 64",
+   "fin": "repetición",
+   "partida": 28,
+   "puntos_a": 0.5
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+   "fen": "7r/bN1Pkp2/rp1QnNqp/p5p1/P1P5/8/1P4PP/R4R1K b - - 3 29",
+   "fin": "mate",
+   "partida": 29,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": true,
+   "apertura": "e2e4 e7e6 d2d4 d7d5",
+   "fen": "8/R7/7k/3p2pp/3P1p2/6b1/7K/5q2 w - - 4 51",
+   "fin": "mate",
+   "partida": 30,
+   "puntos_a": 0.0
+  },
+  {
+   "a_blancas": false,
+   "apertura": "e2e4 e7e6 d2d4 d7d5",
+   "fen": "8/8/K2QQ3/2k5/8/8/8/8 b - - 4 73",
+   "fin": "mate",
+   "partida": 31,
+   "puntos_a": 0.0
+  }
+ ]
 }
