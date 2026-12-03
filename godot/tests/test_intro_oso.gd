@@ -32,13 +32,20 @@ func _initialize() -> void:
 	_ok(_fin, "avisa al terminar sola")
 	var s2 := OsoSplash.new()
 	var f2 := [false]
+	# «leaving» avisa antes de fundirse, con el sello aún opaco: ahí es donde la app mete debajo la intro del caballo.
+	var l2 := [false, -1.0, false]
 	s2.finished.connect(func(): f2[0] = true)
+	s2.leaving.connect(func():
+		l2[0] = true
+		l2[1] = s2.modulate.a
+		l2[2] = f2[0])
 	holder.add_child(s2)
 	await process_frame
 	var ev := InputEventMouseButton.new()
 	ev.pressed = true
 	ev.button_index = MOUSE_BUTTON_LEFT
 	s2._gui_input(ev)
+	_ok(l2[0] and is_equal_approx(float(l2[1]), 1.0) and not l2[2], "avisa de que se va antes de empezar a fundirse (opaco, sin terminar)")
 	await create_timer(OsoSplash.FADE + 0.3).timeout
 	_ok(f2[0], "un toque la salta")
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])

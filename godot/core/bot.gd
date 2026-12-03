@@ -35,50 +35,50 @@ const INF_SCORE := 1000000
 ## depth, noise (centipeones), random (probabilidad de una jugada al azar), think (segundos que piensa: es el tope
 ## para profundizar más allá de `sure` y para repartir el reloj), blunder y guard (lo que puede regalar a la vista
 ## una jugada normal y un despiste; ver arriba), sure (profundidad que se acaba siempre; por defecto, depth);
-## elo y rd: fuerza medida (15-17 nov 2026; .github/workflows/calibrar-bot.yml + tools/calibrar/ajustar.py con todas las
-## tandas de tools/calibrar/resultados; docs/calibracion-rival.md) en partidas contra
-## Stockfish 16 con UCI_Elo 1320, 1600 y 2000 (ritmo 60 s + 0,6 s) y entre niveles vecinos, en un servidor de
-## GitHub: escala de Stockfish, anclada a CCRL 40/4 (motores, no personas). rd = la mitad del margen (±2 errores
-## típicos). Por debajo de 1320 (el Elo más bajo de Stockfish) la escala sale solo de las partidas entre niveles: es
-## menos precisa. En un móvil, los niveles con tope de tiempo pueden jugar algo peor. Un nivel sin «elo» no cuenta
-## para el nivel de juego del jugador (core/game_log.gd).
-## Los seis niveles cambiados el 3 dic 2026 (Fácil 3 y 4, Medio 1 a 3 y Difícil 1) llevan un Elo PROVISIONAL, medido
-## ese día en local con pocas partidas (tools/calibrar/resultados, docs/calibracion-rival.md): hay que volver a medir
-## la escalera entera con el flujo de GitHub. «elo0» y «rd0» son la fuerza medida que tenía ese índice antes del
-## cambio: con ella cuentan las partidas guardadas hasta entonces (core/game_log.gd).
+## elo y rd: fuerza medida el 3 dic 2026 (.github/workflows/calibrar-bot.yml + tools/calibrar/ajustar.py con todas las
+## tandas de tools/calibrar/resultados; docs/calibracion-rival.md), ya con el rival «sin regalos a la vista» de ese
+## día: 22 emparejamientos en GitHub (más los medidos en local) contra Stockfish 16 con UCI_Elo 1320, 1600 y 2000
+## (ritmo 60 s + 0,6 s) y entre niveles vecinos. Escala de Stockfish, anclada a CCRL 40/4 (motores, no personas);
+## la app no la enseña. rd = la mitad del margen (±2 errores típicos). Por debajo de 1320 (el Elo más bajo de
+## Stockfish) la escala sale solo de las partidas entre niveles: es menos precisa. En un móvil, los niveles con tope
+## de tiempo pueden jugar algo peor. Un nivel sin «elo» no cuenta para el nivel de juego del jugador
+## (core/game_log.gd).
+## «elo0» y «rd0» son la fuerza medida que tenía ese índice antes del 3 dic: con ella cuentan las partidas guardadas
+## hasta entonces, que no llevan la fuerza del rival de su día (core/game_log.gd). Así, volver a medir no mueve el
+## nivel de juego ya ganado.
 ##
 ## Los índices no se reordenan nunca: van guardados en el historial («bot:2»), en las partidas del curso y en las
 ## tandas de calibración. Los cinco primeros son los niveles de siempre (15-16 nov 2026); los escalones nuevos
 ## (17 nov, decisión de Pablo: 13 en total, Medio 1 hacia 1200) van detrás. El orden para el jugador lo dan
 ## «name» y «sub» (GROUPS, group_levels).
 const LEVELS := [
-	{"name": "Muy fácil", "sub": 3, "depth": 1, "noise": 200, "random": 0.35, "think": 0.6, "elo": 447.0, "rd": 40.5},
-	{"name": "Fácil", "sub": 4, "depth": 2, "noise": 60, "random": 0.06, "guard": 350, "think": 1.0, "elo": 1241.0, "rd": 39.5, "elo0": 1164.0, "rd0": 38.5},
+	{"name": "Muy fácil", "sub": 3, "depth": 1, "noise": 200, "random": 0.35, "think": 0.6, "elo": 382.0, "rd": 40.5, "elo0": 447.0, "rd0": 40.5},
+	{"name": "Fácil", "sub": 4, "depth": 2, "noise": 60, "random": 0.06, "guard": 350, "think": 1.0, "elo": 1193.0, "rd": 31.0, "elo0": 1164.0, "rd0": 38.5},
 	# «Medio 3» (3 dic): calcula tres jugadas (ve su propia combinación de dos; la del rival, no). Hasta el 3 dic era
 	# profundidad 4 con ruido 12, que ahora es «Difícil 1».
-	{"name": "Medio", "sub": 3, "depth": 3, "noise": 20, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1567.0, "rd": 47.0, "elo0": 1626.0, "rd0": 39.0},
+	{"name": "Medio", "sub": 3, "depth": 3, "noise": 20, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1552.0, "rd": 33.0, "elo0": 1626.0, "rd0": 39.0},
 	# Los dos más altos profundizan lo que les da su tiempo (3 y 5 s), pero nunca menos que «Difícil 1» (4).
-	{"name": "Difícil", "sub": 2, "depth": 6, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 3.0, "elo": 1828.0, "rd": 37.5},
-	{"name": "Muy difícil", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 5.0, "elo": 1920.0, "rd": 45.5},
+	{"name": "Difícil", "sub": 2, "depth": 6, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 3.0, "elo": 1786.0, "rd": 41.0, "elo0": 1828.0, "rd0": 37.5},
+	{"name": "Muy difícil", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 5.0, "elo": 1892.0, "rd": 45.5, "elo0": 1920.0, "rd0": 45.5},
 	# Escalones nuevos (17 nov), ajustados en tres rondas de calibración: tools/calibrar/pruebas/ronda1-17nov.json
 	# (Difícil 1 con profundidad 5 salía más fuerte que Difícil 2), ronda2-17nov.json (Medio 1 con profundidad 3 y
 	# poco ruido, casi como Medio 2) y la ronda 3, la definitiva (Medio 1 ≈ 1200, lo que pidió Pablo).
-	{"name": "Muy fácil", "sub": 1, "depth": 1, "noise": 300, "random": 0.57, "think": 0.6, "elo": 132.0, "rd": 51.0},
-	{"name": "Muy fácil", "sub": 2, "depth": 1, "noise": 250, "random": 0.47, "think": 0.6, "elo": 276.0, "rd": 40.0},
-	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 672.0, "rd": 44.5},
-	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 867.0, "rd": 48.0},
+	{"name": "Muy fácil", "sub": 1, "depth": 1, "noise": 300, "random": 0.57, "think": 0.6, "elo": 106.0, "rd": 50.5, "elo0": 132.0, "rd0": 51.0},
+	{"name": "Muy fácil", "sub": 2, "depth": 1, "noise": 250, "random": 0.47, "think": 0.6, "elo": 265.0, "rd": 39.0, "elo0": 276.0, "rd0": 40.0},
+	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 653.0, "rd": 40.0, "elo0": 672.0, "rd0": 44.5},
+	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 889.0, "rd": 42.0, "elo0": 867.0, "rd0": 48.0},
 	# Los despistes de «Fácil 3» y «Fácil 4» ya no regalan cualquier cosa: como mucho una torre y una pieza menor.
-	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "guard": 550, "think": 1.0, "elo": 1041.0, "rd": 60.5, "elo0": 1009.0, "rd0": 41.0},
+	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "guard": 550, "think": 1.0, "elo": 1073.0, "rd": 47.0, "elo0": 1009.0, "rd0": 41.0},
 	# «Medio» (3 dic, Pablo: «son errores demasiado básicos para un nivel intermedio»; antes, 1 dic: «que Medio 1 no
 	# se deje comer piezas grandes ni deje de comer piezas por error»): ninguna jugada regala a la vista más de medio
 	# peón (`blunder`) y ya no hay jugadas al azar. Lo que hace a un escalón más fácil que el siguiente es que calcula
 	# menos: Medio 1 elige mirando solo su jugada, Medio 2 mira también la respuesta y Medio 3 una jugada más. Los
 	# tres caen en una combinación de dos jugadas del rival; «Difícil», que calcula cuatro, ya no.
-	{"name": "Medio", "sub": 1, "depth": 1, "noise": 30, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1348.0, "rd": 43.5, "elo0": 1229.0, "rd0": 36.5},
-	{"name": "Medio", "sub": 2, "depth": 2, "noise": 30, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1417.0, "rd": 39.0, "elo0": 1442.0, "rd0": 45.5},
+	{"name": "Medio", "sub": 1, "depth": 1, "noise": 30, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1306.0, "rd": 33.0, "elo0": 1229.0, "rd0": 36.5},
+	{"name": "Medio", "sub": 2, "depth": 2, "noise": 30, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1360.0, "rd": 31.5, "elo0": 1442.0, "rd0": 45.5},
 	# «Difícil 1» (3 dic): el «Medio 3» de antes (profundidad 4 con un poco de ruido), para que no haya un salto
 	# demasiado grande entre Medio 3 y Difícil 2. Antes era profundidad 4 sin ruido.
-	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1675.0, "rd": 47.5, "elo0": 1733.0, "rd0": 42.0},
+	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1725.0, "rd": 39.0, "elo0": 1733.0, "rd0": 42.0},
 	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/). Desde el 3 dic
 	# («Rehazlo como propones») los escalones 1 a 3 ya no usan su modo de fuerza limitada (UCI_Elo), que elige adrede
 	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba del 12 al 15 % de las jugadas únicas a la
@@ -87,15 +87,16 @@ const LEVELS := [
 	# juegan igual en un móvil lento que en uno rápido. Con la partida ya ganada rematan a toda fuerza
 	# (LocalEngine.play_cut): cortado, Stockfish no sabe dar mate ni con torre y rey.
 	# Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos le hacen 10 de 10 a «Muy difícil» (200 no
-	# le ganaban) y salen en 2478–2561 contra el modo UCI_Elo; 2.000, en 2748–2823; 6.000, en 2979–3067. «sf_elo» y
-	# «elo» (2200, 2500, 2800; «rd» 150) se fijaron antes del remate y se quedan cortos (lo coherente sería 2500, 2800
-	# y 3000): pendiente de decidir junto con el reparto de los rivales del hotel, que usa «sf_elo». No es Elo FIDE,
-	# y en el móvil juega Stockfish 19. El último, sin límite (piensa «think» segundos), no tiene «elo» y no cuenta
-	# para el nivel de juego. Sin Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app no los
-	# ofrece (demo.gd, _level_groups).
-	{"name": "Experto", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 600, "sf_elo": 2200, "elo": 2200.0, "rd": 150.0},
-	{"name": "Experto", "sub": 2, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 2000, "sf_elo": 2500, "elo": 2500.0, "rd": 150.0},
-	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_nodes": 6000, "sf_elo": 2800, "elo": 2800.0, "rd": 150.0},
+	# le ganaban) y salen en 2478–2561 contra el modo UCI_Elo; 2.000, en 2748–2823; 6.000, en 2979–3067. De ahí su
+	# «elo» (2500, 2800, 3000; «rd» 100, porque en el móvil juega Stockfish 19 y la medida es con el 18), que cuenta
+	# para el nivel de juego del jugador. «sf_elo» (2200, 2500, 2800) ya no es su fuerza: es solo la etiqueta con la
+	# que Campeonato.level_for reparte a los rivales del hotel entre los tres escalones, y no se ha tocado para no
+	# cambiar ese reparto. Nada de esto es Elo FIDE. El último, sin límite (piensa «think» segundos), no tiene «elo»
+	# y no cuenta para el nivel de juego. Sin Stockfish (escritorio, pruebas) juegan como «Muy difícil», pero la app
+	# no los ofrece (demo.gd, _level_groups).
+	{"name": "Experto", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 600, "sf_elo": 2200, "elo": 2500.0, "rd": 100.0},
+	{"name": "Experto", "sub": 2, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 1.5, "sf_nodes": 2000, "sf_elo": 2500, "elo": 2800.0, "rd": 100.0},
+	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_nodes": 6000, "sf_elo": 2800, "elo": 3000.0, "rd": 100.0},
 	{"name": "Experto", "sub": 4, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_elo": 0},
 ]
 ## Los grupos, de más fácil a más difícil. Los cinco primeros son del rival de la app; «Experto» es Stockfish
@@ -110,8 +111,8 @@ static func uses_stockfish(lvl: int) -> bool:
 	return lvl >= 0 and lvl < LEVELS.size() and (LEVELS[lvl] as Dictionary).has("sf_elo")
 
 
-## Elo de Stockfish del nivel (0 = sin límite): la etiqueta de su fuerza, con la que se reparten los rivales del
-## campeonato del hotel. Desde el 3 dic ya no es el UCI_Elo con el que juega (ver sf_nodes).
+## Etiqueta de Stockfish del nivel (0 = sin límite), con la que se reparten los rivales del campeonato del hotel.
+## Desde el 3 dic ya no es el UCI_Elo con el que juega (ver sf_nodes) ni su fuerza medida (eso es «elo»).
 static func sf_elo(lvl: int) -> int:
 	return int((LEVELS[clampi(lvl, 0, LEVELS.size() - 1)] as Dictionary).get("sf_elo", 0))
 

@@ -40,6 +40,9 @@ const FADE := 0.4
 var _player: VideoStreamPlayer
 ## Con sonido (lo decide la app según Opciones antes de añadir la intro).
 var sound := true
+## En espera: montada y con su fondo, pero sin arrancar el vídeo hasta begin(). La app la pone así debajo del sello
+## de OsoStudio mientras este se funde, para que no asome el inicio entre los dos (Pablo, 3 dic).
+var hold := false
 var _audio: AudioStreamPlayer
 var _audio_wait := 0.0
 var _wash: Control
@@ -112,9 +115,19 @@ func _ready() -> void:
 	add_child(_loading)
 	resized.connect(_layout)
 	_layout()
-	_player.play()
 	# Del arranque de Android (mismo papel) al vídeo, sin salto.
 	_player.modulate.a = 0.0
+	if not hold:
+		_player.play()
+
+
+## Arranca el vídeo de una intro que estaba en espera (hold). Sin efecto si ya había arrancado.
+func begin() -> void:
+	if not hold:
+		return
+	hold = false
+	if _player != null and not _done:
+		_player.play()
 
 
 ## La animación del título va con el vídeo: empieza cuando sale su primer fotograma (en un móvil lento el vídeo
@@ -139,6 +152,8 @@ func _start_timeline() -> void:
 ## El sonido arranca con el primer fotograma del vídeo (el descodificador tarda un poco en empezar), y como mucho
 ## medio segundo después, por si el vídeo no avanza.
 func _process(delta: float) -> void:
+	if hold:
+		return
 	if not _started:
 		_since += delta
 		if _player.stream_position > 0.0 or _since >= START_TIMEOUT:

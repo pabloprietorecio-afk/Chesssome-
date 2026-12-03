@@ -4,43 +4,85 @@ Elo de Stockfish UCI_Elo (anclado a CCRL 40/4); no es Elo FIDE ni de Lichess. De
 este número (se confundía con el Elo de las personas): se usa por dentro para el nivel de juego del jugador, para
 elegir el rival de la espera online y para repartir los rivales de los campeonatos.
 
-## Escalera del 3 dic 2026 (provisional)
+## Escalera del 3 dic 2026 (medida entera)
 
 El 3 dic se cambió la manera de equivocarse del rival (`docs/errores-rival.md`): desde «Medio 1» ningún nivel regala
-material a la vista y cada nivel acaba siempre su profundidad. Cambian seis niveles; los otros siete conservan sus
-parámetros y su Elo.
+material a la vista y cada nivel acaba siempre su profundidad. Ese mismo día se volvió a medir la escalera entera
+con el flujo de GitHub (ejecución 47069032520: 22 emparejamientos, 632 partidas, 945 minutos de Actions), y el
+ajuste (`tools/calibrar/ajustar.py`) junta esas tandas con las que no se repitieron.
 
-| Nivel | Índice | Elo | Margen (±) | Profundidad | Ruido | Al azar | Regala a la vista, como mucho | Antes del 3 dic |
+| Nivel | Índice | Elo | Margen (±) | Profundidad | Ruido | Al azar | Regala a la vista, como mucho | Antes de medir (provisional o de noviembre) |
 |---|---|---|---|---|---|---|---|---|
-| Muy fácil 1 | 5 | 132 | 102 | 1 | 300 | 0.57 | sin límite | igual |
-| Muy fácil 2 | 6 | 276 | 80 | 1 | 250 | 0.47 | sin límite | igual |
-| Muy fácil 3 | 0 | 447 | 81 | 1 | 200 | 0.35 | sin límite | igual |
-| Fácil 1 | 7 | 672 | 89 | 1 | 130 | 0.22 | sin límite | igual |
-| Fácil 2 | 8 | 867 | 96 | 2 | 100 | 0.18 | sin límite | igual |
-| **Fácil 3** | 9 | **1041** | 121 | 2 | 75 | 0.1 | una torre (550) en un despiste | 1009; despistes sin límite |
-| **Fácil 4** | 1 | **1241** | 79 | 2 | 60 | 0.06 | una pieza menor (350) en un despiste | 1164; despistes sin límite |
-| **Medio 1** | 10 | **1348** | 87 | 1 | 30 | 0 | medio peón (50) | 1229; profundidad 3, ruido 110, azar 0.05 |
-| **Medio 2** | 11 | **1417** | 78 | 2 | 30 | 0 | medio peón (50) | 1442; profundidad 3, ruido 45, azar 0.01 |
-| **Medio 3** | 2 | **1567** | 94 | 3 | 20 | 0 | medio peón (50) | 1626; profundidad 4, ruido 12 |
-| **Difícil 1** | 12 | **1675** | 95 | 4 | 12 | 0 | medio peón (50) | 1733; profundidad 4, sin ruido |
-| Difícil 2 | 3 | 1828 | 75 | 4 a 6 (3 s) | 0 | 0 | medio peón (50) | igual (antes podía quedarse en menos de 4) |
-| Muy difícil | 4 | 1920 | 91 | 4 a 12 (5 s) | 0 | 0 | medio peón (50) | igual (antes podía quedarse en menos de 4) |
+| Muy fácil 1 | 5 | **106** | 101 | 1 | 300 | 0.57 | sin límite | 132 |
+| Muy fácil 2 | 6 | **265** | 78 | 1 | 250 | 0.47 | sin límite | 276 |
+| Muy fácil 3 | 0 | **382** | 81 | 1 | 200 | 0.35 | sin límite | 447 |
+| Fácil 1 | 7 | **653** | 80 | 1 | 130 | 0.22 | sin límite | 672 |
+| Fácil 2 | 8 | **889** | 84 | 2 | 100 | 0.18 | sin límite | 867 |
+| Fácil 3 | 9 | **1073** | 94 | 2 | 75 | 0.1 | una torre (550) en un despiste | 1041 (antes del 3 dic, 1009) |
+| Fácil 4 | 1 | **1193** | 62 | 2 | 60 | 0.06 | una pieza menor (350) en un despiste | 1241 (1164) |
+| Medio 1 | 10 | **1306** | 66 | 1 | 30 | 0 | medio peón (50) | 1348 (1229) |
+| Medio 2 | 11 | **1360** | 63 | 2 | 30 | 0 | medio peón (50) | 1417 (1442) |
+| Medio 3 | 2 | **1552** | 66 | 3 | 20 | 0 | medio peón (50) | 1567 (1626) |
+| Difícil 1 | 12 | **1725** | 78 | 4 | 12 | 0 | medio peón (50) | 1675 (1733) |
+| Difícil 2 | 3 | **1786** | 82 | 4 a 6 (3 s) | 0 | 0 | medio peón (50) | 1828 |
+| Muy difícil | 4 | **1892** | 91 | 4 a 12 (5 s) | 0 | 0 | medio peón (50) | 1920 |
 
-- **Por qué es provisional.** Los seis Elo nuevos salen de 232 partidas jugadas el 3 dic en local (Godot 4.7.2 sin
-  interfaz, Stockfish 18, 2 núcleos; 16 o 24 partidas por tanda), ajustadas con `tools/calibrar/ajustar.py` junto a
-  las tandas de noviembre de los niveles que no cambian. Los siete que no cambian conservan su Elo de noviembre
-  aunque ese mismo ajuste los mueva (con menos enlaces, los de abajo salen unos 90 puntos más bajos): no hay dato
-  nuevo sobre ellos. «Difícil 1» es la configuración que hasta el 3 dic era «Medio 3»: sus tandas de noviembre
-  (contra «Difícil 2» y contra Stockfish 1320) se han pasado a su índice nuevo.
-- **La escala no es transitiva.** «Medio 3» nuevo (profundidad 3, sin regalos) saca 15,5 de 16 a Stockfish 1320 y
-  solo 4 de 24 a «Difícil 1» (profundidad 4). Contra un rival que regala material al azar, como Stockfish limitado,
-  no regalar nada pesa más que calcular; entre dos que no regalan, manda quién calcula más. El orden de la
-  escalera se ha comprobado con partidas directas entre vecinos, que es lo que nota el jugador.
-- **Pendiente:** volver a medir la escalera entera con el flujo de GitHub (`.github/workflows/calibrar-bot.yml`),
-  también los niveles altos: con el código nuevo ya no se cortan por tiempo y es probable que jueguen algo mejor.
-  Tandas propuestas en `docs/errores-rival.md`.
+- **La escalera sale ordenada**, y cada nivel gana a su vecino de abajo en las partidas directas. Los escalones más
+  cortos son «Medio 1» → «Medio 2» (54 puntos; en directo, 19 a 13 para «Medio 2») y
+  «Difícil 1» → «Difícil 2» (61 puntos; en directo, 17,5 a 6,5): los márgenes se solapan, pero el orden lo dan las
+  partidas directas, que es lo que nota el jugador.
+- **Ningún nivel se ha movido más de 65 puntos** respecto a lo que llevaba la app. Los Elo de los seis niveles
+  cambiados dejan de ser provisionales.
+- **En la app** (`Bot.LEVELS`): `elo` = el de esta tabla y `rd` = la mitad del margen. Todos los niveles guardan en
+  `elo0`/`rd0` la fuerza que tenían antes del 3 dic, con la que cuentan las partidas guardadas hasta entonces; las
+  nuevas llevan la del día (`rival_elo`). Volver a medir no mueve el nivel de juego ya ganado.
+- **La escala no es transitiva.** «Medio 3» saca 16,5 de 24 a Stockfish 1320 y 13,5 de 24 a Stockfish 1600, pero
+  solo 6 de 32 a «Difícil 1». Contra un rival que regala material al azar, como Stockfish limitado, no regalar nada
+  pesa más que calcular; entre dos que no regalan, manda quién calcula más.
+- **Lo que no dice esta medida:** es un servidor de GitHub y Stockfish 16; en un móvil lento «Difícil 2» y «Muy
+  difícil» (los únicos que aún dependen del tiempo por encima de su profundidad 4) pueden jugar algo peor. Y sigue
+  sin haber ninguna medida contra personas.
+- **«Experto»** no entra en este ajuste (juega Stockfish 19 cortado por nodos; medido aparte con Stockfish 18, ver
+  `docs/errores-rival.md`): `elo` 2500, 2800 y 3000.
 
-### Tandas del 3 dic (local)
+### Emparejamientos del ajuste (3 dic)
+
+| A | B | Puntos de A | Partidas |
+|---|---|---|---|
+| Muy fácil 3 | Fácil 1 | 7.5 | 40 |
+| Fácil 4 | Medio 1 | 11.0 | 32 |
+| Fácil 4 | sf:1320 | 7.5 | 24 |
+| Medio 3 | Medio 2 | 19.0 | 24 |
+| Medio 3 | Difícil 1 | 6.0 | 32 |
+| Medio 3 | sf:1320 | 16.5 | 24 |
+| Medio 3 | sf:1600 | 13.5 | 24 |
+| Difícil 2 | Muy difícil | 10.0 | 24 |
+| Difícil 2 | sf:1320 | 23.5 | 24 |
+| Difícil 2 | sf:1600 | 12.5 | 24 |
+| Muy difícil | sf:1600 | 18.0 | 24 |
+| Muy difícil | sf:2000 | 12.5 | 24 |
+| Muy fácil 1 | Muy fácil 3 | 3.0 | 24 |
+| Muy fácil 1 | Muy fácil 2 | 12.0 | 40 |
+| Muy fácil 2 | Muy fácil 3 | 15.0 | 40 |
+| Muy fácil 2 | Fácil 1 | 1.0 | 24 |
+| Fácil 1 | Fácil 2 | 5.0 | 32 |
+| Fácil 2 | Fácil 1 | 24.5 | 32 |
+| Fácil 2 | Fácil 3 | 8.0 | 32 |
+| Fácil 3 | Fácil 4 | 10.5 | 32 |
+| Medio 1 | Fácil 4 | 17.0 | 24 |
+| Medio 1 | Medio 2 | 13.0 | 32 |
+| Medio 1 | sf:1320 | 11.0 | 24 |
+| Medio 2 | Fácil 4 | 16.5 | 24 |
+| Medio 2 | Medio 3 | 6.5 | 32 |
+| Medio 2 | sf:1320 | 16.0 | 24 |
+| Difícil 1 | Difícil 2 | 6.5 | 24 |
+| Difícil 1 | sf:1320 | 21.5 | 24 |
+| Difícil 1 | sf:1600 | 18.0 | 24 |
+
+### Tandas del 3 dic en local (antes de la medida en GitHub)
+
+Las que tienen el mismo emparejamiento y orden que una de GitHub quedaron sustituidas por ella; las demás siguen
+en el ajuste.
 
 | A | B | Puntos de A | Partidas |
 |---|---|---|---|

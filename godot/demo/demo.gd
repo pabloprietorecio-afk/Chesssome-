@@ -6166,15 +6166,34 @@ func _play_intro() -> void:
 		return
 	intro_seen = true
 	_save_settings()
-	# Primero el sello de OsoStudio y, al acabar (o al saltarlo), la intro del caballo.
+	# Primero el sello de OsoStudio y, al acabar (o al saltarlo), la intro del caballo. La intro se monta debajo del
+	# sello en cuanto este empieza a fundirse, en espera, y arranca cuando el sello ya no está: si se creara al
+	# terminar el fundido, durante ese rato se vería el inicio (Pablo, 3 dic).
 	var splash := OsoSplash.new()
 	add_child(splash)
+	splash.leaving.connect(_horse_intro_under.bind(splash))
 	splash.finished.connect(_play_horse_intro)
+
+
+## Monta la intro del caballo debajo del sello, en espera.
+func _horse_intro_under(splash: Control) -> void:
+	if not is_inside_tree() or not Intro.available() or not is_instance_valid(splash) or splash.get_parent() != self:
+		return
+	var intro := Intro.new()
+	intro.sound = sound_on
+	intro.hold = true
+	add_child(intro)
+	move_child(intro, splash.get_index())
 
 
 func _play_horse_intro() -> void:
 	if not is_inside_tree() or not Intro.available():
 		return
+	# Si ya estaba montada debajo del sello, arranca; si no (el sello se cerró de golpe), se crea ahora.
+	for child in get_children():
+		if child is Intro:
+			(child as Intro).begin()
+			return
 	var intro := Intro.new()
 	intro.sound = sound_on
 	add_child(intro)

@@ -6,6 +6,9 @@ extends Control
 ## Va delante de la intro del caballo (demo.gd, _play_intro). Pruebas: tests/test_intro_oso.gd.
 
 signal finished
+## Empieza a irse (se funde): lo que venga después tiene que estar ya debajo, o durante el fundido se ve lo que haya
+## detrás (Pablo, 3 dic: asomaba el inicio entre el sello y la intro del caballo).
+signal leaving
 
 const BG := Color("faf9f7")
 const ORANGE := "#F0832A"
@@ -131,6 +134,7 @@ func _leave() -> void:
 	if _done:
 		return
 	_done = true
+	leaving.emit()
 	var tw := create_tween()
 	tw.tween_property(self, "modulate:a", 0.0, FADE)
 	tw.tween_callback(_end)
