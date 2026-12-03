@@ -15,7 +15,7 @@ func _initialize() -> void:
 func _run() -> void:
 	# Lectura de la salida UCI, igual que el complemento de Android.
 	var raw := DesktopStockfish.parse("info depth 18 seldepth 25 multipv 1 score cp -34 nodes 1 nps 1 pv e7e5 g1f3 b8c6", "bestmove e7e5 ponder g1f3")
-	_ok(raw == "move=e7e5;depth=18;cp=-34;pv=e7e5,g1f3,b8c6", "salida UCI → formato del complemento (%s)" % raw)
+	_ok(raw == "move=e7e5;depth=18;cp=-34;nodes=1;pv=e7e5,g1f3,b8c6", "salida UCI → formato del complemento (%s)" % raw)
 	var parsed := LocalEngine.parse(raw, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1")
 	_ok(int(parsed.get("centipawns", 0)) == 34 and parsed["move"] == "e7e5", "y desde las blancas (%s)" % str(parsed))
 	_ok(DesktopStockfish.parse("info depth 9 score mate 2 pv a1a8", "bestmove a1a8") == "move=a1a8;depth=9;mate=2;pv=a1a8", "mate")
@@ -35,6 +35,18 @@ func _run() -> void:
 		_ok(str(a.get("move", "")) == "a1a8" and a.get("mate") == 1, "ve el mate del pasillo (%s)" % str(a))
 		var mv := await eng.play("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 100, 1400)
 		_ok(Chess.from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1").find_uci(mv) >= 0, "juega como rival con su Elo (%s)" % mv)
+		# «Experto» 1 a 3 (3 dic): a toda fuerza con el cálculo cortado por nodos. El análisis de antes fue con varios
+		# hilos; la jugada cortada pasa a uno y no se pasa de su límite (con margen, por si el Stockfish de la máquina
+		# es antiguo y cuenta distinto).
+		var cut_mv := await eng.play_nodes("r2qkbnr/ppp2pp1/2n4p/4p1N1/P1bp3P/6N1/1P1PPPP1/R1BQKB1R w KQkq - 0 10", 1500, 600)
+		_ok(Chess.from_fen("r2qkbnr/ppp2pp1/2n4p/4p1N1/P1bp3P/6N1/1P1PPPP1/R1BQKB1R w KQkq - 0 10").find_uci(cut_mv) >= 0 and eng.last_nodes_used > 0 and eng.last_nodes_used <= 1200,
+			"juega con el cálculo cortado en 600 nodos (%s, gastó %d)" % [cut_mv, eng.last_nodes_used])
+		# Y con la partida ya ganada (dama y torre contra rey) no se corta: remata a toda fuerza y sigue rematando.
+		var won := "8/8/8/4k3/8/8/1Q1R4/4K3 w - - 0 1"
+		var fin: Dictionary = await eng.play_cut(won, 1500, 600, false)
+		_ok(Chess.from_fen(won).find_uci(str(fin["move"])) >= 0 and bool(fin["finishing"]) and eng.last_finished, "con la partida ganada, remata a toda fuerza (%s)" % str(fin))
+		var a2 := await eng.analyze("6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", 300)
+		_ok(str(a2.get("move", "")) == "a1a8", "y después el análisis sigue bien (%s)" % str(a2.get("move", "")))
 		eng.queue_free()
 		await process_frame
 	else:

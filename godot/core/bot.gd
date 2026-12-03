@@ -84,7 +84,8 @@ const LEVELS := [
 	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba el 12 % de las jugadas únicas a la vista): juegan
 	# a toda fuerza con el cálculo cortado en «sf_nodes» posiciones por jugada (con un vaivén del 80 al 125 %, un
 	# solo hilo y la memoria del motor vacía). No regalan nada; se equivocan por no ver lo bastante lejos, y juegan
-	# igual en un móvil lento que en uno rápido. Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos
+	# igual en un móvil lento que en uno rápido. Con la partida ya ganada rematan a toda fuerza (LocalEngine.play_cut):
+	# cortado, Stockfish no sabe dar mate ni con torre y rey. Medido el 3 dic con Stockfish 18 (docs/errores-rival.md): 600 nodos
 	# le hacen 7,5 de 10 a «Muy difícil» (200 no le ganaban) y salen en 2470–2518 contra el modo UCI_Elo; 2.000, en
 	# 2749–2818; 6.000, en 3028–3059. «sf_elo» y «elo» (2200, 2500, 2800; «rd» 150) son una estimación gruesa, entre
 	# lo que sale contra «Muy difícil» (2110 el primero) y lo que sale contra UCI_Elo: no es Elo FIDE, y en el móvil

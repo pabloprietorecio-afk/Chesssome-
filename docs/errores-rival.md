@@ -161,11 +161,44 @@ repitiendo posiciones sin vaciar la memoria del motor, que le ayudaba. La de est
   cuenta de nodos en el hilo principal y los demás se pasan (medido: límite 200, con 2 hilos hasta 6.000 nodos; con
   4 hilos, 2.000 de mediana y hasta 12.000); y con la memoria llena aprovecharía el análisis que el tutor acaba de
   hacer de esa misma posición. En los dos casos jugaría mucho más fuerte de lo medido y distinto en cada móvil.
+- **Con la partida ya ganada, remata** (`LocalEngine.play_cut`): ver «El remate», más abajo.
 - **La primera jugada, variada** (`Bot.SF_FIRST`): cortado, Stockfish abriría casi siempre igual. Con blancas elige
   entre e4, d4, c4 y Cf3; ante esas cuatro, entre las defensas de siempre (a 1.e4: e5, c5, e6, c6…). Todas quedan a
   menos de 0,2 peones de la mejor para Stockfish 18 a profundidad 20. Desde la segunda jugada decide Stockfish.
 
+### El remate
+
+Al medir contra «Muy difícil» salió un defecto serio del cálculo cortado: **no sabe ganar lo que ya tiene ganado**.
+Con pocos nodos y la memoria vacía en cada jugada, Stockfish no llega a ver el mate y todas las jugadas le parecen
+igual de buenas, así que da vueltas. Con rey y torre contra rey, o con rey y dama contra rey, acababa en tablas por
+las 50 jugadas con 600, con 2.000 y con 6.000 nodos; contra «Muy difícil» dejó sin ganar en 80 jugadas una posición
+con torre, caballo y dos peones contra el rey solo. Un «experto» que no da mate con torre y rey no es un experto.
+
+Arreglo: en cuanto la jugada cortada ya ve la partida ganada, «Experto» deja de cortarse y **remata a toda fuerza**
+(0,3 s por jugada, sin vaciar la memoria), y sigue así mientras la ventaja dure. «Ganada» es (`LocalEngine.finishes`):
+400 centipeones o más para Stockfish (una pieza de ventaja, más o menos; dos peones son unos 275) o un mate a la
+vista; y en los finales de cinco piezas o menos, 150 (Stockfish valora bajo finales ganados como alfil y caballo
+contra rey). No hace más difícil ganarle: cuando va igualado o perdiendo sigue cortado; solo deja de regalar las
+tablas cuando ya ha ganado. Si se deshace una jugada, vuelve a empezar cortado.
+
+Contra la mejor defensa (Stockfish entero), con 600 nodos (`tools/calibrar/experto/remate.py`; con 2.000 y 6.000
+sale lo mismo, en `remate-3dic.txt`):
+
+| Posición | Sin remate | Con remate |
+|---|---|---|
+| Rey y torre contra rey | sin ganar en 50 jugadas | mate en 13 |
+| Rey y dama contra rey | sin ganar en 50 | mate en 8 |
+| Dos alfiles contra rey | sin ganar en 50 | mate en 20 |
+| Alfil y caballo contra rey | sin ganar en 50 | mate en 25 |
+| Dama contra torre | sin ganar en 50 | mate en 25 |
+| Torre y peón contra torre (Lucena) | sin ganar en 61 | mate en 15 |
+| Rey y peón contra rey (ganado) | sin ganar en 83 | mate en 11 |
+| Una pieza de más desde la apertura | pierde (contra Stockfish entero) | mate en 27 |
+
 ### Cuánto juegan (medido el 3 dic, Stockfish 18, un hilo)
+
+**Estas partidas se jugaron antes de añadir el remate.** Con él, la fuerza solo puede haber subido (gana partidas
+que antes dejaba en tablas); están pendientes de repetir.
 
 Partidas contra el modo UCI_Elo del propio Stockfish (50 por emparejamiento, 20 aperturas, colores alternos;
 `tools/calibrar/experto/partidas_sf.py`, resultados en `resultados-3dic.txt`):
@@ -205,17 +238,21 @@ Daisuke, con «Experto 2»; Isabel y Lin, con «Experto 1».
 ### Cómo se comprueba
 
 - `tests/test_stockfish_app.gd` (en la CI, con un Stockfish simulado): cada escalón pide sus nodos, el 4 va sin
-  límite, la primera jugada sale del libro sin preguntar al motor y el pie de Opciones.
+  límite, la primera jugada sale del libro sin preguntar al motor, cuándo remata y cuándo vuelve al cálculo cortado,
+  y el pie de Opciones.
+- `tests/test_pc.gd` (en el flujo de PC, con el Stockfish 16 de Ubuntu): una jugada cortada no se pasa de sus nodos
+  y con la partida ganada remata.
 - `tests/test_stockfish_real.gd` (a mano, con un Stockfish de verdad: `ACW_STOCKFISH=/ruta/stockfish`): no falla
   jugadas evidentes, no se pasa de sus nodos con el análisis a dos hilos, juega lo mismo tras un análisis que con el
-  motor recién abierto y el análisis sigue a toda fuerza. Quitando el paso a un hilo, falla (comprobado).
+  motor recién abierto, el análisis sigue a toda fuerza y los tres escalones dan mate con torre, con dama y con alfil
+  y caballo contra la mejor defensa. Quitando el paso a un hilo, falla (comprobado).
 - `android_motor/pruebas/probar.sh /ruta/stockfish`: lo mismo ejecutando de verdad el complemento de Android
   (`MotorStockfish.java`) en un PC. Es lo más cerca del móvil que se puede llegar sin móvil.
 - **En el móvil** (lo único que no se puede comprobar desde aquí): al pie de Opciones,
   `Stockfish: OK (d21) · 34/34 · n=612` = responde, llega a profundidad 21 en 0,3 s, ha contestado 34 de las 34
   jugadas de «Experto» de la sesión y en la última jugada cortada calculó 612 posiciones (cerca de las de su
-  escalón). `Stockfish: ✗` = no responde; si `n` sale muy por encima de los nodos del escalón, el corte no funciona
-  en ese aparato.
+  escalón). `n=max` = su última jugada fue de remate. `Stockfish: ✗` = no responde; si `n` sale muy por encima de
+  los nodos del escalón, el corte no funciona en ese aparato.
 
 ### Lo que queda sin saber
 

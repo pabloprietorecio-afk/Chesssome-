@@ -18,6 +18,25 @@ var last_play_nodes := -1
 ## Los nodos que gastó de verdad Stockfish en la última jugada pedida con play_nodes() (−1: aún ninguna, o no lo dijo).
 ## Se ve al pie de Opciones: si el corte funciona en el aparato, queda cerca de los nodos del nivel.
 var last_nodes_used := -1
+## Valoración de la última jugada pedida con play_nodes() y con play(): centipeones desde el bando que mueve
+## (MATE_CP si da mate, −MATE_CP si lo recibe, 0 si el motor no la dio).
+var last_cut_cp := 0
+var last_play_cp := 0
+## La última jugada de play_cut() fue de remate (a toda fuerza): se ve al pie de Opciones como «n=max».
+var last_finished := false
+
+const MATE_CP := 100000
+## El remate de «Experto» 1 a 3 (3 dic 2026, docs/errores-rival.md). Con el cálculo cortado y la memoria vacía,
+## Stockfish no sabe ganar lo ganado: con rey y torre contra rey da vueltas hasta las tablas de las 50 jugadas, porque
+## no llega a ver el mate y todas las jugadas le parecen igual de buenas. Así que, en cuanto la jugada cortada ya ve
+## la partida ganada (WON_CP: más o menos una pieza de ventaja; o FEW_CP en un final de FEW_MEN piezas o menos, donde
+## Stockfish valora bajo finales ganados como alfil y caballo), deja de cortarse y remata a toda fuerza, FINISH_MS por
+## jugada y sin vaciar la memoria, hasta que la ventaja desaparezca. No hace más difícil ganarle: solo evita que
+## regale las tablas cuando ya ha ganado.
+const WON_CP := 400
+const FEW_MEN := 5
+const FEW_CP := 150
+const FINISH_MS := 300
 var _p: Object
 var _wired := false
 var _next := 0
@@ -84,6 +103,7 @@ func play(fen: String, millis: int, elo: int) -> String:
 			await _arrived
 		raw = _results[id]
 		_results.erase(id)
+	last_play_cp = score_of(raw)
 	return _move_of(raw)
 
 
@@ -110,7 +130,48 @@ func play_nodes(fen: String, millis: int, nodes: int) -> String:
 	for part in raw.split(";", false):
 		if part.begins_with("nodes=") and part.substr(6).is_valid_int():
 			last_nodes_used = int(part.substr(6))
+	last_cut_cp = score_of(raw)
 	return _move_of(raw)
+
+
+## Jugada de «Experto» 1 a 3: cortada por nodos y, con la partida ya ganada, de remate (ver WON_CP). `finishing` dice
+## si su jugada anterior en esta partida ya fue de remate: entonces no se corta ni se vacía la memoria (así encuentra
+## también los mates largos). Devuelve {"move": jugada o "", "finishing": si la siguiente debe seguir rematando}.
+func play_cut(fen: String, millis: int, nodes: int, finishing: bool) -> Dictionary:
+	var move := ""
+	last_finished = false
+	if not finishing:
+		move = await play_nodes(fen, millis, nodes)
+		if move == "" or not finishes(fen, last_cut_cp):
+			return {"move": move, "finishing": false}
+	var sure := await play(fen, mini(FINISH_MS, maxi(100, millis)), 0)
+	if sure == "":
+		return {"move": move, "finishing": false}
+	last_finished = true
+	return {"move": sure, "finishing": finishes(fen, last_play_cp)}
+
+
+## ¿Está la partida ya ganada para el bando que mueve, con esa valoración suya (centipeones)?
+static func finishes(fen: String, cp: int) -> bool:
+	if cp >= WON_CP:
+		return true
+	if cp < FEW_CP:
+		return false
+	var men := 0
+	for ch in fen.get_slice(" ", 0):
+		if (ch >= "a" and ch <= "z") or (ch >= "A" and ch <= "Z"):
+			men += 1
+	return men <= FEW_MEN
+
+
+## Valoración de una respuesta en bruto del complemento («move=…;cp=35;…» o «…;mate=3;…»), desde el bando que mueve.
+static func score_of(raw: String) -> int:
+	for part in raw.split(";", false):
+		if part.begins_with("mate=") and part.substr(5).is_valid_int():
+			return MATE_CP if int(part.substr(5)) > 0 else -MATE_CP
+		if part.begins_with("cp=") and part.substr(3).is_valid_int():
+			return int(part.substr(3))
+	return 0
 
 
 ## Del rival solo hace falta la jugada (sin puntuación, que con poca reflexión puede no venir).
