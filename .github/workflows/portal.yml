@@ -40,16 +40,26 @@ jobs:
           else
             URL="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"; BRANCH=gh-pages
           fi
-          git clone -q --depth 1 --branch "$BRANCH" "$URL" _pages
-          cd _pages
-          if [ ! -f cine/index.html ] && [ -f index.html ] && grep -q "Cine de finales" index.html; then
-            mkdir -p cine && git mv index.html cine/index.html
-            echo "Cine movido a /cine/"
+          # Con algo de historial, para que el mapa del sitio saque de git la fecha real de cada página (<lastmod>).
+          git clone -q --depth 50 --branch "$BRANCH" "$URL" _pages
+          if [ -f _pages/fr/index.html ] || [ -f _pages/assets/video/tutor-ia.mp4 ]; then
+            # Seguro (3 dic 2026): la web publicada va POR DELANTE de este generador (portadas en 10 idiomas, vídeo
+            # del tutor, selector de idioma; se retocan sobre la propia web con tools/web_i18n). Publicar portal/out
+            # entero las borraría. Solo se publican los temas tácticos, su índice, la 404, robots.txt y el mapa.
+            echo "La web publicada va por delante del generador completo: se publican solo los temas tácticos."
+            python3 portal/build.py --temas _pages
+            cd _pages
+          else
+            cd _pages
+            if [ ! -f cine/index.html ] && [ -f index.html ] && grep -q "Cine de finales" index.html; then
+              mkdir -p cine && git mv index.html cine/index.html
+              echo "Cine movido a /cine/"
+            fi
+            rm -rf portal en assets app.js style.css
+            cp -r ../portal/out/. .
+            echo "achessway.com" > CNAME
+            touch .nojekyll
           fi
-          rm -rf portal en assets app.js style.css
-          cp -r ../portal/out/. .
-          echo "achessway.com" > CNAME
-          touch .nojekyll
           git add -A
           git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "Portal (${GITHUB_REF_NAME}): ${GITHUB_SHA::7}" || { echo "Sin cambios"; exit 0; }
           git push -q origin "$BRANCH"

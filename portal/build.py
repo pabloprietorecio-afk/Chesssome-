@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
 """Genera el portal estático de A Chess Way en portal/out/ (español en la raíz, inglés en /en/).
-Uso: python3 portal/build.py  (necesita python-chess solo para la posición final de cada partida)."""
+Uso: python3 portal/build.py  (necesita python-chess solo para la posición final de cada partida).
+
+OJO (3 dic 2026): las portadas que salen de aquí van POR DETRÁS de la web publicada. Desde el 2 dic las portadas se
+retocan sobre la propia web (vídeo del tutor, 10 idiomas, selector de idioma; tools/web_i18n en main), así que el
+resultado completo de este script NO debe publicarse encima: portal.yml lo impide. Lo que sí se publica desde aquí son
+los temas tácticos, su índice, la 404, robots.txt y el mapa del sitio:
+
+    python3 portal/build.py --temas /ruta/a/una/copia/de/achessway-web
+"""
 import html, json, os, shutil, sys
 import chess
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from contenido import T, HISTORY, GAMES, LINKS, PUZZLES, PLAY_URL, CINE_URL  # noqa: E402
-from temas import THEMES, ORDER, PUZZLES_NEW  # noqa: E402
+import temas_build as TB  # noqa: E402  (también completa PUZZLES con los textos de los problemas de los temas)
+from temas_build import THEMES, ORDER, theme_url, theme_links, puzzles_data  # noqa: E402
 
-PUZZLES.update(PUZZLES_NEW)
 HOME_PUZZLES = ["b7Hv2", "Zj9jV"]
-THEME_DIR = {"es": "tactica", "en": "tactics"}
 THEME_LABEL = {"es": ["Temas tácticos", "Explicados con un problema real de partida."], "en": ["Tactical themes", "Each explained with a real-game puzzle."]}
 
 OUT = os.path.join(HERE, "out")
@@ -36,118 +43,6 @@ def games_data(lang):
             "ply_owner": [g["white"] if i % 2 == 0 else g["black"] for i in range(len(g["plies"]))],
         })
     return out
-
-
-def theme_url(lang, key):
-    return ("" if lang == "es" else "en/") + THEME_DIR[lang] + "/" + THEMES[key]["slug"][lang] + "/"
-
-
-def puzzles_data(lang, only=None):
-    raw = json.load(open(os.path.join(HERE, "datos", "problemas.json"), encoding="utf-8"))
-    out = []
-    for p in raw:
-        if only is not None and p["id"] not in only:
-            continue
-        steps = []
-        for s in p["steps"]:
-            b = chess.Board(s["fen"])
-            b.push_uci(s["uci"])
-            steps.append({**s, "after": b.fen()})
-        out.append({**p, "steps": steps, "text": PUZZLES[p["id"]][lang]})
-    return out
-
-
-def theme_links(lang, root, current=None):
-    return " ".join(f'<a class="btn quiet" href="{root}{theme_url(lang, k)}"' + (' aria-current="page"' if k == current else "") + f'>{e(THEMES[k][lang]["name"])}</a>' for k in ORDER)
-
-
-def theme_page(lang, key):
-    t = T[lang]
-    th = THEMES[key]
-    x = th[lang]
-    depth = 2 if lang == "es" else 3
-    root = "../" * depth
-    a = root + "assets/"
-    other = "en" if lang == "es" else "es"
-    url = SITE + theme_url(lang, key)
-    url_other = SITE + theme_url(other, key)
-    url_es, url_en = (url, url_other) if lang == "es" else (url_other, url)
-    pz_list = puzzles_data(lang, [th["puzzle"]])
-    data = {"t": {k: v for k, v in t.items() if isinstance(v, str)}, "games": [], "assets": a, "puzzles": pz_list}
-    p = pz_list[0]
-    art = (f'<article class="puzzle" data-id="{e(p["id"])}"><header><span class="theme">{e(p["text"]["theme"])}</span>'
-           f'<a class="src" href="{e(p["game"])}" rel="noopener" target="_blank">{e(t["pz_from"])} · {e(t["pz_game"])}</a></header>'
-           f'<div class="acw-board-host"></div><p class="note" aria-live="polite"></p><div class="actions"></div></article>')
-    ps = lambda xs: "".join(f"<p>{e(v)}</p>" for v in xs)
-    lis = "".join(f"<li>{e(v)}</li>" for v in x["spot"])
-    jsonld = {"@context": "https://schema.org", "@graph": [
-        {"@type": "Article", "headline": x["h1"], "description": x["desc"], "inLanguage": lang, "mainEntityOfPage": url,
-         "image": OG_IMAGE, "author": {"@type": "Person", "name": "Pablo Prieto Recio"},
-         "publisher": {"@type": "Organization", "name": "A Chess Way", "url": SITE}},
-        {"@type": "BreadcrumbList", "itemListElement": [
-            {"@type": "ListItem", "position": 1, "name": "A Chess Way", "item": SITE + ("" if lang == "es" else "en/")},
-            {"@type": "ListItem", "position": 2, "name": THEME_LABEL[lang][0], "item": url},
-            {"@type": "ListItem", "position": 3, "name": x["name"], "item": url}]}]}
-    home = root + ("" if lang == "es" else "en/")
-    home = "../../" if lang == "es" else "../../"
-    home = ("../" * (depth - (0 if lang == "es" else 1)))
-    return f"""<!DOCTYPE html>
-<html lang="{lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(x["title"])}</title>
-<meta name="description" content="{e(x["desc"])}">
-<link rel="canonical" href="{url}">
-<link rel="alternate" hreflang="es" href="{url_es}">
-<link rel="alternate" hreflang="en" href="{url_en}">
-<link rel="alternate" hreflang="x-default" href="{url_es}">
-<meta property="og:type" content="article">
-<meta property="og:site_name" content="A Chess Way">
-<meta property="og:url" content="{url}">
-<meta property="og:locale" content="{"es_ES" if lang == "es" else "en_US"}">
-<meta property="og:title" content="{e(x["title"])}">
-<meta property="og:description" content="{e(x["desc"])}">
-<meta property="og:image" content="{OG_IMAGE}">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{e(x["title"])}">
-<meta name="twitter:description" content="{e(x["desc"])}">
-<meta name="twitter:image" content="{OG_IMAGE}">
-<script type="application/ld+json">{json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/")}</script>
-<link rel="icon" href="{a}img/icono.png">
-<link rel="stylesheet" href="{root}style.css">
-</head>
-<body>
-<header class="top"><div class="wrap">
-  <a class="brand" href="{home}"><img src="{a}img/icono.png" alt=""><span>A Chess Way</span></a>
-  <a class="lang" href="{root}{theme_url(other, key)}" hreflang="{other}">{e(T[other]["other_label"] if False else T[lang]["other_label"])}</a>
-</div></header>
-<main>
-<section class="band"><div class="wrap">
-  <div class="intro"><h1>{e(x["h1"])}</h1><p>{e(x["lead"])}</p></div>
-  {ps(x["how"])}
-  <h2 style="margin-top:26px">{e(x["spot_h"])}</h2>
-  <ul>{lis}</ul>
-  <h2 style="margin-top:26px">{e(x["mistake_h"])}</h2>
-  {ps([x["mistake"]])}
-</div></section>
-<section class="band"><div class="wrap">
-  <div class="puzzles">{art}</div>
-  <div class="demo-box" style="margin-top:28px">
-    <div><p>{e(t["demo_p"])}</p></div>
-    <a class="store demo" href="/demo/"><b>{e(t["demo_cta"])}</b><small>{e(t["demo_note"])} · 3D</small></a>
-  </div>
-  <div class="intro" style="margin-top:28px"><h3>{e(THEME_LABEL[lang][0])}</h3></div>
-  <p class="theme-links">{theme_links(lang, root, key)}</p>
-</div></section>
-</main>
-<footer><div class="wrap"><p>{e(t["foot"])}</p><a href="{PRIVACY}" rel="noopener">{e(t["privacy"])}</a></div></footer>
-<script id="acw-data" type="application/json">{json.dumps(data, ensure_ascii=False).replace("</", "<\\/")}</script>
-<script src="{root}app.js"></script>
-<!-- Cloudflare Web Analytics --><script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{{"token": "bb1ed8dfe3004b1e8cc539154b15f79d"}}'></script><!-- End Cloudflare Web Analytics -->
-</body>
-</html>
-"""
 
 
 def page(lang):
@@ -302,19 +197,20 @@ def page(lang):
 
 
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--temas":
+        TB.publish_partial(os.path.abspath(sys.argv[2]))
+        return
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
     os.makedirs(os.path.join(OUT, "en"))
     shutil.copytree(os.path.join(HERE, "src", "assets"), os.path.join(OUT, "assets"))
     for f in ("style.css", "app.js"):
         shutil.copy(os.path.join(HERE, "src", f), os.path.join(OUT, f))
+    import datetime
+    today = datetime.date.today().isoformat()
     open(os.path.join(OUT, "index.html"), "w", encoding="utf-8").write(page("es"))
     open(os.path.join(OUT, "en", "index.html"), "w", encoding="utf-8").write(page("en"))
-    for lang in ("es", "en"):
-        for k in ORDER:
-            d = os.path.join(OUT, theme_url(lang, k))
-            os.makedirs(d, exist_ok=True)
-            open(os.path.join(d, "index.html"), "w", encoding="utf-8").write(theme_page(lang, k))
+    TB.write_pages(OUT, today)
     open(os.path.join(OUT, ".nojekyll"), "w").close()
     # Buscadores: Google Search Console (verificación por archivo, propiedad https://achessway.com/), robots y mapa.
     open(os.path.join(OUT, "googlece1890a690dbbe71.html"), "w").write("google-site-verification: googlece1890a690dbbe71.html")
@@ -326,7 +222,7 @@ def main():
         "No se edita a mano: la actualizan los flujos automáticos del repositorio del proyecto (portal, demo y prototipo),\n"
         "que publican aquí con el secreto `WEB_DEPLOY_TOKEN`. El código del juego está en un repositorio privado.\n")
     open(os.path.join(OUT, INDEXNOW_KEY + ".txt"), "w").write(INDEXNOW_KEY)
-    open(os.path.join(OUT, "robots.txt"), "w").write("User-agent: *\nAllow: /\n\nSitemap: https://achessway.com/sitemap.xml\n")
+    open(os.path.join(OUT, "robots.txt"), "w").write(TB.ROBOTS)
     urls = [("https://achessway.com/", "es"), ("https://achessway.com/en/", "en")]
     alts = "".join(f'<xhtml:link rel="alternate" hreflang="{l}" href="{u}"/>' for u, l in urls)
     body = "".join(f"<url><loc>{u}</loc>{alts}</url>" for u, _ in urls) + "".join(

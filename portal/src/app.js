@@ -11,8 +11,8 @@
   const STILL = window.matchMedia('(prefers-reduced-motion: reduce)');
   const MOVE_MS = 320;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const NAMES = LANG === 'es' ? { p: 'peón', n: 'caballo', b: 'alfil', r: 'torre', q: 'dama', k: 'rey' } : { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
-  const COLOR = LANG === 'es' ? { w: 'blanco', b: 'negro' } : { w: 'white', b: 'black' };
+  const NAMES = T.pieces || (LANG === 'es' ? { p: 'peón', n: 'caballo', b: 'alfil', r: 'torre', q: 'dama', k: 'rey' } : { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' });
+  const COLOR = T.colors || (LANG === 'es' ? { w: 'blanco', b: 'negro' } : { w: 'white', b: 'black' });
 
   // Notación: en español, R D T A C.
   const ES = { K: 'R', Q: 'D', R: 'T', B: 'A', N: 'C' };
@@ -249,7 +249,7 @@
       if (anim) board.play(anim.uci, fen, { ...opts, back: !!anim.back });
       else board.set(fen, opts);
       note.className = 'note' + (waiting ? ' ask' : '');
-      note.textContent = waiting ? `${LANG === 'es' ? '¿Qué jugarías?' : 'What would you play?'} ${T.board_hint}` : (ply === 0 ? game.text.intro : '');
+      note.textContent = waiting ? `${T.what || (LANG === 'es' ? '¿Qué jugarías?' : 'What would you play?')} ${T.board_hint}` : (ply === 0 ? game.text.intro : '');
       // Jugadas: hasta la actual.
       moves.innerHTML = '';
       let pair = null;
@@ -340,6 +340,17 @@
       note.insertAdjacentHTML('beforeend', ` ${esc(T.pz_reply.replace('{mv}', san(s.reply.san)))} ${esc(T.pz_again)}`);
       buttons([[T.show, () => good(''), 'quiet'], [T.retry, reset, 'quiet']]);
     }
+    // Otra jugada que también da mate en el acto (solo en el último paso): vale igual que la de la solución.
+    async function other(uci) {
+      const me = ++run;
+      const a = pz.steps[step].also[uci];
+      board.legal = null;
+      say('good', `<strong>${esc(T.pz_done)}</strong> ${esc((T.pz_also || '{mv}').replace('{mv}', san(a.san).replace('#', '')))}`);
+      buttons([]);
+      await board.play(uci, a.after);
+      if (me !== run) return;
+      buttons([[T.retry, reset, 'quiet']]);
+    }
     const board = new Board(boardEl, {
       onMove: (uci) => {
         const s = pz.steps[step];
@@ -347,6 +358,7 @@
           good(step === pz.steps.length - 1 ? T.pz_done : T.pz_ok);
           return;
         }
+        if (s.also && s.also[uci]) { other(uci); return; }
         say('bad', esc(feedback(uci)));
       },
     });
@@ -378,4 +390,118 @@
     top.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', () => set(false)));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
   }
+})();
+
+/* Tutor IA video: language buttons swap the narrated video and its subtitles */
+(function () {
+  var fig = document.querySelector('.tutor-video');
+  if (!fig) return;
+  var video = fig.querySelector('video');
+  var base = fig.getAttribute('data-base');
+  var buttons = fig.querySelectorAll('[data-lang]');
+  function file(code) { return code === 'es' ? 'tutor-ia.mp4' : 'tutor-ia.' + code + '.mp4'; }
+  function choose(btn) {
+    var code = btn.getAttribute('data-lang');
+    if (code === fig.getAttribute('data-lang')) return;
+    var t = video.currentTime || 0, playing = !video.paused && !video.ended;
+    var old = video.querySelector('track');
+    var showing = old && old.track && old.track.mode === 'showing';
+    if (old) old.remove();
+    var tr = document.createElement('track');
+    tr.kind = 'subtitles'; tr.srclang = code; tr.label = btn.textContent;
+    tr.src = base + 'tutor-ia.' + code + '.vtt';
+    video.appendChild(tr);
+    if (showing) tr.track.mode = 'showing';
+    video.src = base + file(code);
+    if (t > 0) {
+      video.preload = 'auto';
+      video.addEventListener('loadedmetadata', function once() {
+        video.removeEventListener('loadedmetadata', once);
+        try { video.currentTime = t; } catch (e) {}
+      });
+    }
+    if (playing) { var pr = video.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    else if (t > 0) video.load();
+    fig.setAttribute('data-lang', code);
+    for (var i = 0; i < buttons.length; i++) buttons[i].setAttribute('aria-pressed', buttons[i] === btn ? 'true' : 'false');
+  }
+  for (var i = 0; i < buttons.length; i++) buttons[i].addEventListener('click', function () { choose(this); });
+})();
+
+/* Hero "watch" button: scroll to the tutor video and start it */
+(function () {
+  var btn = document.querySelector('[data-play]');
+  var video = document.querySelector('#tutor video');
+  if (!btn || !video) return;
+  btn.addEventListener('click', function () {
+    var pr = video.play(); if (pr && pr.catch) pr.catch(function () {});
+  });
+})();
+
+/* Elección de idioma: la primera visita (sin elección guardada) abre el selector, con el idioma del navegador
+   marcado; el botón 🌐 de la cabecera lo abre cuando se quiera. La elección se guarda en este navegador. */
+(function () {
+  var LANGS = [['es', 'Español'], ['en', 'English'], ['fr', 'Français'], ['it', 'Italiano'], ['pt', 'Português'],
+    ['de', 'Deutsch'], ['ru', 'Русский'], ['ja', '日本語'], ['hi', 'हिन्दी'], ['id', 'Bahasa Indonesia']];
+  var KEY = 'acw-lang';
+  var data = document.getElementById('acw-data');
+  if (!data) return;
+  var T = JSON.parse(data.textContent).t;
+  var here = T.lang;
+  function get() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function set(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+  function href(code) { return code === 'es' ? '/' : '/' + code + '/'; }
+  function guess() {
+    var list = navigator.languages || [navigator.language || ''];
+    for (var i = 0; i < list.length; i++) {
+      var c = String(list[i]).slice(0, 2).toLowerCase();
+      for (var j = 0; j < LANGS.length; j++) if (LANGS[j][0] === c) return c;
+    }
+    return here;
+  }
+  var dlg = null, last = null;
+  function close(keep) {
+    if (!dlg) return;
+    if (keep) set(here);
+    dlg.remove(); dlg = null;
+    document.removeEventListener('keydown', onKey);
+    if (last) last.focus();
+  }
+  function onKey(e) { if (e.key === 'Escape') close(true); }
+  function open(first) {
+    if (dlg) return;
+    last = document.activeElement;
+    var mark = first ? guess() : here;
+    dlg = document.createElement('div');
+    dlg.className = 'lang-dlg';
+    dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-labelledby', 'lang-dlg-h');
+    var box = document.createElement('div'); box.className = 'lang-box';
+    var h = document.createElement('h2'); h.id = 'lang-dlg-h'; h.textContent = '🌐 ' + (T.choose || 'Choose your language');
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'lang-x'; x.setAttribute('aria-label', '×'); x.textContent = '×';
+    x.addEventListener('click', function () { close(true); });
+    var grid = document.createElement('div'); grid.className = 'lang-grid';
+    var focus = null;
+    LANGS.forEach(function (l) {
+      var a = document.createElement('a');
+      a.href = href(l[0]); a.lang = l[0]; a.hreflang = l[0]; a.textContent = l[1];
+      if (l[0] === mark) { a.className = 'on'; focus = a; }
+      if (l[0] === here) a.setAttribute('aria-current', 'page');
+      a.addEventListener('click', function (e) {
+        set(l[0]);
+        if (l[0] === here) { e.preventDefault(); close(false); }
+      });
+      grid.appendChild(a);
+    });
+    box.appendChild(x); box.appendChild(h); box.appendChild(grid); dlg.appendChild(box);
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) close(true); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(dlg);
+    (focus || grid.firstChild).focus();
+  }
+  var pick = document.querySelectorAll('[data-lang-pick]');
+  for (var i = 0; i < pick.length; i++) pick[i].addEventListener('click', function () { open(false); });
+  // Primera visita: solo si no hay elección guardada y no viene un robot. Y solo en las portadas (las páginas con el
+  // botón 🌐): en las páginas de contenido (temas tácticos) el selector tapaba el artículo al llegar desde un buscador
+  // y sus opciones llevaban a la portada, no a la misma página en otro idioma.
+  if (pick.length && !get() && !/bot|crawl|spider|lighthouse/i.test(navigator.userAgent)) open(true);
 })();
