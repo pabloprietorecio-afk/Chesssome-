@@ -104,6 +104,34 @@ func _initialize() -> void:
 		for k in 40:
 			seen[Bot.new(lvl, "", 300 + k).choose(Chess.from_fen(Board3D.START_FEN))] = true
 		_ok(seen.size() >= 4, "%s: en la salida sigue variando (%d jugadas distintas)" % [Bot.level_name(lvl), seen.size()])
+	# Repertorio: validar todas las secuencias con el generador de jugadas legales.
+	var repertoire_ok := true
+	for sequence: String in Bot.OPENING_LINES:
+		var pos := Chess.from_fen(Bot.OPENING_START)
+		for uci in sequence.split(" ", false):
+			var m := pos.find_uci(uci)
+			if m < 0 or not Bot.opening_candidates(pos).has(m):
+				repertoire_ok = false
+				break
+			pos.apply(m)
+	_ok(repertoire_ok, "todas las líneas del repertorio son legales y reconocidas")
+	# Mismas respuestas humanas, al menos cuatro defensas diferentes contra 1.e4.
+	var e4 := Chess.from_fen(Bot.OPENING_START)
+	e4.apply(e4.find_uci("e2e4"))
+	for lvl: int in [medio1, medio2, medio3, dificil1, _level("Difícil", 2), 4]:
+		var replies := {}
+		for seed_value in range(40):
+			var bot := Bot.new(lvl, "", 200 + seed_value)
+			var m := bot.choose(e4)
+			if bool(bot.last.get("opening", false)) and e4.legal_moves().has(m):
+				replies[Chess.uci(m)] = true
+		_ok(replies.size() == 4, "%s: cuatro defensas contra e4 (%s)" % [Bot.level_name(lvl), str(replies.keys())])
+	# Fuera del repertorio no se impone ninguna secuencia. El desarrollo de una pieza
+	# sin mover debe pesar más que recolocar un caballo que ya está desarrollado.
+	var offbook := Chess.from_fen("rnbqkbnr/pppppppp/8/8/8/5N1P/PPPPPPP1/RNBQKB1R w KQkq - 0 2")
+	var dev := Bot.new(medio1, "", 1)
+	_ok(Bot.opening_candidates(offbook).is_empty(), "fuera del repertorio decide el motor")
+	_ok(dev._opening_preference(offbook, offbook.find_uci("b1c3")) > dev._opening_preference(offbook, offbook.find_uci("f3g5")), "apertura: desarrollar antes de repetir caballo sin necesidad")
 	# 4) Los despistes con tope: con el azar forzado al 100 %, Fácil 4 no deja la dama a tiro ni se salta una dama
 	#    gratis; Fácil 3 tampoco (una dama por un peón pasa de su tope). Fácil 2, sin tope, sí puede.
 	for sub: int in [4, 3, 2]:

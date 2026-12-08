@@ -150,6 +150,92 @@ static func sf_first_move(pos: Chess, rng: RandomNumberGenerator) -> String:
 	return ""
 
 
+## Repertorio clásico de aperturas, por secuencias UCI legales, sin depender de un servidor.
+## La coincidencia es por posición completa (tablero, turno, enroque y al paso), no por el número de jugada.
+## No se fuerza una línea cuando el humano se desvía. Las alternativas se sortean con el RNG del rival.
+const OPENING_LINES := [
+	"e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 d7d6",
+	"e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7",
+	"e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6",
+	"e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6",
+	"e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6",
+	"e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 e4e5 f6d7",
+	"e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5",
+	"d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 g1f3 f8e7",
+	"d2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4",
+	"d2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8",
+	"c2c4 e7e5 b1c3 g8f6 g2g3 d7d5 c4d5 f6d5 f1g2",
+	"c2c4 g8f6 b1c3 e7e5 g1f3 b8c6",
+	"g1f3 d7d5 d2d4 g8f6 c2c4 e7e6",
+	"g1f3 g8f6 g2g3 d7d5 f1g2 g7g6 e1g1 f8g7",
+]
+const OPENING_START := "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+
+
+static func opening_candidates(pos: Chess) -> Array:
+	var result: Array = []
+	var ply := (pos.full - 1) * 2 + pos.turn
+	if ply < 0 or ply >= 10:
+		return result
+	var target := pos.fen_core()
+	for sequence: String in OPENING_LINES:
+		var moves := sequence.split(" ", false)
+		if ply >= moves.size():
+			continue
+		var replay := Chess.from_fen(OPENING_START)
+		var valid := true
+		for i in range(ply):
+			var m := replay.find_uci(moves[i])
+			if m < 0:
+				valid = false
+				break
+			replay.apply(m)
+		if not valid or replay.fen_core() != target or replay.ep != pos.ep:
+			continue
+		var next := pos.find_uci(moves[ply])
+		if next >= 0 and not result.has(next):
+			result.append(next)
+	return result
+
+
+## Preferencias leves al salir del repertorio: no perseguir el centro con el mismo caballo
+## mientras quedan piezas menores en casa. Las capturas, jaques y retiradas bajo ataque
+## conservan su valor táctico. No cambia la evaluación del tutor ni las variantes.
+func _opening_preference(pos: Chess, m: int) -> int:
+	if pos.full > 12 or pos.in_check():
+		return 0
+	var men := 0
+	for p in pos.b:
+		if p != 0:
+			men += 1
+	if men < 24:
+		return 0
+	var origin := Chess.move_from(m)
+	var dest := Chess.move_to(m)
+	var piece := pos.b[origin] & 7
+	var flag := Chess.move_flag(m)
+	if flag == Chess.F_CASTLE_K or flag == Chess.F_CASTLE_Q:
+		return 24
+	if pos.b[dest] != 0 or flag == Chess.F_EN_PASSANT or pos.after(m).in_check():
+		return 0
+	var home := 0 if pos.turn == 0 else 7
+	var base := home * 8
+	var color_bit := 0 if pos.turn == 0 else Chess.BLACK_BIT
+	var undeveloped := 0
+	for file in [1, 2, 5, 6]:
+		var expected := Chess.KNIGHT if file == 1 or file == 6 else Chess.BISHOP
+		if pos.b[base + file] == (expected | color_bit):
+			undeveloped += 1
+	if piece == Chess.KNIGHT or piece == Chess.BISHOP:
+		if origin >> 3 == home:
+			return 18
+		if undeveloped > 0 and not pos.attacked(origin, 1 - pos.turn):
+			return -22
+	if piece == Chess.PAWN and (origin & 7) in [3, 4] and origin >> 3 == (1 if pos.turn == 0 else 6):
+		return 16
+	return 0
+
+
 ## Índices de los niveles de un grupo, del escalón más fácil al más difícil.
 static func group_levels(group: int) -> Array:
 	var out: Array = []
@@ -308,6 +394,20 @@ func choose(pos: Chess) -> int:
 		elif c.is_checkmate():
 			last = {"depth": 1, "mate": true}
 			return m
+	# Libro breve en los niveles de iniciación; repertorio completo desde Medio.
+	# Solo partidas clásicas, nunca pistas ni posiciones de variantes.
+	if not exact and not uses_stockfish(level) and variant != "peones" and not (pos is WarChess):
+		var group := group_of(level)
+		var book_turns := 1 if group == 0 else (3 if group == 1 else 5)
+		if pos.full <= book_turns:
+			var opening := opening_candidates(pos)
+			if not opening.is_empty():
+				var pick := int(opening[rng.randi_range(0, opening.size() - 1)])
+				last = {"opening": true, "depth": 0, "moves": moves.size(), "nodes": 0, "ms": Time.get_ticks_msec() - start}
+				return pick
+		if group >= 1:
+			for m in moves:
+				_noise[m] = int(_noise[m]) + _opening_preference(pos, m)
 	# ¿Jugada normal o despiste? Cada una con su límite de lo que puede regalar a la vista (0 = sin límite).
 	var lapse := not exact and rng.randf() < float(cfg["random"])
 	var limit := 0 if exact else int(cfg.get("guard" if lapse else "blunder", 0))
