@@ -1,0 +1,83 @@
+name: Recalibración completa de los 13 niveles
+
+on:
+  push:
+    branches: ['calibration/audit-13-levels']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  partidas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"a":5,"b":"6","n":24},{"a":6,"b":"0","n":24},{"a":0,"b":"7","n":24},{"a":7,"b":"8","n":24},{"a":8,"b":"9","n":24},{"a":9,"b":"1","n":24},{"a":1,"b":"10","n":24},{"a":10,"b":"11","n":24},{"a":11,"b":"2","n":24},{"a":2,"b":"12","n":12},{"a":12,"b":"3","n":12},{"a":3,"b":"4","n":12},{"a":1,"b":"sf:1320","n":24},{"a":10,"b":"sf:1320","n":24},{"a":11,"b":"sf:1320","n":24},{"a":2,"b":"sf:1600","n":20},{"a":12,"b":"sf:1600","n":16},{"a":3,"b":"sf:2000","n":12},{"a":4,"b":"sf:2000","n":12}]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot y Stockfish
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq stockfish
+          echo "uci" | /usr/games/stockfish | grep -E "^id name|UCI_Elo" || true
+          mkdir -p ~/godot-dl && cd ~/godot-dl
+          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          ED=Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          W="wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504"
+          $W $BASE/SHA512-SUMS.txt
+          $W $BASE/$ED
+          grep -E "  $ED$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q $ED && rm $ED
+      - name: Importar el proyecto
+        run: ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import > import.log 2>&1 || true
+      - name: Jugar
+        run: |
+          set -o pipefail
+          B="${{ matrix.b }}"
+          # Con «pa» (candidatos de prueba) el archivo lleva la etiqueta y no entra en el ajuste del Elo.
+          ET="${{ matrix.et }}"
+          OUT="res-${{ matrix.a }}-${B/:/_}${ET:+-$ET}.json"
+          [ -n "$ET" ] && OUT="prueba-$OUT"
+          EXTRA=()
+          if [ -n '${{ matrix.pa && toJSON(matrix.pa) || '' }}' ]; then EXTRA=(--pa '${{ matrix.pa && toJSON(matrix.pa) || '' }}' --etiqueta "$ET"); fi
+          timeout 19000 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s tests/calibrar.gd -- \
+            --a ${{ matrix.a }} --b "$B" --partidas ${{ matrix.n }} --stockfish /usr/games/stockfish --salida "$GITHUB_WORKSPACE/$OUT" "${EXTRA[@]}" 2>&1 | tee juego.log
+          grep -q "^HECHO" juego.log
+          ! grep -E -q 'SCRIPT ERROR|Parse Error|ERROR:' juego.log
+          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d["resultados"])==d["partidas"]; assert all(r["fin"] not in ("jugada no válida", "tiempo de Stockfish") for r in d["resultados"])' "$OUT"
+          echo "OUT=$OUT" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT }}
+          path: ${{ env.OUT }}
+
+  ajuste:
+    needs: partidas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: res-*
+          path: resultados
+          merge-multiple: true
+      - name: Ajuste con resultados nuevos exclusivamente
+        run: |
+          test "$(find resultados -name 'res-*.json' | wc -l)" -eq 19
+          python3 tools/calibrar/ajustar.py resultados/res-*.json --salida calibracion.json --md calibracion.md
+          python3 -c 'import json; d=json.load(open("calibracion.json")); assert set(d["niveles"])==set(map(str,range(13)))'
+          cat calibracion.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calibracion-13-niveles
+          path: |
+            calibracion.json
+            calibracion.md
+            resultados/*.json
