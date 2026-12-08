@@ -156,6 +156,52 @@ func _initialize() -> void:
 		var shy_pos := Chess.from_fen(SACRIFICE_FEN)
 		var shy_m := shy.choose(shy_pos)
 		_ok(Chess.uci(shy_m) != SACRIFICE_MOVE and _seen_loss(shy_pos, shy_m) <= 60, "%s no lo ve y juega una tranquila (%s)" % [Bot.level_name(lvl), Chess.uci(shy_m)])
+	# Auditoría de los 13 niveles propios: legalidad y mate forzado independientemente de la evaluación.
+	# Captura del 8 dic reconstruida antes de ...f5: el caballo negro de e4 está atacado por f3.
+	# El número de jugada y los derechos de enroque reales no se conocen; no afectan a fxe4.
+	var screenshot := "r1bqkb1r/p1pppppp/p7/4P3/3Pn3/5P2/PPP3PP/RNBQK1NR b KQkq - 0 1"
+	var mate_fen := "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
+	var checked_levels := 0
+	for lvl in Bot.LEVELS.size():
+		if Bot.uses_stockfish(lvl):
+			continue
+		checked_levels += 1
+		var legal_ok := true
+		var mate_ok := true
+		for seed_value in [3, 17, 91]:
+			var pos := Chess.from_fen(screenshot)
+			var m := Bot.new(lvl, "", seed_value).choose(pos)
+			legal_ok = legal_ok and pos.legal_moves().has(m)
+			var mate_pos := Chess.from_fen(mate_fen)
+			var mm := Bot.new(lvl, "", seed_value).choose(mate_pos)
+			mate_ok = mate_ok and mm >= 0 and mate_pos.after(mm).is_checkmate()
+		_ok(legal_ok and mate_ok, "%s: legalidad y mate inmediato (3 semillas)" % Bot.level_name(lvl))
+	_ok(checked_levels == 13, "auditoría de los 13 niveles propios")
+	# Las dos dificultades intermedias inferiores no deben entregar el caballo a cambio de un peón.
+	for lvl: int in [medio1, medio2]:
+		var gifts := 0
+		for seed_value in range(12):
+			var pos := Chess.from_fen(screenshot)
+			var m := Bot.new(lvl, "", seed_value).choose(pos)
+			if Chess.uci(m) == "f7f5":
+				gifts += 1
+		_ok(gifts == 0, "%s: evita ...f5 que permite fxe4 (%d de 12)" % [Bot.level_name(lvl), gifts])
+	# Forzar el corte exactamente al entrar en la búsqueda, sin depender de un dispositivo lento.
+	for lvl: int in [medio1, medio2, medio3, dificil1, _level("Difícil", 2), 4]:
+		var bot := Bot.new(lvl, "", 7)
+		var pos := Chess.from_fen(KNIGHT_HIT)
+		bot.nodes = 255
+		bot._deadline = -1
+		var safe := bot._safe_moves(pos, pos.legal_moves(), 50)
+		var rescued := safe.size() == 1 and Chess.move_from(int(safe[0])) == Chess.sq_index("f6")
+		_ok(bot._stopped and rescued, "%s: el corte del filtro no vuelve a habilitar jugadas peligrosas" % Bot.level_name(lvl))
+	for sub in [3, 4]:
+		var bot := Bot.new(_level("Fácil", sub), "", 7)
+		var pos := Chess.from_fen(QUEEN_FREE)
+		bot.nodes = 255
+		bot._deadline = -1
+		var m := bot._lapse_move(pos, pos.legal_moves(), int(Bot.LEVELS[bot.level]["guard"]))
+		_ok(bot._stopped and Chess.uci(m) == "d8d4", "Fácil %d: el corte no convierte el despiste protegido en azar puro" % sub)
 	# 8) La escalera de «Medio»: cada escalón calcula una jugada más que el anterior, y «Difícil 1», cuatro.
 	_ok(int(Bot.LEVELS[medio1]["depth"]) == 1 and int(Bot.LEVELS[medio2]["depth"]) == 2 and int(Bot.LEVELS[medio3]["depth"]) == 3 and int(Bot.LEVELS[dificil1]["depth"]) == 4,
 		"Medio 1, 2 y 3 calculan una, dos y tres jugadas; Difícil 1, cuatro")
