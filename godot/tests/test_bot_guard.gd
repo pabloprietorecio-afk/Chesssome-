@@ -177,15 +177,49 @@ func _initialize() -> void:
 			mate_ok = mate_ok and mm >= 0 and mate_pos.after(mm).is_checkmate()
 		_ok(legal_ok and mate_ok, "%s: legalidad y mate inmediato (3 semillas)" % Bot.level_name(lvl))
 	_ok(checked_levels == 13, "auditoría de los 13 niveles propios")
-	# Las dos dificultades intermedias inferiores no deben entregar el caballo a cambio de un peón.
+	# La captura original no demuestra un regalo evitable: el caballo está encerrado.
+	# Comprobar con las reglas, no con la evaluación de Bot, que todas sus retiradas
+	# admiten una captura legal inmediata y que ...f5 permite recuperar el peón.
+	var trapped := Chess.from_fen(screenshot)
+	var retreats := 0
+	var exposed := 0
+	for m in trapped.legal_moves():
+		if Chess.move_from(m) != Chess.sq_index("e4"):
+			continue
+		retreats += 1
+		var child := trapped.after(m)
+		for reply in child.legal_moves():
+			if Chess.move_to(reply) == Chess.move_to(m):
+				exposed += 1
+				break
+	_ok(retreats == 8 and exposed == retreats, "captura original: las 8 retiradas del caballo permiten una captura legal")
+	var f5 := trapped.find_uci("f7f5")
+	var recovers := false
+	if f5 >= 0:
+		var pushed := trapped.after(f5)
+		var take := pushed.find_uci("f3e4")
+		if take >= 0:
+			recovers = pushed.after(take).find_uci("f5e4") >= 0
+	_ok(recovers, "captura original: ...f5 fxe4 fxe4 recupera un peón")
+	# Caso contrafactual: sin el peón blanco de h2, g3 es una retirada segura.
+	# Aquí sí es un error evitable perder el caballo por un peón con ...f5.
+	var escape_fen := "r1bqkb1r/p1pppppp/p7/4P3/3Pn3/5P2/PPP3P1/RNBQK1NR b KQkq - 0 1"
+	var escape := Chess.from_fen(escape_fen)
+	var retreat := escape.find_uci("e4g3")
+	var safe_retreat := retreat >= 0
+	if safe_retreat:
+		for reply in escape.after(retreat).legal_moves():
+			if Chess.move_to(reply) == Chess.sq_index("g3"):
+				safe_retreat = false
+	_ok(safe_retreat, "posición de control: el caballo sí puede escapar a g3")
 	for lvl: int in [medio1, medio2]:
 		var gifts := 0
 		for seed_value in range(12):
-			var pos := Chess.from_fen(screenshot)
+			var pos := Chess.from_fen(escape_fen)
 			var m := Bot.new(lvl, "", seed_value).choose(pos)
 			if Chess.uci(m) == "f7f5":
 				gifts += 1
-		_ok(gifts == 0, "%s: evita ...f5 que permite fxe4 (%d de 12)" % [Bot.level_name(lvl), gifts])
+		_ok(gifts == 0, "%s: evita ...f5 cuando existe una retirada segura (%d de 12)" % [Bot.level_name(lvl), gifts])
 	# Forzar el corte exactamente al entrar en la búsqueda, sin depender de un dispositivo lento.
 	for lvl: int in [medio1, medio2, medio3, dificil1, _level("Difícil", 2), 4]:
 		var bot := Bot.new(lvl, "", 7)
