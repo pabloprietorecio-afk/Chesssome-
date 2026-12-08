@@ -395,14 +395,16 @@ func _lapse_move(pos: Chess, moves: PackedInt32Array, limit: int, first: int = -
 	for m in _order(pos, moves, first):
 		var value := -_search(pos.after(m), 1, -INF_SCORE, -top, 1)
 		if _stopped:
-			return int(pool[0])
+			return _emergency_move(pos, moves)
 		top = maxi(top, value)
 	for m: int in pool:
 		# ¿Queda dentro del margen? Basta una ventana mínima alrededor del listón.
 		var value := -_search(pos.after(m), 1, -INF_SCORE, -(top - limit - 1), 1)
-		if _stopped or value >= top - limit:
+		if _stopped:
+			return _emergency_move(pos, moves)
+		if value >= top - limit:
 			return m
-	return int(pool[0])
+	return _emergency_move(pos, moves)
 
 
 ## Las jugadas que no regalan a la vista más de `limit` centipeones frente a la mejor. La mirada corta: la jugada,
@@ -417,8 +419,8 @@ func _safe_moves(pos: Chess, moves: PackedInt32Array, limit: int, first: int = -
 		var floor_score := top - limit - 1 if top > -INF_SCORE else -INF_SCORE
 		var value := -_search(pos.after(m), 1, -INF_SCORE, -floor_score, 1)
 		if _stopped:
-			# Sin tiempo ni para esto (no debería pasar): sin filtro antes que con una lista a medias.
-			return Array(moves)
+			# Nunca volver a habilitar jugadas sin comprobar por un corte de tiempo.
+			return [_emergency_move(pos, moves)]
 		values[m] = value
 		top = maxi(top, value)
 	var out: Array = []
@@ -426,6 +428,38 @@ func _safe_moves(pos: Chess, moves: PackedInt32Array, limit: int, first: int = -
 		if int(values[m]) >= top - limit:
 			out.append(m)
 	return out
+
+
+## Último recurso del filtro si el reloj corta la búsqueda. Examina TODAS las candidatas legales
+## y la captura inmediata más costosa del rival, sin depender de la búsqueda interrumpida.
+## Es deliberadamente conservador: puede rechazar un cambio bueno, pero no elige al azar.
+func _emergency_move(pos: Chess, moves: PackedInt32Array) -> int:
+	var best: int = moves[0]
+	var top := -INF_SCORE
+	for m in moves:
+		var child := pos.after(m)
+		var replies := legal(child)
+		var score := -evaluate(child)
+		if replies.is_empty():
+			score = MATE - 1 if variant == "peones" or child.in_check() else 0
+		else:
+			var loss := 0
+			for reply in replies:
+				var flag := Chess.move_flag(reply)
+				var gain := 0
+				if flag != WarChess.F_ARMOR and flag != WarChess.F_BREAK:
+					gain = VALUE[child.b[Chess.move_to(reply)] & 7]
+					if flag == Chess.F_EN_PASSANT:
+						gain = VALUE[Chess.PAWN]
+					var promo := Chess.move_promo(reply)
+					if promo > 0:
+						gain += VALUE[promo] - VALUE[Chess.PAWN]
+				loss = maxi(loss, gain)
+			score -= loss
+		if score > top:
+			top = score
+			best = m
+	return best
 
 
 ## Para el detalle de una partida: la mejor jugada (sin ruido) y el valor de la jugada hecha, a la misma
@@ -577,6 +611,8 @@ func _quiesce(pos: Chess, alpha: int, beta: int, ply: int, left: int) -> int:
 	nodes += 1
 	if (nodes & 255) == 0 and Time.get_ticks_msec() > _deadline:
 		_stopped = true
+	if _stopped:
+		return 0
 	var me := pos.turn
 	if variant != "peones" and left > 0 and pos.in_check():
 		var any := false
@@ -587,6 +623,8 @@ func _quiesce(pos: Chess, alpha: int, beta: int, ply: int, left: int) -> int:
 				continue
 			any = true
 			var score := -_quiesce(c, -beta, -alpha, ply + 1, left - 1)
+			if _stopped:
+				return 0
 			if score > best:
 				best = score
 			if score > alpha:
@@ -613,6 +651,8 @@ func _quiesce(pos: Chess, alpha: int, beta: int, ply: int, left: int) -> int:
 		if variant == "peones" and peones_result(c, m) == me:
 			return MATE - ply
 		var score := -_quiesce(c, -beta, -alpha, ply + 1, left - 1)
+		if _stopped:
+			return 0
 		if score >= beta:
 			return score
 		if score > alpha:
