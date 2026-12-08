@@ -437,7 +437,7 @@ func _safe_moves(pos: Chess, moves: PackedInt32Array, limit: int, first: int = -
 
 ## Ganancia material inmediata, independiente de la evaluación posicional.
 static func _capture_gain(pos: Chess, m: int) -> int:
-	var gain := VALUE[pos.b[Chess.move_to(m)] & 7]
+	var gain: int = VALUE[pos.b[Chess.move_to(m)] & 7]
 	if Chess.move_flag(m) == Chess.F_EN_PASSANT:
 		gain = VALUE[Chess.PAWN]
 	var promo := Chess.move_promo(m)
