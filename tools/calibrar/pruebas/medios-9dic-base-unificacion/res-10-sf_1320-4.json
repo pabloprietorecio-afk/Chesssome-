@@ -1,0 +1,84 @@
+{
+  "a": 10,
+  "apertura_offset": 4,
+  "b": "sf:1320",
+  "config_a": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 60,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "config_b": {
+    "modo": "UCI_Elo",
+    "motor": "Stockfish",
+    "valor": 1320
+  },
+  "etiqueta": "",
+  "partidas": 4,
+  "procedencia": {
+    "arnes_sha256": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "bot_sha256": "3a52cc5aa28c9e813bb0af97414ca78ad7c2b776bb06812566606d76c6b9b07b",
+    "fecha_utc": "2026-12-09T01:33:57",
+    "godot": "4.7.2-stable (official)",
+    "max_medias_jugadas": 160,
+    "stockfish": "Stockfish 17.1"
+  },
+  "puntos_a": 0.5,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "apertura_indice": 4,
+      "fen": "6rk/r6p/1p4p1/pB2b3/Pp1Nb3/1P6/2P3q1/1R1QRK2 w - - 2 45",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 0.0,
+      "semilla_a": 94204000,
+      "semilla_b": 94204500
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "apertura_indice": 4,
+      "fen": "rn3Q1k/7r/p1p4p/q2pP2N/1p1P4/6R1/P1P1N1PP/7K b - - 0 30",
+      "fin": "mate",
+      "partida": 1,
+      "puntos_a": 0.0,
+      "semilla_a": 94204001,
+      "semilla_b": 94204501
+    },
+    {
+      "a_blancas": true,
+      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+      "apertura_indice": 5,
+      "fen": "8/5p2/6k1/4P3/8/4qB2/1r6/3K4 w - - 0 84",
+      "fin": "límite de 160 jugadas",
+      "partida": 2,
+      "puntos_a": 0.5,
+      "semilla_a": 94204002,
+      "semilla_b": 94204502
+    },
+    {
+      "a_blancas": false,
+      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+      "apertura_indice": 5,
+      "fen": "r2q4/1bp1kQ2/p1n1ppB1/1p2P1bp/3P2nP/P1N2N2/1P3PP1/R3K2R b KQ - 0 19",
+      "fin": "mate",
+      "partida": 3,
+      "puntos_a": 0.0,
+      "semilla_a": 94204003,
+      "semilla_b": 94204503
+    }
+  ],
+  "semilla": 94204,
+  "validas": true
+}

@@ -299,7 +299,7 @@ def inverse(matrix):
     return [row[n:] for row in augmented]
 
 
-def fit(batches):
+def fit(batches, active_order=None):
     # Una sola tabla virtual por pareja, incluso si se intercambian A y B.
     aggregate = {}
     for batch in batches:
@@ -310,6 +310,14 @@ def fit(batches):
         aggregate[(a, b)] = old_score + score, old_games + games
     levels = sorted({a for a, _ in aggregate} | {int(b) for _, b in aggregate if not b.startswith("sf:")})
     index = {level: i for i, level in enumerate(levels)}
+    # El catálogo visible puede retirar un perfil sin borrar sus partidas ni su función de referencia.
+    # Esta selección solo decide qué vecinos se presentan: no modifica el ajuste ni su covarianza.
+    if active_order is None:
+        active_order = [level for level in ORDER if level in index]
+    if not active_order or len(set(active_order)) != len(active_order) or any(level not in index for level in active_order):
+        raise ValueError("El catálogo activo debe contener IDs medidos, sin repetir")
+    if active_order != [level for level in ORDER if level in active_order]:
+        raise ValueError("El catálogo activo debe respetar el orden de dificultad declarado")
     anchored, neighbors = set(), {level: set() for level in levels}
     for a, b in aggregate:
         if b.startswith("sf:"):
@@ -373,6 +381,8 @@ def fit(batches):
                          "anclajes_tratados_como_exactos": True,
                          "limitaciones": "Aproximación local condicional al modelo; no incluye incertidumbre del anclaje, dependencia de aperturas ni sesgo por límite de jugadas."},
               "covarianza": {"orden": levels, "matriz": covariance},
+              "orden_activo": list(active_order),
+              "niveles_referencia": [level for level in ORDER if level in index and level not in active_order],
               "diferencias_adyacentes": []}
     for level in levels:
         i = index[level]
@@ -383,9 +393,7 @@ def fit(batches):
                                          "intervalo": [ratings[i] - 2 * se, ratings[i] + 2 * se]}
     for (a, b), (score, games) in sorted(aggregate.items()):
         output["emparejamientos"].append({"a": a, "b": b, "puntos_a": score, "partidas": games})
-    for lower, upper in zip(ORDER, ORDER[1:]):
-        if lower not in index or upper not in index:
-            continue
+    for lower, upper in zip(active_order, active_order[1:]):
         i, j = index[lower], index[upper]
         difference = ratings[j] - ratings[i]
         variance = covariance[i][i] + covariance[j][j] - 2 * covariance[i][j]
@@ -402,10 +410,17 @@ def render_markdown(output):
              "Margen: ±2 errores típicos, usando la covarianza completa entre los niveles.",
              output["metodo"]["limitaciones"], "",
              "| Nivel | Elo | Margen (±) |", "|---|---:|---:|"]
-    for level in ORDER:
+    for level in output.get("orden_activo", ORDER):
         if str(level) in output["niveles"]:
             value = output["niveles"][str(level)]
             lines.append(f"| {value['nombre']} | {value['elo']} | {value['margen']} |")
+    if output.get("niveles_referencia"):
+        lines += ["", "## Perfiles de referencia retirados del catálogo", "",
+                  "Sus partidas conservan su ID y participan en el ajuste; no son escalones ofrecidos ni se atribuyen a su sustituto.", "",
+                  "| Perfil histórico | ID | Elo | Margen (±) |", "|---|---:|---:|---:|"]
+        for level in output["niveles_referencia"]:
+            value = output["niveles"][str(level)]
+            lines.append(f"| {value['nombre']} | {level} | {value['elo']} | {value['margen']} |")
     lines += ["", "## Diferencias entre vecinos", "",
               "Los intervalos de diferencias usan también la covarianza; no se deducen del solapamiento de los intervalos individuales.", "",
               "| Inferior → Superior | Diferencia Elo | Margen (±) | Ascenso resuelto por el modelo |",
@@ -442,6 +457,7 @@ def main():
     parser.add_argument("files", nargs="+")
     parser.add_argument("--salida", default="calibracion.json")
     parser.add_argument("--md", default="calibracion.md")
+    parser.add_argument("--niveles-activos", metavar="IDS", help="IDs separados por comas en orden de dificultad; solo cambia el catálogo y sus diferencias, no las partidas ajustadas")
     parser.add_argument("--exigir-detalle", action="store_true", help="Rechaza resúmenes sin resultados o motivos de final")
     parser.add_argument("--permitir-candidatos", action="store_true", help="Ajuste experimental aislado; nunca mezcla parámetros del mismo ID")
     parser.add_argument("--permitir-procedencias-mixtas", metavar="MOTIVO", help="Justificación documentada para reutilizar tandas revisadas; no permite parámetros efectivos distintos para el mismo ID")
@@ -449,7 +465,8 @@ def main():
     try:
         batches, validation = read_batches(args.files, args.exigir_detalle, args.permitir_candidatos,
                                           args.permitir_procedencias_mixtas)
-        output = fit(batches)
+        active_order = [int(value) for value in args.niveles_activos.split(",")] if args.niveles_activos is not None else None
+        output = fit(batches, active_order)
     except (ValueError, KeyError, OSError) as exc:
         parser.exit(2, f"ERROR: {exc}\n")
     output["validacion"] = validation

@@ -61,6 +61,31 @@ class FitTests(unittest.TestCase):
         self.assertLess(gap["intervalo"][1], 0)
         self.assertFalse(gap["ascenso_resuelto_por_modelo"])
 
+    def test_missing_retired_profile_still_reports_the_new_adjacent_gap(self):
+        result = ajustar.fit([batch(9, 10, 25, 100), batch(10, "sf:1320", 50, 100)])
+        self.assertEqual(result["orden_activo"], [9, 10])
+        gap = result["diferencias_adyacentes"][0]
+        self.assertEqual((gap["inferior"], gap["superior"]), (9, 10))
+        self.assertGreater(gap["diferencia"], 0)
+
+    def test_retired_reference_keeps_its_data_without_becoming_an_active_level(self):
+        batches = [batch(9, 1, 25, 100), batch(1, 10, 50, 100), batch(10, "sf:1320", 50, 100)]
+        original = ajustar.fit(batches)
+        active = ajustar.fit(batches, [9, 10])
+        for key in ("niveles", "covarianza", "emparejamientos"):
+            self.assertEqual(original[key], active[key])
+        self.assertEqual(active["niveles_referencia"], [1])
+        gap = active["diferencias_adyacentes"][0]
+        self.assertEqual((gap["inferior"], gap["superior"]), (9, 10))
+        cov = active["covarianza"]["matriz"]
+        order = active["covarianza"]["orden"]
+        i, j = order.index(9), order.index(10)
+        self.assertAlmostEqual(gap["margen"], 2 * math.sqrt(cov[i][i] + cov[j][j] - 2 * cov[i][j]))
+        self.assertIn("Perfiles de referencia retirados", ajustar.render_markdown(active))
+        for invalid in ([9, 9], [9, 11], [10, 9], []):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ajustar.fit(batches, invalid)
+
 
 class ValidationTests(unittest.TestCase):
     def setUp(self):
