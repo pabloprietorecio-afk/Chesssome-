@@ -1,4 +1,4 @@
-name: Validación de los niveles medios
+name: Validación independiente final de los niveles medios
 
 # Rama experimental: este flujo nunca se integra en main ni publica una versión.
 on:
@@ -91,17 +91,17 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          baseline = sorted(Path('tools/calibrar/pruebas/audit-8dic-baseline').glob('res-*.json'))
-          assert len(baseline) == 14, f'Esperadas 14 tandas de base; hay {len(baseline)}'
+          baseline = sorted(Path('tools/calibrar/pruebas/medios-9dic-base-n60').glob('res-*.json'))
+          assert len(baseline) == 26, f'Esperadas 26 tandas de base; hay {len(baseline)}'
           total = 0
           for path in baseline:
               data = json.loads(path.read_text(encoding='utf-8-sig'))
-              assert int(data['a']) not in (10, 11), str(path)
-              assert str(data['b']) not in ('10', '11'), str(path)
+              assert int(data['a']) != 10, str(path)
+              assert str(data['b']) != '10', str(path)
               assert len(data['resultados']) == data['partidas'], str(path)
               total += data['partidas']
-          assert total == 264, f'Esperadas 264 partidas de base; hay {total}'
-          print('Base: 14 tandas, 264 partidas, ninguna involucra los niveles 10 u 11.')
+          assert total == 312, f'Esperadas 312 partidas de base; hay {total}'
+          print('Base: 26 tandas, 312 partidas; ninguna involucra el nivel 10. Se conserva el nivel 11 ya medido con ruido 0.')
           PY
 
       - name: Guardar el proyecto mínimo comprobado
@@ -136,9 +136,7 @@ jobs:
         pair:
           - {id: 0, a: 1, b: '10'}
           - {id: 1, a: 10, b: '11'}
-          - {id: 2, a: 11, b: '2'}
-          - {id: 3, a: 10, b: 'sf:1320'}
-          - {id: 4, a: 11, b: 'sf:1320'}
+          - {id: 2, a: 10, b: 'sf:1320'}
         offset: [0, 2, 4, 6, 8, 10]
     steps:
       - name: Recuperar el código comprobado
@@ -175,7 +173,7 @@ jobs:
           OFFSET: ${{ matrix.offset }}
         run: |
           set -euo pipefail
-          SEED=$((92000 + PAIR * 100 + OFFSET))
+          SEED=$((94000 + PAIR * 100 + OFFSET))
           OUT="resultados-nuevos/res-${A}-${B//:/_}-${OFFSET}.json"
           LOG="${OUT%.json}.log"
           timeout 5000 "$GODOT_BIN" --headless --path runtime -s tests/calibrar.gd -- \
@@ -221,7 +219,7 @@ jobs:
             godot/tests
             tools/calibrar
 
-      - name: Recuperar las treinta tandas nuevas
+      - name: Recuperar las dieciocho tandas nuevas
         uses: actions/download-artifact@v4
         with:
           pattern: medios-res-*
@@ -237,8 +235,8 @@ jobs:
           from shutil import copy2
           destination = Path('resultados')
           fresh = sorted(destination.glob('res-*.json'))
-          assert len(fresh) == 30, f'Esperadas 30 tandas nuevas; hay {len(fresh)}'
-          pairs = [(1, '10'), (10, '11'), (11, '2'), (10, 'sf:1320'), (11, 'sf:1320')]
+          assert len(fresh) == 18, f'Esperadas 18 tandas nuevas; hay {len(fresh)}'
+          pairs = [(1, '10'), (10, '11'), (10, 'sf:1320')]
           expected = {(a, b, offset) for a, b in pairs for offset in range(0, 12, 2)}
           observed = set()
           for path in fresh:
@@ -248,19 +246,20 @@ jobs:
               observed.add(key)
               assert data['partidas'] == len(data['resultados']) == 4 and data.get('validas') is True, str(path)
               pair_id = pairs.index(key[:2])
-              assert data['semilla'] == 92000 + pair_id * 100 + key[2], str(path)
+              assert data['semilla'] == 94000 + pair_id * 100 + key[2], str(path)
           assert observed == expected
-          baseline = sorted(Path('tools/calibrar/pruebas/audit-8dic-baseline').glob('res-*.json'))
-          assert len(baseline) == 14
+          baseline = sorted(Path('tools/calibrar/pruebas/medios-9dic-base-n60').glob('res-*.json'))
+          assert len(baseline) == 26
+          assert sum(json.loads(p.read_text(encoding='utf-8-sig'))['partidas'] for p in baseline) == 312
           for path in baseline:
               data = json.loads(path.read_text(encoding='utf-8-sig'))
-              assert int(data['a']) not in (10, 11) and str(data['b']) not in ('10', '11'), str(path)
+              assert int(data['a']) != 10 and str(data['b']) != '10', str(path)
               assert not (destination / path.name).exists(), str(path)
               copy2(path, destination / path.name)
           combined = sorted(destination.glob('res-*.json'))
           assert len(combined) == 44
           assert sum(json.loads(p.read_text(encoding='utf-8-sig'))['partidas'] for p in combined) == 384
-          print('30 tandas nuevas (120 partidas) + 14 tandas originales (264 partidas).')
+          print('18 tandas nuevas (72 partidas) + 26 tandas revisadas sin Medio 1 (312 partidas).')
           PY
 
       - name: Ajustar sin forzar los Elo ni ocultar la incertidumbre
@@ -268,7 +267,7 @@ jobs:
           set -euo pipefail
           python3 tools/calibrar/ajustar.py resultados/res-*.json \
             --exigir-detalle \
-            --permitir-procedencias-mixtas 'Las 14 tandas originales proceden del motor 434eedc547d91fbeeb81f9a113e933aac78d550d y no contienen los IDs 10 u 11. El motor validado solo cambia el ruido de esos dos IDs; sus cinco emparejamientos se sustituyen íntegramente por 120 partidas nuevas. El arnés incorpora comprobaciones y procedencia, manteniendo las reglas, aperturas, límite de 160 medias jugadas y Stockfish 17.1.' \
+            --permitir-procedencias-mixtas 'Se reutilizan 14 tandas (264 partidas) del motor original 434eedc547d91fbeeb81f9a113e933aac78d550d, sin los IDs 10 y 11, y 12 tandas (48 partidas) de la primera validación 62b962: Medio 2 con ruido 0 contra Medio 3 y Stockfish 1320. Respecto a 62b962 solo cambia el ruido de Medio 1 (ID 10), de 90 a 60; toda tanda que lo contiene se sustituye por 72 partidas independientes con semillas nuevas. Se conservan las configuraciones de los demás niveles, las reglas, aperturas, límite de 160 medias jugadas y Stockfish 17.1.' \
             --salida calibracion.json --md calibracion.md
           python3 - <<'PY'
           import json
@@ -289,7 +288,7 @@ jobs:
       - name: Guardar el informe, el código medido y todos los resultados originales
         uses: actions/upload-artifact@v4
         with:
-          name: calibracion-medios-validacion
+          name: calibracion-medios-final
           path: |
             calibracion.json
             calibracion.md

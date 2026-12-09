@@ -1,0 +1,151 @@
+{
+  "purpose": "candidate selection only; independent validation required",
+  "games_per_batch": 2,
+  "workers": 8,
+  "jobs": [
+    {
+      "name": "m1n60-vs-1-o0",
+      "a": 10,
+      "b": "1",
+      "pa": {
+        "noise": 60
+      },
+      "pb": null,
+      "opening": 0,
+      "seed": 9150
+    },
+    {
+      "name": "m1n60-vs-1-o1",
+      "a": 10,
+      "b": "1",
+      "pa": {
+        "noise": 60
+      },
+      "pb": null,
+      "opening": 1,
+      "seed": 9151
+    },
+    {
+      "name": "m1n60-vs-1-o2",
+      "a": 10,
+      "b": "1",
+      "pa": {
+        "noise": 60
+      },
+      "pb": null,
+      "opening": 2,
+      "seed": 9152
+    },
+    {
+      "name": "m1n60-vs-1-o3",
+      "a": 10,
+      "b": "1",
+      "pa": {
+        "noise": 60
+      },
+      "pb": null,
+      "opening": 3,
+      "seed": 9153
+    },
+    {
+      "name": "m1n60-vs-1-o4",
+      "a": 10,
+      "b": "1",
+      "pa": {
+        "noise": 60
+      },
+      "pb": null,
+      "opening": 4,
+      "seed": 9154
+    },
+    {
+      "name": "m1n60-vs-1-o5",
+      "a": 10,
+      "b": "1",
+      "pa": {
+        "noise": 60
+      },
+      "pb": null,
+      "opening": 5,
+      "seed": 9155
+    },
+    {
+      "name": "m1n60-vs-11-o0",
+      "a": 10,
+      "b": "11",
+      "pa": {
+        "noise": 60
+      },
+      "pb": {
+        "noise": 0
+      },
+      "opening": 0,
+      "seed": 9150
+    },
+    {
+      "name": "m1n60-vs-11-o1",
+      "a": 10,
+      "b": "11",
+      "pa": {
+        "noise": 60
+      },
+      "pb": {
+        "noise": 0
+      },
+      "opening": 1,
+      "seed": 9151
+    },
+    {
+      "name": "m1n60-vs-11-o2",
+      "a": 10,
+      "b": "11",
+      "pa": {
+        "noise": 60
+      },
+      "pb": {
+        "noise": 0
+      },
+      "opening": 2,
+      "seed": 9152
+    },
+    {
+      "name": "m1n60-vs-11-o3",
+      "a": 10,
+      "b": "11",
+      "pa": {
+        "noise": 60
+      },
+      "pb": {
+        "noise": 0
+      },
+      "opening": 3,
+      "seed": 9153
+    },
+    {
+      "name": "m1n60-vs-11-o4",
+      "a": 10,
+      "b": "11",
+      "pa": {
+        "noise": 60
+      },
+      "pb": {
+        "noise": 0
+      },
+      "opening": 4,
+      "seed": 9154
+    },
+    {
+      "name": "m1n60-vs-11-o5",
+      "a": 10,
+      "b": "11",
+      "pa": {
+        "noise": 60
+      },
+      "pb": {
+        "noise": 0
+      },
+      "opening": 5,
+      "seed": 9155
+    }
+  ]
+}

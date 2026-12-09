@@ -1,0 +1,87 @@
+{
+  "a": 10,
+  "apertura_offset": 3,
+  "b": "1",
+  "config_a": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 60.0,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "config_b": {
+    "depth": 2,
+    "elo": 1193.0,
+    "elo0": 1164.0,
+    "guard": 350,
+    "name": "Fácil",
+    "noise": 60,
+    "random": 0.06,
+    "rd": 31.0,
+    "rd0": 38.5,
+    "sub": 4,
+    "think": 1.0
+  },
+  "etiqueta": "m1n60-vs-1-o3",
+  "overrides_a": {
+    "noise": 60.0
+  },
+  "pa": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 60.0,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "partidas": 2,
+  "procedencia": {
+    "arnes_sha256": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "bot_sha256": "06336e4e8dd20a38a4028681fbd282ec564067f86c19f64a005b25fa56ec7a96",
+    "fecha_utc": "2026-12-09T01:19:23",
+    "godot": "4.7.2-stable (official)",
+    "max_medias_jugadas": 160,
+    "stockfish": ""
+  },
+  "puntos_a": 1.0,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e6 d2d4 d7d5",
+      "apertura_indice": 3,
+      "fen": "3R4/5Q2/7k/p1p2p1p/Pp3B2/5P1P/1PP3P1/1K3R2 b - - 2 36",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 1.0,
+      "semilla_a": 9153000,
+      "semilla_b": 9153500
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e6 d2d4 d7d5",
+      "apertura_indice": 3,
+      "fen": "3Q3k/3R4/2p5/8/P7/8/7K/2r5 b - - 4 55",
+      "fin": "mate",
+      "partida": 1,
+      "puntos_a": 0.0,
+      "semilla_a": 9153001,
+      "semilla_b": 9153501
+    }
+  ],
+  "semilla": 9153,
+  "validas": true
+}
