@@ -4,7 +4,95 @@ Elo de Stockfish UCI_Elo (anclado a CCRL 40/4); no es Elo FIDE ni de Lichess. De
 este número (se confundía con el Elo de las personas): se usa por dentro para el nivel de juego del jugador, para
 elegir el rival de la espera online y para repartir los rivales de los campeonatos.
 
-## Escalera del 3 dic 2026 (medida entera)
+## Catálogo del 9 dic 2026: 12 niveles propios
+
+Se unen **Fácil 4 y Medio 1** bajo el nombre Medio 1. Se conservan tres Muy fácil, tres Fácil, tres Medio, dos
+Difícil y un Muy difícil, además de los cuatro Experto de Stockfish, que no cambian de parámetros.
+
+La auditoría inicial de las aperturas y protecciones nuevas dejó Medio 1 y Medio 2 en 1416 y 1376: no había una
+progresión fiable. El ajuste de ruido 90/0 separó esos medios, pero Fácil 4 y Medio 1 quedaron en 1257 y 1250
+(12,5–11,5 en directo). El ajuste intermedio 60/0 volvió a dejarlos prácticamente iguales: 1247 y 1244, con
+empate 12–12. Estas muestras no demuestran equivalencia universal, pero dos intentos independientes no dieron
+una diferencia útil que justificara conservar ambos escalones.
+
+Se mantiene Medio 1 con ruido 60, `blunder:50`, `material_guard:120` y sin jugadas al azar; Medio 2 usa ruido 0
+con las mismas protecciones. La nueva frontera Fácil 3 → Medio 1 se comprobó después con 24 partidas nuevas:
+**Medio 1 obtuvo 20 puntos de 24**. Ante Medio 2 obtuvo 5,5 de 24, y Medio 2 obtuvo 4,5 de 24 ante Medio 3.
+
+### Medida final
+
+[Informe completo y partidas](../tools/calibrar/pruebas/auditoria-9dic-final/README.md), ejecución
+[48206357451](https://github.com/pabloprietorecio-afk/Chesssome-/actions/runs/48206357451): **50 tandas, 20
+emparejamientos y 408 partidas reales**. Se midieron 13 perfiles; el ID 1 retirado permanece como referencia
+independiente en el ajuste, con Elo 1233 ±108. Sus partidas no se convierten en partidas del ID 10.
+
+| Nivel activo | ID estable | Elo interno | Margen (±) | RD aplicado |
+|---|---:|---:|---:|---:|
+| Muy fácil 1 | 5 | **35** | 403 | 201.7 |
+| Muy fácil 2 | 6 | **150** | 376 | 187.9 |
+| Muy fácil 3 | 0 | **250** | 347 | 173.4 |
+| Fácil 1 | 7 | **538** | 290 | 145.2 |
+| Fácil 2 | 8 | **801** | 227 | 113.6 |
+| Fácil 3 | 9 | **1042** | 146 | 73.2 |
+| Medio 1 | 10 | **1252** | 98 | 48.9 |
+| Medio 2 | 11 | **1417** | 101 | 50.7 |
+| Medio 3 | 2 | **1635** | 111 | 55.5 |
+| Difícil 1 | 12 | **1809** | 134 | 66.8 |
+| Difícil 2 | 3 | **1925** | 136 | 67.9 |
+| Muy difícil | 4 | **1962** | 153 | 76.5 |
+
+Las diferencias de las tres fronteras revisadas son: Fácil 3 → Medio 1, **210 ±126**; Medio 1 → Medio 2,
+**165 ±113**; Medio 2 → Medio 3, **218 ±121**. Sus intervalos quedan por encima de cero bajo el modelo. Todos
+los valores centrales del catálogo activo están ordenados; las diferencias entre los dos primeros Muy fácil,
+entre Muy fácil 2/3 y entre los niveles superiores más próximos siguen sin resolverse con estas muestras.
+No se ordenaron ni desplazaron los Elo a mano.
+
+### Datos, método y límites
+
+- 264 partidas originales sin los IDs 10/11, 48 de Medio 2 con ruido 0, 72 de Medio 1 con ruido 60 y las 24
+  partidas nuevas de Fácil 3 contra Medio 1. Los ensayos locales y las partidas del candidato descartado de
+  Medio 1 con ruido 90 no entran en el ajuste. Los archivos originales se conservan con sus huellas y procedencia.
+- Godot 4.7.2 y Stockfish 17.1; anclajes UCI_Elo 1320, 1600 y 2000, reloj de Stockfish 60 s + 0,6 s y colores
+  alternados sobre 12 aperturas. Se mantiene el límite de **160 medias jugadas después de la apertura**, no
+  160 jugadas completas. Hubo 39 tablas por ese límite (9,56 %); pueden sesgar la estimación.
+- El estimador usa una tabla virtual por pareja, no una por archivo, y la inversa de la matriz de información
+  completa. La versión anterior utilizaba una aproximación diagonal que subestimaba la incertidumbre propagada
+  entre niveles. Por eso los márgenes de los perfiles alejados de Stockfish son ahora mucho mayores.
+- `elo` es la estimación redondeada al entero y `rd` el error típico redondeado a una décima. Los márgenes son
+  ±2 errores típicos condicionados al modelo, no una garantía de cobertura ni una medida contra personas.
+  No incluyen toda la incertidumbre de aperturas, anclajes ni dispositivos. Las cifras bajas extrapoladas
+  por debajo de 1320 deben interpretarse con especial cautela.
+- El arnés conserva los parámetros no sobrescritos de un candidato, valida ambos oponentes y aborta si aparece
+  una jugada ilegal o un fallo de Stockfish. Los totales y motivos de final son coherentes en las 408 partidas.
+  Esa comprobación no reconstruye todas las secuencias legales; las repeticiones antiguas no tienen registro de
+  jugadas suficiente para reconstruirlas.
+
+### Compatibilidad del catálogo
+
+Los 17 slots físicos de `Bot.LEVELS` no se reordenan ni se borran. Las nuevas elecciones normales de Fácil 4
+(ID 1) se resuelven a Medio 1 (ID 10); el historial conserva ID, nombre y `rival_elo`/`rival_rd` de su día.
+`elo0` y `rd0`, anteriores al 3 dic, siguen congelados. La prueba de historial cubre los 13 IDs propios,
+partidas anteriores y posteriores a las instantáneas y un historial mixto de 78 partidas.
+
+El selector, la espera online y el límite de la demo usan el catálogo activo. Las preferencias guardadas se
+normalizan sin sobrescribir una elección explícita de Medio; el campeonato conserva los candidatos del rango
+histórico antes de convertir el ID retirado a su sustituto. Los cursos normales usan el alias; las variantes
+como guerra de peones mantienen su configuración original, porque esta calibración solo mide ajedrez normal.
+
+### Recalibraciones posteriores
+
+El flujo manual `calibrar-bot.yml` mide por defecto los **12 niveles activos en 17 emparejamientos y 336 partidas
+nuevas**, incluida la frontera 9 → 10. No mezcla resultados históricos; exige todos los perfiles y conexión con
+los anclajes, y solo ajusta cuando terminan correctamente todas las tandas. Una matriz personalizada puede
+cambiar el tamaño de muestra, pero debe conservar esa cobertura y superar la validación. Los candidatos se
+archivan aparte. Cada ejecución y reintento identifica su cohorte; el informe se conserva como artefacto, y la
+publicación de una versión preliminar de calibración se limita a `main`. El flujo experimental no se integra.
+
+## Escalera histórica del 3 dic 2026
+
+Los valores y márgenes siguientes documentan lo que llevaba la app ese día. Se conservan para interpretar
+las partidas antiguas; los márgenes se calcularon con el método anterior y no sustituyen la incertidumbre actual.
+
 
 El 3 dic se cambió la manera de equivocarse del rival (`docs/errores-rival.md`): desde «Medio 1» ningún nivel regala
 material a la vista y cada nivel acaba siempre su profundidad. Ese mismo día se volvió a medir la escalera entera

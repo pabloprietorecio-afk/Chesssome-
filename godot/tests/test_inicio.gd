@@ -13,6 +13,16 @@ func _initialize() -> void:
 	root.add_child(demo)
 	await _frames(5)
 	_ok(demo.home_style == "lista", "de serie, el inicio es la lista")
+	_ok(demo._app_level_count() == 12, "el catálogo anuncia los doce niveles propios activos")
+	var language_before := Loc.language
+	for code: String in Loc.LANGUAGES:
+		Loc.apply(code)
+		for key: String in ["Contra el ordenador, %d niveles.", "%d niveles de dificultad."]:
+			var translated := Loc.t(key)
+			_ok(translated.contains("%d") and (code == "es" or translated != key), "%s traduce la plantilla del número de niveles" % code)
+			_ok(Loc.f(key, demo._app_level_count()).contains("12") and not Loc.f(key, demo._app_level_count()).contains("%d"),
+				"%s muestra doce niveles sin dejar la plantilla visible" % code)
+	Loc.apply(language_before)
 
 	# Con jugador (nivel 6).
 	var p: Dictionary = Assessment.start_test("never")
@@ -25,6 +35,7 @@ func _initialize() -> void:
 	_ok(demo.progress_kind == "home", "la lista es la pantalla de inicio")
 	for want: String in ["Mi nivel", "Reto del día", "Entrenar", "Jugar una partida", "Partida online", "Mi nivel y mi plan", "Aprende desde cero", "Opciones"]:
 		_ok(names.has(want), "lista: está «%s»" % want)
+	_ok(_has_text(demo.progress, Loc.f("Contra el ordenador, %d niveles.", 12)), "la lista muestra el número de niveles activos")
 	_ok(names.has("Modo Kids") == demo.KIDS_ENABLED, "lista: «Modo Kids» solo si está activado")
 	_ok(_all_wired(demo.progress), "lista: todo lo que se pulsa lleva a algún sitio")
 
@@ -35,6 +46,7 @@ func _initialize() -> void:
 	_ok(demo.home_style == "rejilla" and demo.progress_kind == "home", "al elegir «Rejilla» se ve la rejilla")
 	for want: String in ["Mi nivel", "Racha", "Avisos", "Portada", "Reto del día", "Entrenar", "Jugar una partida", "Partida online", "Aprende desde cero", "Reto de la semana", "Progreso", "Mis partidas", "Opciones"]:
 		_ok(names.has(want), "rejilla: está «%s»" % want)
+	_ok(_has_text(demo.progress, Loc.f("%d niveles de dificultad.", 12)), "la rejilla muestra el número de niveles activos")
 	_ok(names.has("Modo Kids") == demo.KIDS_ENABLED, "rejilla: «Modo Kids» solo si está activado")
 	_ok(names.has("Mi nivel y mi plan") != demo.KIDS_ENABLED, "rejilla: «Mi nivel y mi plan» ocupa el sitio de «Modo Kids» cuando está oculto")
 	var games := int(GameLog.game_rating(demo._log())["n"])

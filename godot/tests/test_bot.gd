@@ -41,12 +41,23 @@ func _init() -> void:
 	var ms := Time.get_ticks_msec() - t0
 	print("Muy difícil, posición inicial: %s en %d ms, %d nodos" % [Chess.uci(first), ms, top.nodes])
 	_comprueba(ms < int(float(Bot.LEVELS[4]["think"]) * 1000.0) + 1500, "piensa dentro de su tiempo (%d ms)" % ms)
-	# 13 niveles en los cinco grupos de siempre: 3, 4, 3, 2 y 1 escalones, y los de siempre (índices 0–4) son el
-	# escalón más difícil de su grupo (salvo «Muy difícil», que es uno solo).
+	# 12 niveles propios activos: 3, 3, 3, 2 y 1 escalones. Los 13 índices históricos y los cuatro de Stockfish
+	# permanecen en LEVELS; Fácil 4 (1) se sustituye por Medio 1 (10) al crear una elección nueva.
 	var counts: Array = []
 	for g in Bot.GROUPS.size():
 		counts.append(Bot.group_levels(g).size())
-	_comprueba(Bot.LEVELS.size() == 17 and counts == [3, 4, 3, 2, 1, 4], "13 niveles de la app y 4 de Stockfish: %s" % str(counts))
+	_comprueba(Bot.LEVELS.size() == 17 and counts == [3, 3, 3, 2, 1, 4], "12 niveles activos de la app y 4 de Stockfish; 17 índices conservados: %s" % str(counts))
+	_comprueba(Bot.group_levels(1) == [7, 8, 9] and Bot.group_levels(2) == [10, 11, 2],
+		"la selección ofrece Fácil 1–3 y Medio 1–3, sin repetir el antiguo Fácil 4")
+	_comprueba(Bot.legacy_group_levels(1) == [7, 8, 9, 1] and Bot.canonical_group_levels(1) == [7, 8, 9, 10],
+		"el campeonato conserva el extremo superior del rango Fácil mediante el sustituto vigente")
+	_comprueba(Bot.canonical_level(1) == 10 and Bot.canonical_level(10) == 10 and Bot.canonical_level(13) == 13,
+		"solo el índice retirado se redirige; Medio 1 y Experto conservan sus identificadores")
+	_comprueba(not Bot.is_active_level(1) and Bot.is_active_level(10) and Bot.is_active_level(13)
+		and not Bot.is_active_level(-1) and Bot.canonical_level(-1) == -1 and Bot.canonical_level(99) == -1,
+		"el catálogo distingue índices activos, retirados e inexistentes")
+	_comprueba(Bot.new(1).level == 1 and Bot.group_of(1) == 1 and Bot.level_name(1) == "Fácil 4",
+		"el constructor y el nombre del índice histórico no se reinterpretan como Medio 1")
 	_comprueba(Bot.uses_stockfish(13) and Bot.sf_elo(13) == 2200 and Bot.sf_elo(14) == 2500 and Bot.sf_elo(15) == 2800 and Bot.sf_elo(16) == 0 and not Bot.uses_stockfish(4),
 		"«Experto»: Stockfish con su fuerza medida (el último, sin límite)")
 	# Desde el 3 dic, «Experto» 1 a 3 no usan el modo de fuerza limitada de Stockfish (regala jugadas evidentes):
@@ -78,10 +89,16 @@ func _init() -> void:
 		and Bot.sf_first_move(Chess.from_fen("rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR b KQkq - 0 1"), book_rng) == "",
 		"a partir de ahí (o ante una primera jugada rara) decide Stockfish")
 	_comprueba(not Bot.uses_stockfish(Bot.closest_level(3000.0)), "el rival de la espera online nunca es Stockfish")
+	var closest_active := true
+	for lvl in 13:
+		closest_active = closest_active and Bot.is_active_level(Bot.closest_level(float(Bot.LEVELS[lvl]["elo"])))
+	_comprueba(closest_active and Bot.closest_level(float(Bot.LEVELS[1]["elo"])) != 1,
+		"buscar un rival por Elo nunca devuelve el índice retirado, tampoco con su rating histórico")
 	for g in 5:
-		_comprueba(Bot.group_levels(g)[-1] == g, "el nivel de siempre %d es el último escalón de su grupo" % g)
+		_comprueba(Bot.legacy_group_levels(g)[-1] == g and Bot.canonical_group_levels(g)[-1] == Bot.canonical_level(g),
+			"el extremo histórico del grupo %d conserva su identidad y tiene un sustituto vigente" % g)
 	_comprueba(Bot.level_name(10) == "Medio 1" and Bot.level_name(2) == "Medio 3" and Bot.level_name(4) == "Muy difícil", "nombres: «Medio 1», «Medio 3», «Muy difícil»")
-	_comprueba(Bot.level_elo(2) == 1550 and Bot.level_elo(10) == 1310, "Elo medido, redondeado a la decena")
+	_comprueba(Bot.level_elo(2) == 1640 and Bot.level_elo(10) == 1250, "Elo medido, redondeado a la decena")
 	# Tras volver a medir la escalera el 3 dic, todos los niveles de la app guardan la fuerza medida de antes, para
 	# las partidas ya jugadas (las nuevas llevan la del día).
 	var with_old := 0
@@ -93,7 +110,10 @@ func _init() -> void:
 	# «Experto»: su fuerza medida («elo») va aparte de la etiqueta que reparte a los rivales del hotel («sf_elo»).
 	_comprueba(float(Bot.LEVELS[13]["elo"]) == 2500.0 and float(Bot.LEVELS[14]["elo"]) == 2800.0 and float(Bot.LEVELS[15]["elo"]) == 3000.0 and not (Bot.LEVELS[16] as Dictionary).has("elo"),
 		"«Experto» 1 a 3 cuentan con su fuerza medida; el 4 no cuenta")
-	_comprueba(Bot.rank(5) == 0 and Bot.rank(10) == 7 and Bot.rank(2) == 9 and Bot.rank(12) == 10 and Bot.rank(4) == 12, "puesto en la escalera: Muy fácil 1 el primero, Medio 1 el octavo")
+	_comprueba(Bot.rank(5) == 0 and Bot.rank(10) == 6 and Bot.rank(2) == 8 and Bot.rank(12) == 9 and Bot.rank(4) == 11,
+		"puesto en la escalera activa: Muy fácil 1 el primero, Medio 1 el séptimo")
+	_comprueba(Bot.rank(1) == Bot.rank(10) and Bot.rank(-1) == -1,
+		"el índice retirado se compara por su sustituto y los índices inexistentes no tienen puesto")
 	# Todos medidos y, dentro de cada grupo y entre grupos, de menos a más.
 	var ladder: Array = []
 	for g in Bot.APP_GROUPS:
@@ -102,7 +122,7 @@ func _init() -> void:
 	var rising := not ladder.has(-1.0)
 	for k in range(1, ladder.size()):
 		rising = rising and float(ladder[k]) > float(ladder[k - 1])
-	_comprueba(rising, "los 13 niveles medidos, de menos a más fuerte: %s" % str(ladder))
+	_comprueba(ladder.size() == 12 and rising, "los 12 niveles activos medidos, de menos a más fuerte: %s" % str(ladder))
 	# Guerra de peones.
 	var peones := Chess.from_fen("8/pppppppp/8/8/8/8/PPPPPPPP/8 w - - 0 1")
 	var e4 := peones.find_uci("e2e4")

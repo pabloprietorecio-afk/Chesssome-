@@ -1485,7 +1485,7 @@ func _load_settings() -> void:
 	wait_clip = int(cfg.get_value("app", "espera", 0))
 	review_state = ReviewAsk.clean(cfg.get_value("app", "valorar", {}))
 	var subs: Variant = cfg.get_value("partida", "subniveles", {})
-	game_sublevels = subs if subs is Dictionary else {}
+	game_sublevels = _migrate_game_sublevels(subs) if subs is Dictionary else {}
 	if not home_style in HomeScreens.STYLES:
 		home_style = HomeScreens.STYLES[0]
 	avatar = str(cfg.get_value("app", "icono", ""))
@@ -6147,7 +6147,7 @@ func _home_items() -> Array:
 	# En el nivel Kids el curso es lo principal y va primero; fuera de él, es la última opción.
 	if kids and not course.is_empty():
 		items.append(["chick", "butter", "Aprende desde cero", Loc.f("%d de %d lecciones hechas.", [done, lessons.size()]) if done > 0 else "Cómo se mueve cada pieza.", _open_course])
-	items.append(["piece_knight", "mint", "Jugar una partida", "Contra el ordenador, 13 niveles.", _open_game_setup.bind(true)])
+	items.append(["piece_knight", "mint", "Jugar una partida", Loc.f("Contra el ordenador, %d niveles.", _app_level_count()), _open_game_setup.bind(true)])
 	if not kids:
 		items.append(["crown", "butter", "Campeonato", "Copa, liga, suizo…: de la escuela al gran hotel.", _open_campeonato])
 		items.append(["piece_queen", "sky", "Partida online", "Contra otra persona, en directo.", _open_online_home])
@@ -6920,6 +6920,39 @@ func _level_groups() -> Array:
 var game_sublevels := {}
 
 
+## Una elección antigua puede pasar a otro grupo: Fácil 4 se ofrece ahora como Medio 1. Se conserva una elección
+## explícita de Medio y se deja el último Fácil activo marcado en su propio grupo. No se toca ninguna partida.
+func _migrate_game_sublevels(subs: Dictionary) -> Dictionary:
+	var migrated := subs.duplicate(true)
+	for g in Bot.APP_GROUPS:
+		var key := str(g)
+		if not migrated.has(key):
+			continue
+		var old_level := int(migrated[key])
+		var level := Bot.canonical_level(old_level)
+		if level < 0 or level == old_level:
+			continue
+		var target := str(Bot.group_of(level))
+		if target == key:
+			migrated[key] = level
+		else:
+			if not migrated.has(target):
+				migrated[target] = level
+			var remaining := Bot.group_levels(g)
+			if remaining.is_empty():
+				migrated.erase(key)
+			else:
+				migrated[key] = int(remaining[-1])
+	return migrated
+
+
+func _app_level_count() -> int:
+	var total := 0
+	for g in Bot.APP_GROUPS:
+		total += Bot.group_levels(g).size()
+	return total
+
+
 ## Al tocar un nivel: sus subniveles, de más fácil a más difícil, en una ventana semitransparente con «Cancelar».
 ## Sin el Elo medido (30 nov 2026, decisión de Pablo): es de la escala de los motores y se confundía con el Elo de
 ## las personas. Un nivel de un solo escalón («Muy difícil») empieza directamente.
@@ -6950,6 +6983,7 @@ func _pick_sublevel(g: int) -> void:
 
 
 func _start_level(lv: int) -> void:
+	lv = Bot.canonical_level(clampi(lv, 0, Bot.LEVELS.size() - 1))
 	game_sublevels[str(Bot.group_of(lv))] = lv
 	_save_settings()
 	var cfg := {"variant": "", "level": lv, "title": Loc.f("Partida · %s", Bot.level_name(lv)), "text": "", "kids": "", "unit": "", "clock": []}
@@ -9020,8 +9054,26 @@ func _start_unit_game(unit_id: String) -> void:
 			return
 
 
+## Solo las partidas normales nuevas usan el catálogo activo. El curso de peones conserva su rival original;
+## copiar la configuración evita modificar la del curso, la de una partida anterior o la de otro llamador.
+func _new_game_config(cfg: Dictionary) -> Dictionary:
+	var next := cfg.duplicate(true)
+	if str(next.get("variant", "")) != "" or bool(next.get("online", false)):
+		return next
+	var old_level := clampi(int(next.get("level", 0)), 0, Bot.LEVELS.size() - 1)
+	var level := Bot.canonical_level(old_level)
+	if level != old_level:
+		next["level"] = level
+		var title := str(next.get("title", ""))
+		var old_group := Loc.t(str(Bot.GROUPS[Bot.group_of(old_level)]))
+		if str(next.get("unit", "")) != "" or title in ["", Loc.f("Partida · %s", Bot.level_name(old_level)), Loc.f("Partida · %s", old_group)]:
+			next["title"] = Loc.f("Partida · %s", Bot.level_name(level))
+	return next
+
+
 ## Empieza una partida. color: 0 blancas, 1 negras, −1 lo elegido en la página (con «Al azar»).
 func _start_game(cfg: Dictionary, color: int) -> void:
+	cfg = _new_game_config(cfg)
 	if Edicion.demo() and str(cfg.get("unit", "")) == "" and Bot.rank(clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)) > Bot.rank(Bot.group_levels(DEMO_MAX_GROUP)[DEMO_MAX_SUB - 1]):
 		_open_full_app("nivel")
 		return
@@ -10873,7 +10925,8 @@ func _run_assistant_action(action: String, a: Dictionary) -> String:
 				return Loc.t("El rival «Experto» (Stockfish) viene con el juego completo.")
 			if g == Bot.APP_GROUPS and not _level_groups().has(g):
 				return Loc.t("El nivel «Experto» es Stockfish y necesita la app instalada desde el APK completo, en una partida normal (no en War Chess). Prueba con «Muy difícil».")
-			var levels := Bot.group_levels(g)
+			# «Fácil 4» sigue siendo una petición válida: se resuelve su alias antes de limitar el subnivel.
+			var levels := Bot.canonical_group_levels(g) if a.has("subnivel") else Bot.group_levels(g)
 			var lv := int(levels[clampi(int(a.get("subnivel", 1)) - 1, 0, levels.size() - 1)]) if a.has("subnivel") else int(game_sublevels.get(str(g), levels[0]))
 			if a.has("color"):
 				game_pick_color = maxi(0, ["blancas", "negras", "azar"].find(str(a["color"])))

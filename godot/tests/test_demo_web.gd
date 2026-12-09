@@ -61,6 +61,10 @@ func _run() -> void:
 	demo._start_game({"level": medio1}, 0)
 	await process_frame
 	_ok(demo.run_id == runs + 1 and demo.mode == "game", "rival Medio 1: empieza la partida")
+	demo._start_game({"level": 1}, 0)
+	await process_frame
+	_ok(demo.run_id == runs + 2 and int(demo.game.get("level", -1)) == medio1,
+		"el antiguo Fácil 4 abre Medio 1 y respeta el mismo límite de la demo")
 	var was: bool = Premium.coach_on
 	demo._on_tutor_toggle()
 	await process_frame

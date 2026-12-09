@@ -7,7 +7,7 @@ var hechos := 0
 
 
 func _initialize() -> void:
-	# Datos: seis salas, siete rivales adultos por sala, cada uno con un nivel de su grupo.
+	# Datos: seis salas, siete rivales adultos por sala, cada uno con un nivel activo de su grupo histórico.
 	_ok(Campeonato.TOURNAMENTS.size() == 6 and str(Campeonato.TOURNAMENTS[0]["key"]) == "escuela" and str(Campeonato.TOURNAMENTS[5]["key"]) == "hotel", "seis salas, de la escuela al hotel")
 	var ids := {}
 	for t: Dictionary in Campeonato.TOURNAMENTS:
@@ -19,8 +19,11 @@ func _initialize() -> void:
 			_ok(not ids.has(str(r["id"])), "id único: %s" % r["id"])
 			ids[str(r["id"])] = true
 			var lv := Campeonato.level_for(key, str(r["id"]))
-			_ok(Bot.group_of(lv) == int(t["group"]), "%s juega con un nivel de su grupo (%s)" % [r["name"], Bot.level_name(lv)])
-	_ok(Bot.LEVELS[Campeonato.level_for("escuela", "lucia")]["sub"] == 3 and Bot.LEVELS[Campeonato.level_for("escuela", "priya")]["sub"] == 1, "el más fuerte de la escuela juega con Muy fácil 3; el más flojo, con Muy fácil 1")
+			_ok(Bot.is_active_level(lv) and Bot.canonical_group_levels(int(t["group"])).has(lv),
+				"%s juega con un nivel activo de su grupo histórico (%s)" % [r["name"], Bot.level_name(lv)])
+	_ok(Bot.LEVELS[Campeonato.level_for("escuela", "lucia")]["sub"] == 3 and Bot.LEVELS[Campeonato.level_for("escuela", "priya")]["sub"] == 2,
+		"con la medida actual, Lucía (470) usa Muy fácil 3 y Priya (120) usa Muy fácil 2 (150)")
+	_ok(Campeonato.level_for("centro_civico", "jorge") == 10, "el favorito del barrio pasa de Fácil 4 a Medio 1, sin bajar a Fácil 3")
 	_ok(Bot.sf_elo(Campeonato.level_for("hotel", "viktor")) == 2800 and Bot.sf_elo(Campeonato.level_for("hotel", "lin")) == 2200, "en el hotel juega Stockfish: el favorito con «Experto 3» y el más flojo con «Experto 1»")
 	var hotel_levels := {}
 	for r: Dictionary in Campeonato.RIVALS["hotel"]:

@@ -1,0 +1,92 @@
+{
+  "a": 11,
+  "apertura_offset": 8,
+  "b": "2",
+  "config_a": {
+    "blunder": 50,
+    "depth": 2,
+    "elo": 1360.0,
+    "elo0": 1442.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 0,
+    "random": 0.0,
+    "rd": 31.5,
+    "rd0": 45.5,
+    "sub": 2,
+    "think": 1.5
+  },
+  "config_b": {
+    "blunder": 50,
+    "depth": 3,
+    "elo": 1552.0,
+    "elo0": 1626.0,
+    "name": "Medio",
+    "noise": 20,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 39.0,
+    "sub": 3,
+    "think": 1.5
+  },
+  "etiqueta": "",
+  "partidas": 4,
+  "procedencia": {
+    "arnes_sha256": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "bot_sha256": "30574de2bb0d99243f7590549a93fd819122bce2b2c8842871dc6ef43779d8be",
+    "fecha_utc": "2026-12-09T01:16:33",
+    "godot": "4.7.2-stable (official)",
+    "max_medias_jugadas": 160,
+    "stockfish": ""
+  },
+  "puntos_a": 0.5,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+      "apertura_indice": 8,
+      "fen": "8/pk6/6p1/7p/6PP/2P1n3/2q5/2K5 w - - 1 50",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 0.0,
+      "semilla_a": 92208000,
+      "semilla_b": 92208500
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5",
+      "apertura_indice": 8,
+      "fen": "Q1kr4/1ppr2p1/5p2/2Bn1q1p/5b1P/P1P5/1P3PP1/R3R1K1 b - - 5 24",
+      "fin": "mate",
+      "partida": 1,
+      "puntos_a": 0.0,
+      "semilla_a": 92208001,
+      "semilla_b": 92208501
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+      "apertura_indice": 9,
+      "fen": "8/6q1/3p3K/4q2R/3k4/8/8/8 w - - 0 66",
+      "fin": "mate",
+      "partida": 2,
+      "puntos_a": 0.0,
+      "semilla_a": 92208002,
+      "semilla_b": 92208502
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6",
+      "apertura_indice": 9,
+      "fen": "2b5/5k2/5B2/6Qp/2P5/1r1P4/5PPP/6K1 w - - 16 38",
+      "fin": "repetición",
+      "partida": 3,
+      "puntos_a": 0.5,
+      "semilla_a": 92208003,
+      "semilla_b": 92208503
+    }
+  ],
+  "semilla": 92208,
+  "validas": true
+}

@@ -1,0 +1,105 @@
+{
+  "a": 2,
+  "b": "12",
+  "partidas": 12,
+  "puntos_a": 1.0,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "",
+      "fen": "8/8/3p1k2/5p1p/2bK1P1P/3q4/8/8 w - - 3 51",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "",
+      "fen": "8/1r6/2R5/3Q3k/6p1/6P1/6PK/8 b - - 1 56",
+      "fin": "mate",
+      "partida": 1,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "fen": "7k/6pp/8/1p4PP/p7/P3q3/1Q3KR1/4r3 w - - 5 55",
+      "fin": "mate",
+      "partida": 2,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "fen": "8/1p1K4/1P4Q1/7k/7N/6Pp/8/8 b - - 6 76",
+      "fin": "mate",
+      "partida": 3,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+      "fen": "1k6/8/7P/1p6/1n3PK1/6qr/2b1B3/8 w - - 12 53",
+      "fin": "mate",
+      "partida": 4,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6",
+      "fen": "8/8/7Q/2p3p1/P5P1/1P3P1k/7P/6K1 b - - 2 52",
+      "fin": "mate",
+      "partida": 5,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e6 d2d4 d7d5",
+      "fen": "5k2/7K/3r4/6p1/8/4N3/7q/8 w - - 10 76",
+      "fin": "mate",
+      "partida": 6,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e6 d2d4 d7d5",
+      "fen": "1rqn1r2/3b1pQk/1p2pP1p/2ppP2B/pPnP1B1P/P1N5/R1P1N3/7K b - - 1 32",
+      "fin": "mate",
+      "partida": 7,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "fen": "8/2k5/p1p3p1/P6p/5p2/5P1K/8/7q w - - 2 49",
+      "fin": "mate",
+      "partida": 8,
+      "puntos_a": 0.0
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "fen": "8/8/8/8/5k2/8/r5p1/6K1 w - - 6 83",
+      "fin": "límite de 160 jugadas",
+      "partida": 9,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": true,
+      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+      "fen": "8/8/4k3/1B1p2K1/P1nP1P2/8/2b5/2B5 w - - 41 84",
+      "fin": "límite de 160 jugadas",
+      "partida": 10,
+      "puntos_a": 0.5
+    },
+    {
+      "a_blancas": false,
+      "apertura": "d2d4 d7d5 c2c4 e7e6 b1c3 g8f6",
+      "fen": "7R/7k/3N1B1p/4p1pP/4P1p1/8/8/1K6 b - - 3 64",
+      "fin": "mate",
+      "partida": 11,
+      "puntos_a": 0.0
+    }
+  ]
+}

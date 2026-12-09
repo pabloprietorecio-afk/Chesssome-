@@ -1,0 +1,93 @@
+{
+  "a": 10,
+  "apertura_offset": 10,
+  "b": "11",
+  "config_a": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 60,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "config_b": {
+    "blunder": 50,
+    "depth": 2,
+    "elo": 1360.0,
+    "elo0": 1442.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 0,
+    "random": 0.0,
+    "rd": 31.5,
+    "rd0": 45.5,
+    "sub": 2,
+    "think": 1.5
+  },
+  "etiqueta": "",
+  "partidas": 4,
+  "procedencia": {
+    "arnes_sha256": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "bot_sha256": "3a52cc5aa28c9e813bb0af97414ca78ad7c2b776bb06812566606d76c6b9b07b",
+    "fecha_utc": "2026-12-09T01:29:15",
+    "godot": "4.7.2-stable (official)",
+    "max_medias_jugadas": 160,
+    "stockfish": ""
+  },
+  "puntos_a": 0.5,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "g1f3 d7d5 g2g3 g8f6 f1g2",
+      "apertura_indice": 10,
+      "fen": "2K5/1q3k2/8/3q2p1/4b3/8/7p/8 w - - 2 57",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 0.0,
+      "semilla_a": 94110000,
+      "semilla_b": 94110500
+    },
+    {
+      "a_blancas": false,
+      "apertura": "g1f3 d7d5 g2g3 g8f6 f1g2",
+      "apertura_indice": 10,
+      "fen": "5Q2/2r3b1/1p1NQ2k/p5pp/Pn2B3/6P1/4PP1P/5RK1 b - - 3 33",
+      "fin": "mate",
+      "partida": 1,
+      "puntos_a": 0.0,
+      "semilla_a": 94110001,
+      "semilla_b": 94110501
+    },
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 g7g6 d2d4 f8g7",
+      "apertura_indice": 11,
+      "fen": "4k3/8/2r5/8/3K4/p3B3/1r3R2/8 b - - 14 55",
+      "fin": "repetición",
+      "partida": 2,
+      "puntos_a": 0.5,
+      "semilla_a": 94110002,
+      "semilla_b": 94110502
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 g7g6 d2d4 f8g7",
+      "apertura_indice": 11,
+      "fen": "5Q2/7k/5Np1/7p/8/pP6/P6P/R5K1 b - - 8 37",
+      "fin": "mate",
+      "partida": 3,
+      "puntos_a": 0.0,
+      "semilla_a": 94110003,
+      "semilla_b": 94110503
+    }
+  ],
+  "semilla": 94110,
+  "validas": true
+}

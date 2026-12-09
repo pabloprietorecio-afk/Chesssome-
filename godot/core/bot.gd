@@ -35,14 +35,14 @@ const INF_SCORE := 1000000
 ## depth, noise (centipeones), random (probabilidad de una jugada al azar), think (segundos que piensa: es el tope
 ## para profundizar más allá de `sure` y para repartir el reloj), blunder y guard (lo que puede regalar a la vista
 ## una jugada normal y un despiste; ver arriba), sure (profundidad que se acaba siempre; por defecto, depth);
-## elo y rd: fuerza medida el 3 dic 2026 (.github/workflows/calibrar-bot.yml + tools/calibrar/ajustar.py con todas las
-## tandas de tools/calibrar/resultados; docs/calibracion-rival.md), ya con el rival «sin regalos a la vista» de ese
-## día: 22 emparejamientos en GitHub (más los medidos en local) contra Stockfish 16 con UCI_Elo 1320, 1600 y 2000
-## (ritmo 60 s + 0,6 s) y entre niveles vecinos. Escala de Stockfish, anclada a CCRL 40/4 (motores, no personas);
-## la app no la enseña. rd = la mitad del margen (±2 errores típicos). Por debajo de 1320 (el Elo más bajo de
-## Stockfish) la escala sale solo de las partidas entre niveles: es menos precisa. En un móvil, los niveles con tope
-## de tiempo pueden jugar algo peor. Un nivel sin «elo» no cuenta para el nivel de juego del jugador
-## (core/game_log.gd).
+## elo y rd: medida del 9 dic 2026, 408 partidas, 20 emparejamientos y 50 tandas en GitHub; 13 perfiles medidos,
+## 12 ofrecidos (Fácil 4 queda como referencia histórica). Datos: tools/calibrar/pruebas/auditoria-9dic-final;
+## protocolo y procedencias: docs/calibracion-rival.md. Stockfish 17.1 con UCI_Elo 1320, 1600 y 2000, reloj de
+## 60 s + 0,6 s, y partidas entre niveles. No es Elo de personas ni se enseña en la app. rd es el error típico de
+## la covarianza completa, redondeado a una décima; el margen publicado es ±2 errores típicos. No incluye toda
+## la incertidumbre de aperturas, anclaje ni tablas por el límite de 160 medias jugadas. Por debajo de 1320 la
+## escala se propaga entre niveles y es mucho menos precisa. Los niveles superiores con tope de tiempo pueden
+## variar según el dispositivo. Un nivel sin «elo» no cuenta para el nivel de juego (core/game_log.gd).
 ## «elo0» y «rd0» son la fuerza medida que tenía ese índice antes del 3 dic: con ella cuentan las partidas guardadas
 ## hasta entonces, que no llevan la fuerza del rival de su día (core/game_log.gd). Así, volver a medir no mueve el
 ## nivel de juego ya ganado.
@@ -52,33 +52,35 @@ const INF_SCORE := 1000000
 ## (17 nov, decisión de Pablo: 13 en total, Medio 1 hacia 1200) van detrás. El orden para el jugador lo dan
 ## «name» y «sub» (GROUPS, group_levels).
 const LEVELS := [
-	{"name": "Muy fácil", "sub": 3, "depth": 1, "noise": 200, "random": 0.35, "think": 0.6, "elo": 382.0, "rd": 40.5, "elo0": 447.0, "rd0": 40.5},
-	{"name": "Fácil", "sub": 4, "depth": 2, "noise": 60, "random": 0.06, "guard": 350, "think": 1.0, "elo": 1193.0, "rd": 31.0, "elo0": 1164.0, "rd0": 38.5},
+	{"name": "Muy fácil", "sub": 3, "depth": 1, "noise": 200, "random": 0.35, "think": 0.6, "elo": 250.0, "rd": 173.4, "elo0": 447.0, "rd0": 40.5},
+	{"name": "Fácil", "sub": 4, "depth": 2, "noise": 60, "random": 0.06, "guard": 350, "think": 1.0, "elo": 1233.0, "rd": 54.2, "elo0": 1164.0, "rd0": 38.5},
 	# «Medio 3» (3 dic): calcula tres jugadas (ve su propia combinación de dos; la del rival, no). Hasta el 3 dic era
 	# profundidad 4 con ruido 12, que ahora es «Difícil 1».
-	{"name": "Medio", "sub": 3, "depth": 3, "noise": 20, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1552.0, "rd": 33.0, "elo0": 1626.0, "rd0": 39.0},
+	{"name": "Medio", "sub": 3, "depth": 3, "noise": 20, "random": 0.0, "blunder": 50, "think": 1.5, "elo": 1635.0, "rd": 55.5, "elo0": 1626.0, "rd0": 39.0},
 	# Los dos más altos profundizan lo que les da su tiempo (3 y 5 s), pero nunca menos que «Difícil 1» (4).
-	{"name": "Difícil", "sub": 2, "depth": 6, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 3.0, "elo": 1786.0, "rd": 41.0, "elo0": 1828.0, "rd0": 37.5},
-	{"name": "Muy difícil", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 5.0, "elo": 1892.0, "rd": 45.5, "elo0": 1920.0, "rd0": 45.5},
+	{"name": "Difícil", "sub": 2, "depth": 6, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 3.0, "elo": 1925.0, "rd": 67.9, "elo0": 1828.0, "rd0": 37.5},
+	{"name": "Muy difícil", "sub": 1, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 5.0, "elo": 1962.0, "rd": 76.5, "elo0": 1920.0, "rd0": 45.5},
 	# Escalones nuevos (17 nov), ajustados en tres rondas de calibración: tools/calibrar/pruebas/ronda1-17nov.json
 	# (Difícil 1 con profundidad 5 salía más fuerte que Difícil 2), ronda2-17nov.json (Medio 1 con profundidad 3 y
 	# poco ruido, casi como Medio 2) y la ronda 3, la definitiva (Medio 1 ≈ 1200, lo que pidió Pablo).
-	{"name": "Muy fácil", "sub": 1, "depth": 1, "noise": 300, "random": 0.57, "think": 0.6, "elo": 106.0, "rd": 50.5, "elo0": 132.0, "rd0": 51.0},
-	{"name": "Muy fácil", "sub": 2, "depth": 1, "noise": 250, "random": 0.47, "think": 0.6, "elo": 265.0, "rd": 39.0, "elo0": 276.0, "rd0": 40.0},
-	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 653.0, "rd": 40.0, "elo0": 672.0, "rd0": 44.5},
-	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 889.0, "rd": 42.0, "elo0": 867.0, "rd0": 48.0},
+	{"name": "Muy fácil", "sub": 1, "depth": 1, "noise": 300, "random": 0.57, "think": 0.6, "elo": 35.0, "rd": 201.7, "elo0": 132.0, "rd0": 51.0},
+	{"name": "Muy fácil", "sub": 2, "depth": 1, "noise": 250, "random": 0.47, "think": 0.6, "elo": 150.0, "rd": 187.9, "elo0": 276.0, "rd0": 40.0},
+	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 538.0, "rd": 145.2, "elo0": 672.0, "rd0": 44.5},
+	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 801.0, "rd": 113.6, "elo0": 867.0, "rd0": 48.0},
 	# Los despistes de «Fácil 3» y «Fácil 4» ya no regalan cualquier cosa: como mucho una torre y una pieza menor.
-	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "guard": 550, "think": 1.0, "elo": 1073.0, "rd": 47.0, "elo0": 1009.0, "rd0": 41.0},
+	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "guard": 550, "think": 1.0, "elo": 1042.0, "rd": 73.2, "elo0": 1009.0, "rd0": 41.0},
 	# «Medio» (3 dic, Pablo: «son errores demasiado básicos para un nivel intermedio»; antes, 1 dic: «que Medio 1 no
 	# se deje comer piezas grandes ni deje de comer piezas por error»): ninguna jugada regala a la vista más de medio
 	# peón (`blunder`) y ya no hay jugadas al azar. Lo que hace a un escalón más fácil que el siguiente es que calcula
-	# menos: Medio 1 elige mirando solo su jugada, Medio 2 mira también la respuesta y Medio 3 una jugada más. Los
-	# tres caen en una combinación de dos jugadas del rival; «Difícil», que calcula cuatro, ya no.
-	{"name": "Medio", "sub": 1, "depth": 1, "noise": 30, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1306.0, "rd": 33.0, "elo0": 1229.0, "rd0": 36.5},
-	{"name": "Medio", "sub": 2, "depth": 2, "noise": 30, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1360.0, "rd": 31.5, "elo0": 1442.0, "rd0": 45.5},
+	# menos: Medio 1 ordena con profundidad 1, Medio 2 con 2 y Medio 3 con 3. El filtro táctico común ya mira
+	# dos medias jugadas y capturas; por eso las dos primeras profundidades solas no separaban bien los niveles.
+	# El 9 dic se eligen ruido 60 y 0 entre candidatas protegidas, sin relajar blunder/material_guard ni añadir azar.
+	# Fácil 4 y Medio 1 empataron en validaciones independientes; solo Medio 1 se ofrece en el catálogo actual.
+	{"name": "Medio", "sub": 1, "depth": 1, "noise": 60, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1252.0, "rd": 48.9, "elo0": 1229.0, "rd0": 36.5},
+	{"name": "Medio", "sub": 2, "depth": 2, "noise": 0, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1417.0, "rd": 50.7, "elo0": 1442.0, "rd0": 45.5},
 	# «Difícil 1» (3 dic): el «Medio 3» de antes (profundidad 4 con un poco de ruido), para que no haya un salto
 	# demasiado grande entre Medio 3 y Difícil 2. Antes era profundidad 4 sin ruido.
-	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1725.0, "rd": 39.0, "elo0": 1733.0, "rd0": 42.0},
+	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1809.0, "rd": 66.8, "elo0": 1733.0, "rd0": 42.0},
 	# «Experto» (22 nov, decisión de Pablo): juega Stockfish 19 dentro del móvil (android_motor/). Desde el 3 dic
 	# («Rehazlo como propones») los escalones 1 a 3 ya no usan su modo de fuerza limitada (UCI_Elo), que elige adrede
 	# jugadas peores, también las evidentes (con UCI_Elo 2100 fallaba del 12 al 15 % de las jugadas únicas a la
@@ -104,6 +106,22 @@ const LEVELS := [
 const GROUPS := ["Muy fácil", "Fácil", "Medio", "Difícil", "Muy difícil", "Experto"]
 ## Grupos del rival de la app (sin Stockfish).
 const APP_GROUPS := 5
+## Alias para NUEVAS elecciones: Fácil 4 se unifica con Medio 1. El índice 1 sigue en LEVELS, con su nombre,
+## parámetros y ratings históricos, para leer partidas guardadas y ejecutar los ejercicios que lo referencian.
+## El constructor y GameLog no aplican estos alias: decide el flujo que crea la partida.
+const LEGACY_LEVEL_ALIASES := {1: 10}
+
+
+## Nivel vigente para una nueva elección; -1 si el índice no existe. No usar para reinterpretar el historial.
+static func canonical_level(lvl: int) -> int:
+	if lvl < 0 or lvl >= LEVELS.size():
+		return -1
+	return int(LEGACY_LEVEL_ALIASES.get(lvl, lvl))
+
+
+## Los índices retirados se conservan, pero no se ofrecen como rivales nuevos ni por aproximación de Elo.
+static func is_active_level(lvl: int) -> bool:
+	return lvl >= 0 and lvl < LEVELS.size() and not LEGACY_LEVEL_ALIASES.has(lvl)
 
 
 ## El nivel lo juega Stockfish.
@@ -236,8 +254,8 @@ func _opening_preference(pos: Chess, m: int) -> int:
 	return 0
 
 
-## Índices de los niveles de un grupo, del escalón más fácil al más difícil.
-static func group_levels(group: int) -> Array:
+## Catálogo histórico del grupo, incluidos los índices retirados, en su orden original.
+static func legacy_group_levels(group: int) -> Array:
 	var out: Array = []
 	for i in LEVELS.size():
 		if str(LEVELS[i]["name"]) == str(GROUPS[clampi(group, 0, GROUPS.size() - 1)]):
@@ -246,28 +264,53 @@ static func group_levels(group: int) -> Array:
 	return out
 
 
-## Grupo (0–4) de un nivel.
+## Índices activos de un grupo, del escalón más fácil al más difícil: los que ve el jugador al elegir rival.
+static func group_levels(group: int) -> Array:
+	var out: Array = []
+	for lvl: int in legacy_group_levels(group):
+		if is_active_level(lvl):
+			out.append(lvl)
+	return out
+
+
+## Sustitutos vigentes de un rango histórico, sin duplicados. Para el reparto del campeonato: el rango Fácil
+## conserva su extremo superior, sustituyendo el antiguo Fácil 4 por Medio 1: [7, 8, 9, 10].
+static func canonical_group_levels(group: int) -> Array:
+	var out: Array = []
+	for legacy: int in legacy_group_levels(group):
+		var lvl := canonical_level(legacy)
+		if lvl >= 0 and not out.has(lvl):
+			out.append(lvl)
+	return out
+
+
+## Grupo histórico de un nivel (0–4 propios, 5 Experto). Retirar un índice no cambia su grupo guardado.
 static func group_of(lvl: int) -> int:
 	return maxi(0, GROUPS.find(str(LEVELS[clampi(lvl, 0, LEVELS.size() - 1)]["name"])))
 
 
 ## Puesto del nivel en la escalera, del más fácil (0) al más difícil: los grupos en orden y, dentro, los escalones.
 ## Para comparar niveles sin depender de su Elo, que cambia cada vez que se vuelven a medir.
+## Un índice retirado ocupa el puesto de su sustituto vigente.
 static func rank(lvl: int) -> int:
+	var canonical := canonical_level(lvl)
+	if canonical < 0:
+		return -1
 	var n := 0
 	for g in GROUPS.size():
 		for lv: int in group_levels(g):
-			if lv == lvl:
+			if lv == canonical:
 				return n
 			n += 1
 	return -1
 
 
-## Nombre para el jugador, en su idioma: «Medio 2»; el grupo solo si no tiene escalones («Muy difícil»).
+## Nombre histórico en el idioma del jugador: «Medio 2»; el grupo solo si no tiene escalones («Muy difícil»).
+## Para titular una partida nueva, aplicar antes canonical_level cuando corresponda al flujo.
 static func level_name(lvl: int) -> String:
 	var cfg: Dictionary = LEVELS[clampi(lvl, 0, LEVELS.size() - 1)]
 	var group := Loc.t(str(cfg["name"]))
-	if group_levels(group_of(lvl)).size() <= 1:
+	if legacy_group_levels(group_of(lvl)).size() <= 1:
 		return group
 	return "%s %d" % [group, int(cfg["sub"])]
 
@@ -280,7 +323,7 @@ static func closest_level(rating: float) -> int:
 	var best := 0
 	var gap := INF
 	for i in LEVELS.size():
-		if not LEVELS[i].has("elo") or LEVELS[i].has("sf_elo"):
+		if not is_active_level(i) or not LEVELS[i].has("elo") or LEVELS[i].has("sf_elo"):
 			continue
 		var d := absf(float(LEVELS[i]["elo"]) - rating)
 		if d < gap:

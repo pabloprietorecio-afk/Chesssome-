@@ -265,19 +265,40 @@ tocado para no cambiar ese reparto. Ninguna de estas cifras es Elo FIDE: es la e
 - Contra personas no hay ninguna medida: un programa que calcula poco pero valora muy bien se le puede hacer más
   duro o más blando a una persona que lo que dicen estas partidas entre programas.
 
-## Pendiente
+## Revisión del 9 dic: aperturas, cortes de tiempo y niveles
 
-1. **La escalera entera ya está medida** (3 dic, flujo de GitHub, 22 emparejamientos): `docs/calibracion-rival.md`.
-   Sale ordenada y ningún nivel se movió más de 65 puntos. Habrá que repetirla si se tocan las aperturas (punto 3).
-2. **«Experto»**: medirlo con Stockfish 19 (el del móvil; el flujo `calibrar-bot.yml` usa el del sistema, que es el
-   16); y pasarle a Stockfish las jugadas de la partida, no solo la posición: hoy no ve las repeticiones, así que
-   puede repetir posición tres veces sin querer (le pasa también a «Experto 4» desde el 22 nov).
-3. **Las aperturas del rival.** No es un error de material, pero se ve raro: su evaluación valora 1.e4 igual que
-   1.f4 y peor que 1.a4 (en la posición inicial, a profundidad 2: Cc3 y Cf3, 0; Ca3 y Ch3, −16; a4 y h4, −31;
-   e4, d4 y f4, −37), y el ruido de los niveles bajos y medios hace el resto. En la partida de Pablo, «Medio 2»
-   llevaba a4, h4 y los caballos en g3 y g5 en la jugada 9. Arreglo posible: un libro de aperturas pequeño y
-   comprobado, y enseñar a la evaluación a valorar el centro. Cambia la fuerza de todos los niveles: después hay
-   que volver a medir la escalera.
-4. **Ramas `web` y `pc`**: la demo web y la versión de PC ya salen de `main` con el arreglo; si esas ramas llevan
-   trabajo propio, hay que llevárselo.
-5. **En el móvil no se ha probado nada**: todo lo de arriba se ha medido en un servidor.
+La revisión incorpora un repertorio de 14 líneas clásicas, comprobadas por posición y legalidad, y preferencias
+moderadas de desarrollo al salir del libro. Los niveles Muy fácil usan como máximo la primera jugada; Fácil,
+las tres primeras; los niveles propios desde Medio, las cinco primeras. Si la persona se desvía, el motor vuelve
+a decidir. El repertorio no se usa en Stockfish, las pistas exactas ni las variantes de peones y War Chess.
+
+Medio 1 y Medio 2 añaden `material_guard:120`: la compensación posicional no basta para justificar una pérdida
+material inmediata. Se conserva `blunder:50` y ninguna jugada al azar. Si el reloj interrumpe el filtro, se revisa
+el material amenazado para elegir una salida; antes ese corte podía volver a habilitar jugadas sin comprobar.
+La búsqueda de capturas también propaga la interrupción. Estas protecciones reducen los errores comprobados;
+no son una garantía de corrección táctica ante cualquier posición o corte de tiempo.
+
+La calibración detectó que las dos primeras profundidades de Medio quedaban demasiado próximas: ambas usan
+el mismo filtro táctico con mirada de dos medias jugadas y capturas. Se separan con ruido 60 en Medio 1 y 0 en
+Medio 2, aplicado solo a candidatas que superan las protecciones. La comprobación de Medio 1 con ruido 60 pasó
+las seis posiciones de referencia con 40 semillas cada una; la pérdida máxima de mirada corta fue de 30 cp,
+y de 16 cp en las dos posiciones originales de Pablo. Ninguna repetición eligió los movimientos problemáticos.
+
+Fácil 4 y el nuevo Medio 1 siguieron prácticamente empatados tras dos ajustes independientes. Se retira Fácil 4
+del selector y sus nuevas elecciones normales pasan a Medio 1: quedan 12 niveles propios. El ID 1, su nombre y
+sus valoraciones históricas se conservan; la guerra de peones del curso puede seguir usando ese perfil original.
+Los cuatro niveles Experto mantienen sus parámetros. La medida y las partidas originales están documentadas en
+[calibracion-rival.md](calibracion-rival.md).
+
+## Límites y trabajo posterior
+
+1. **«Experto»** sigue pendiente de una medición con Stockfish 19, la versión del móvil. Las mediciones propias
+   del 9 dic usaron Stockfish 17.1 como rival de referencia y no recalibran Experto. También queda pasar al motor
+   las jugadas anteriores, además de la posición, para que pueda reconocer las repeticiones.
+2. **Las cifras son de partidas entre programas.** No hay una medición contra personas. Los niveles superiores
+   que profundizan por tiempo pueden variar con el dispositivo; los intervalos publicados no recogen toda esa
+   variación ni el sesgo de las tablas impuestas por el límite de medias jugadas.
+3. **No se ha probado en un teléfono real.** Las comprobaciones automáticas y las exportaciones verifican el
+   código y los paquetes; la experiencia en el móvil sigue necesitando esa comprobación.
+4. **Los flujos de web y PC parten de `main`.** Cualquier trabajo propio que aún quede en ramas separadas debe
+   incorporarse por separado; esta revisión no lo sustituye.

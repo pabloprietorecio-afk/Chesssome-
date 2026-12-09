@@ -18,6 +18,8 @@ func _initialize() -> void:
 	_ok(Bot.closest_level(0.0) == Bot.group_levels(1)[0], "sin rating: el primer «Fácil»")
 	_ok(absf(float(Bot.LEVELS[Bot.closest_level(1600.0)]["elo"]) - 1600.0) < 200.0, "con 1600: un nivel cercano")
 	_ok(float(Bot.LEVELS[Bot.closest_level(400.0)]["elo"]) < float(Bot.LEVELS[Bot.closest_level(1800.0)]["elo"]), "más rating, nivel más fuerte")
+	var offered := Bot.closest_level(float(Bot.LEVELS[1]["elo"]))
+	_ok(offered != 1 and Bot.is_active_level(offered), "el bot de la espera nunca ofrece el ID retirado, ni al buscar su Elo exacto")
 
 	# Trato humano.
 	var start := "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -72,6 +74,7 @@ func _initialize() -> void:
 	b.emit_signal("pressed")
 	await _frames(6)
 	_ok(demo.mode == "game" and bool(demo.game.get("wait_bot", false)), "empieza la partida contra Robi")
+	_ok(Bot.is_active_level(int(demo.game.get("level", -1))), "Robi empieza con un nivel del catálogo activo")
 	_ok(str(demo.game["title"]).contains("Robi") and str(demo.game["title"]).contains("bot"), "el título dice que es un bot: %s" % demo.game["title"])
 	_ok(demo.game_clocked and absf(demo.game_inc_ms - 3000.0) < 1.0 and absf(demo.game_clock[0] - 300000.0) < 10000.0 and absf(demo.game_clock[1] - 300000.0) < 10000.0, "con el ritmo del espacio (5+3): %s" % str(demo.game_clock))
 	_ok(not demo.online_busy and not bool(demo.game.get("online", false)), "ya no busca rival y no es una partida online")

@@ -1,0 +1,354 @@
+{
+  "fecha": "2026-12-09",
+  "catalogo_activo": [
+    5,
+    6,
+    0,
+    7,
+    8,
+    9,
+    10,
+    11,
+    2,
+    12,
+    3,
+    4
+  ],
+  "perfil_retirado": {
+    "id": 1,
+    "sustituto_nuevas_partidas_normales": 10
+  },
+  "partidas": 408,
+  "tandas": 50,
+  "fuentes": {
+    "original": {
+      "run": 48183815505,
+      "artifact": 16233717588,
+      "commit": "3bdf625d20afc22feaa2d6ade3b429d6b2a81647",
+      "engine_commit": "434eedc547d91fbeeb81f9a113e933aac78d550d"
+    },
+    "medio2": {
+      "run": 48202982740,
+      "artifact": 16237309261,
+      "commit": "62b962455b2ff80841e4278236c2920dadaa2537"
+    },
+    "medio1": {
+      "run": 48204963923,
+      "artifact": 16237627510,
+      "commit": "eee365737c9b6694bd59a093a191eeb4bf774840"
+    },
+    "frontera": {
+      "run": 48206357451,
+      "artifact": 16237987637,
+      "commit": "6724ad0cc62670fc0460d217ff89d4388bc6fd80"
+    }
+  },
+  "archivos": [
+    {
+      "archivo": "resultados/res-0-7.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "2429477f6828b45587b2373af9bb1bf9bee81f8e4f170bfea51241de5b70ca68"
+    },
+    {
+      "archivo": "resultados/res-1-10-0.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "f667cfb3289d90881b7b2251147b26cef6e29380a89c8e0b8576f229df1ff84b"
+    },
+    {
+      "archivo": "resultados/res-1-10-10.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "302f36916e698a5c3c1dbb439d1454be0b302051969df64803471da879c6d287"
+    },
+    {
+      "archivo": "resultados/res-1-10-2.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "f39cc2e2dcb5758acf2f5ba3f2a1ccf544ade454fa13e553ca324ecfcd2cf7f4"
+    },
+    {
+      "archivo": "resultados/res-1-10-4.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "915c31284e4f8248284b9899450c2acf5d23c9d4172a3aa667773c4b0051b1cd"
+    },
+    {
+      "archivo": "resultados/res-1-10-6.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "02f32c3b3e787d712a6b5dbdad6fba12af22c0d84bd37c5b4265026708f5380e"
+    },
+    {
+      "archivo": "resultados/res-1-10-8.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "09788d63fb6cd8f0d71b00bb5050f301d5af164623a5efa31d53d764d129504c"
+    },
+    {
+      "archivo": "resultados/res-1-sf_1320.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "d4ead6b43bc2286e4cd4504ef4c79a2498a1a418d672b82138965856c26477b9"
+    },
+    {
+      "archivo": "resultados/res-10-11-0.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "ab07397f8862ea76fd4527d3ce83373315b98df9bbebe259bec666b256dfa378"
+    },
+    {
+      "archivo": "resultados/res-10-11-10.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "c6f95f2ceba38b4fb8559f46039a2b3e7a3eab2997de9e57d6f9e08b802fbf78"
+    },
+    {
+      "archivo": "resultados/res-10-11-2.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "958d9be5927d955006118b741e1c85a048de0bc57b547246965d5dec8655f0e4"
+    },
+    {
+      "archivo": "resultados/res-10-11-4.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "581e06010642e410593b3f5c94d120d088075a751c5ffac400a166b6f655760c"
+    },
+    {
+      "archivo": "resultados/res-10-11-6.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "254b08b8cdf7b147d61ff771383143dfef1a17c281396fbd345022a5ca76dc56"
+    },
+    {
+      "archivo": "resultados/res-10-11-8.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "cb96ac98bcbfbe26c4ffed7f86f8d6fea5d5c49f46097bc772d7a1018d08039c"
+    },
+    {
+      "archivo": "resultados/res-10-sf_1320-0.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "65f4afbbf9b2d05cf9f3ccb3a0d882e714ad1369fc055c07dd7857758e9a35a6"
+    },
+    {
+      "archivo": "resultados/res-10-sf_1320-10.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "9b880526962d856a7265919187f6d39164bebc6598c80d65785f931631c7f582"
+    },
+    {
+      "archivo": "resultados/res-10-sf_1320-2.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "ca46507265f9e4e7054f215ed6855b529a2089986b8e09256f7a51879dc44847"
+    },
+    {
+      "archivo": "resultados/res-10-sf_1320-4.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "2e78dd2da23c86c1ec80f88130d07f6d6ffcdcb7bdece76a8ee191067e57a95c"
+    },
+    {
+      "archivo": "resultados/res-10-sf_1320-6.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "155f5262e017e4fb6c645b4bc2facb1ca504fba5599db5844fa97062ac4d8063"
+    },
+    {
+      "archivo": "resultados/res-10-sf_1320-8.json",
+      "origen": "medio1",
+      "partidas": 4,
+      "sha256": "411d277e354671adfb3b4aacb3168d18f1a2e8d7e7dd3921f00ac988d619e321"
+    },
+    {
+      "archivo": "resultados/res-11-2-0.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "d5ad117a08034a0f2d1ebd818024df9faf314fa09969a363774dd0bbb747036a"
+    },
+    {
+      "archivo": "resultados/res-11-2-10.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "c521a78fd62dc0fb969932256ad3a1f200a26d7af09094992824e3e3818d7fca"
+    },
+    {
+      "archivo": "resultados/res-11-2-2.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "8c340687f1a0eaaec4132227582d5f438e6952396e19407973ea7bdf2a522eec"
+    },
+    {
+      "archivo": "resultados/res-11-2-4.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "5988a8f3eaf7129abeadcd52a720bbd596b4c74a21c10d787f563d27976319c6"
+    },
+    {
+      "archivo": "resultados/res-11-2-6.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "66aeefd6daec4afd5d82369bd88f28924bc085fb44bbf73788eaa58c27ca3bbf"
+    },
+    {
+      "archivo": "resultados/res-11-2-8.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "7e789b391ac580c22a64a5f998c2042c0a617dbb36cb921c571158ba6653cc06"
+    },
+    {
+      "archivo": "resultados/res-11-sf_1320-0.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "5bb495461193fc144088a011c4e20869c6cc8f50a78270252ab1ef4773c88973"
+    },
+    {
+      "archivo": "resultados/res-11-sf_1320-10.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "2de45d2cbdb097881ef4a0cca7dac02e322005374511bbb5c3746cb53cbc4dbe"
+    },
+    {
+      "archivo": "resultados/res-11-sf_1320-2.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "5c8bb2bda5e1b8bb27d6ad8b1ae54b064504ff0374490c64458fae6c3b986b1e"
+    },
+    {
+      "archivo": "resultados/res-11-sf_1320-4.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "3187a7f255ea0ca4120cce826a03c64399f0c2986c6285c6b55a291953f85b77"
+    },
+    {
+      "archivo": "resultados/res-11-sf_1320-6.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "98a9938c94a78644e036d9869af6b6061505a41fd6f6eee1ce2a0515d699c03a"
+    },
+    {
+      "archivo": "resultados/res-11-sf_1320-8.json",
+      "origen": "medio2",
+      "partidas": 4,
+      "sha256": "b093abfe40de5d4656c6a0f8f33879e82d65bda535faeb91beaf8e1c302a5fee"
+    },
+    {
+      "archivo": "resultados/res-12-3.json",
+      "origen": "original",
+      "partidas": 12,
+      "sha256": "ab97705231d62eb9ae4bcf46070467b44d30bf6ed29ef073cc0c97ed6a4c71c0"
+    },
+    {
+      "archivo": "resultados/res-12-sf_1600.json",
+      "origen": "original",
+      "partidas": 16,
+      "sha256": "43dd5241870759d51d5e585cfa1e098070a6c85a4d17396b01dc3838fc2e18b1"
+    },
+    {
+      "archivo": "resultados/res-2-12.json",
+      "origen": "original",
+      "partidas": 12,
+      "sha256": "a517ab786058c79ea656e14b6249f0a5ec8497ac46a9a26e8e3d02e800b26ced"
+    },
+    {
+      "archivo": "resultados/res-2-sf_1600.json",
+      "origen": "original",
+      "partidas": 20,
+      "sha256": "2bb1ec37f532859fc9d6d0bd6dba9af4ca43c5415f86960fb1b95fe125f57df8"
+    },
+    {
+      "archivo": "resultados/res-3-4.json",
+      "origen": "original",
+      "partidas": 12,
+      "sha256": "c15f3fb5d4267881c56a9cd8dc0df6b3fa470cc9ff6c8be6faf192555c374887"
+    },
+    {
+      "archivo": "resultados/res-3-sf_2000.json",
+      "origen": "original",
+      "partidas": 12,
+      "sha256": "d681b3b48a2fd03fe09b8e218d54374177414ab0768079efe7b490541d78bb73"
+    },
+    {
+      "archivo": "resultados/res-4-sf_2000.json",
+      "origen": "original",
+      "partidas": 12,
+      "sha256": "251856a0134f7e2d84c88b7164281e48f33e40f69b0848c5354622e96897cc81"
+    },
+    {
+      "archivo": "resultados/res-5-6.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "426cd336a23a69f2453869a27fb21d7011d5811936924e3836f32c683d3217ec"
+    },
+    {
+      "archivo": "resultados/res-6-0.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "b9b7df99a93982928c27ce5edb1317ac1568bb44737ea72971c4d4fe6af11cd5"
+    },
+    {
+      "archivo": "resultados/res-7-8.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "ead0cc2b0cb93e92270a7821e427fe9199513b54a7ab6a020f69ac4c2751667c"
+    },
+    {
+      "archivo": "resultados/res-8-9.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "f7167eea107ff595be59295bee5641dcd5bac7d3284b63f22e33d6f36728caa6"
+    },
+    {
+      "archivo": "resultados/res-9-1.json",
+      "origen": "original",
+      "partidas": 24,
+      "sha256": "424bf25137f7667e90af06961608563d2fa7dd915f447f58bbe0591e427b1d7e"
+    },
+    {
+      "archivo": "resultados/res-9-10-0.json",
+      "origen": "frontera",
+      "partidas": 4,
+      "sha256": "634b51e19db1a5554fdc1a5d39e48bf3ab1475be0c04089df13f7dff255333ae"
+    },
+    {
+      "archivo": "resultados/res-9-10-10.json",
+      "origen": "frontera",
+      "partidas": 4,
+      "sha256": "c6875392fb59210ea33c34c04526aff33b2688bb89eb352988c0ee3e7c0049c0"
+    },
+    {
+      "archivo": "resultados/res-9-10-2.json",
+      "origen": "frontera",
+      "partidas": 4,
+      "sha256": "81735bebe925b6f8299360167baa005839fb4974c1e26a448ea867ee909b264b"
+    },
+    {
+      "archivo": "resultados/res-9-10-4.json",
+      "origen": "frontera",
+      "partidas": 4,
+      "sha256": "f402c1cdc295cbfb20f8aa4fe4aeaadb3b024779068359189fb3290cf029f450"
+    },
+    {
+      "archivo": "resultados/res-9-10-6.json",
+      "origen": "frontera",
+      "partidas": 4,
+      "sha256": "05f2069704102d24d88366e309914519f1b0c864a977172e536190ff888cb5a0"
+    },
+    {
+      "archivo": "resultados/res-9-10-8.json",
+      "origen": "frontera",
+      "partidas": 4,
+      "sha256": "2dcc3a0ff3d218f6dd2e9708566344254926173d193cc6cedea22f4585c91761"
+    }
+  ],
+  "codigo_medido": {
+    "bot.gd": "3a52cc5aa28c9e813bb0af97414ca78ad7c2b776bb06812566606d76c6b9b07b",
+    "calibrar.gd": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "ajustar.py": "b0f3fa9ccaa76efca37af98e03d10572ccb74e806d73cc4423a6a33f475caa25"
+  },
+  "nota": "Los resultados del ID 1 mantienen su identidad histórica. Los helpers de catálogo y los Elo/RD de producción no modifican Bot.choose para un ID explícito; se conservan las huellas originales."
+}

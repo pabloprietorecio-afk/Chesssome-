@@ -204,7 +204,8 @@ static func rival(key: String, id: String) -> Dictionary:
 	return {}
 
 
-## Nivel del rival de la app (Bot.LEVELS) con el que juega un rival: el de su grupo con el Elo más cercano.
+## Nivel del rival de la app (Bot.LEVELS) con el que juega un rival: el de su grupo histórico con el Elo más cercano.
+## Se convierte después al nivel activo, para que un antiguo Fácil 4 no baje a Fácil 3 al unificarlo con Medio 1.
 ## «Experto» (Stockfish en el móvil): por el Elo de Stockfish.
 static func level_for(key: String, id: String) -> int:
 	var t := tournament(key)
@@ -213,7 +214,7 @@ static func level_for(key: String, id: String) -> int:
 		return 0
 	var best := -1
 	var gap := INF
-	for lv: int in Bot.group_levels(int(t["group"])):
+	for lv: int in Bot.legacy_group_levels(int(t["group"])):
 		var cfg: Dictionary = Bot.LEVELS[lv]
 		var e := float(cfg.get("sf_elo", cfg.get("elo", 0.0))) if cfg.has("sf_elo") else float(cfg.get("elo", 0.0))
 		if cfg.has("sf_elo") and int(cfg["sf_elo"]) == 0:
@@ -222,7 +223,7 @@ static func level_for(key: String, id: String) -> int:
 		if d < gap:
 			gap = d
 			best = lv
-	return best if best >= 0 else Bot.group_levels(int(t["group"]))[0]
+	return Bot.canonical_level(best) if best >= 0 else Bot.canonical_group_levels(int(t["group"]))[0]
 
 
 ## Elo con el que entra el jugador al cuadro: su nivel de juego; sin partidas, el del rival más flojo de la sala.

@@ -2,14 +2,16 @@ name: Medir la fuerza del rival (calibración)
 
 # Partidas de cada nivel del rival de la app (godot/core/bot.gd) contra Stockfish con fuerza limitada
 # (UCI_LimitStrength + UCI_Elo, que Stockfish ancla a CCRL 40/4, una lista de motores) y contra los niveles vecinos.
-# El ajuste (tools/calibrar/ajustar.py) da el Elo de cada nivel con su margen y se publica en la versión preliminar
-# «calibracion-bot». Ojo: la CI es más rápida que un móvil; los niveles que piensan con tope de tiempo pueden
+# Cada ejecución publicada mide una cohorte nueva de los 12 perfiles ofrecidos; el ID 1 retirado conserva
+# su identidad histórica, pero no se mide ni se reinterpreta como el ID 10. No se copian tandas antiguas.
+# El ajuste (tools/calibrar/ajustar.py) da el Elo de cada nivel con su margen y se publica en una versión preliminar
+# «calibracion-bot-RUN_ID-intento-N», solo desde main. Ojo: la CI es más rápida que un móvil; los niveles que piensan con tope de tiempo pueden
 # jugar algo peor en el teléfono.
 on:
   workflow_dispatch:
     inputs:
       tandas:
-        description: "Tandas (JSON): [{a, b, n}]. Vacío = todas. Las ya hechas están en tools/calibrar/resultados."
+        description: "Tandas nuevas (JSON): [{a, b, n}]. Vacío = 17 pares/336 partidas. Personalizada: los 12 perfiles activos conectados a Stockfish, con tamaño variable."
         required: false
         default: ""
 
@@ -23,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.tandas != '' && inputs.tandas || '[{"a":5,"b":"6","n":40},{"a":5,"b":"0","n":24},{"a":8,"b":"7","n":32},{"a":8,"b":"9","n":32},{"a":10,"b":"1","n":32},{"a":10,"b":"sf:1320","n":24},{"a":10,"b":"11","n":24},{"a":9,"b":"10","n":24}]') }}
+        include: ${{ fromJSON(inputs.tandas != '' && inputs.tandas || '[{"a":5,"b":"6","n":24},{"a":6,"b":"0","n":24},{"a":0,"b":"7","n":24},{"a":7,"b":"8","n":24},{"a":8,"b":"9","n":24},{"a":9,"b":"10","n":24},{"a":10,"b":"11","n":24},{"a":11,"b":"2","n":24},{"a":2,"b":"12","n":12},{"a":12,"b":"3","n":12},{"a":3,"b":"4","n":12},{"a":10,"b":"sf:1320","n":24},{"a":11,"b":"sf:1320","n":24},{"a":2,"b":"sf:1600","n":20},{"a":12,"b":"sf:1600","n":16},{"a":3,"b":"sf:2000","n":12},{"a":4,"b":"sf:2000","n":12}]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Godot y Stockfish
@@ -43,27 +45,48 @@ jobs:
       - name: Importar el proyecto
         run: ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import > import.log 2>&1 || true
       - name: Jugar
+        env:
+          LEVEL_A: ${{ matrix.a }}
+          OPPONENT_B: ${{ matrix.b }}
+          GAME_COUNT: ${{ matrix.n }}
+          CANDIDATE_LABEL: ${{ matrix.et || '' }}
+          PARAMS_A: ${{ matrix.pa && toJSON(matrix.pa) || '' }}
+          PARAMS_B: ${{ matrix.pb && toJSON(matrix.pb) || '' }}
+          BATCH_INDEX: ${{ strategy.job-index }}
         run: |
-          set -o pipefail
-          B="${{ matrix.b }}"
-          # Con «pa» (candidatos de prueba) el archivo lleva la etiqueta y no entra en el ajuste del Elo.
-          ET="${{ matrix.et }}"
-          OUT="res-${{ matrix.a }}-${B/:/_}${ET:+-$ET}.json"
-          [ -n "$ET" ] && OUT="prueba-$OUT"
+          set -euo pipefail
+          B="$OPPONENT_B"
+          OUT="res-${GITHUB_RUN_ID}-intento-${GITHUB_RUN_ATTEMPT}-tanda-${BATCH_INDEX}.json"
+          # Cada intento tiene archivos y semillas propios. La semilla base se limita a 42 bits:
+          # el arnés multiplica por 1000; así las identidades siguen exactas bajo 2^53 y no desbordan int64.
+          SEED=$(python3 - <<'PY'
+          import hashlib, os
+          key = ':'.join(os.environ[k] for k in ('GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'BATCH_INDEX'))
+          print(int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], 'big') & ((1 << 42) - 1))
+          PY
+          )
           EXTRA=()
-          if [ -n '${{ matrix.pa && toJSON(matrix.pa) || '' }}' ]; then EXTRA=(--pa '${{ matrix.pa && toJSON(matrix.pa) || '' }}' --etiqueta "$ET"); fi
+          if [ -n "$PARAMS_A" ]; then EXTRA+=(--pa "$PARAMS_A"); fi
+          if [ -n "$PARAMS_B" ]; then EXTRA+=(--pb "$PARAMS_B"); fi
+          if [ -n "$CANDIDATE_LABEL" ]; then EXTRA+=(--etiqueta "$CANDIDATE_LABEL"); fi
+          if [ -n "$PARAMS_A$PARAMS_B$CANDIDATE_LABEL" ] || [[ "$B" == sfn:* ]]; then OUT="prueba-$OUT"; fi
           timeout 19000 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s tests/calibrar.gd -- \
-            --a ${{ matrix.a }} --b "$B" --partidas ${{ matrix.n }} --stockfish /usr/games/stockfish --salida "$GITHUB_WORKSPACE/$OUT" "${EXTRA[@]}" 2>&1 | tee juego.log
+            --a "$LEVEL_A" --b "$B" --partidas "$GAME_COUNT" --semilla "$SEED" \
+            --stockfish /usr/games/stockfish --salida "$GITHUB_WORKSPACE/$OUT" "${EXTRA[@]}" 2>&1 | tee juego.log
           grep -q "^HECHO" juego.log
+          if grep -E -q 'SCRIPT ERROR|Parse Error|Failed to load script' juego.log; then
+            echo 'ERROR: el registro contiene un fallo de script; no se archiva una tanda válida.' >&2
+            exit 1
+          fi
           echo "OUT=$OUT" >> $GITHUB_ENV
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.OUT }}
+          name: calibracion-tanda-${{ github.run_id }}-intento-${{ github.run_attempt }}-${{ strategy.job-index }}
           path: ${{ env.OUT }}
+          if-no-files-found: error
 
   ajuste:
     needs: partidas
-    if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -71,23 +94,69 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: calibracion-tanda-${{ github.run_id }}-intento-${{ github.run_attempt }}-*
           path: resultados
           merge-multiple: true
       - name: Ajustar el Elo de cada nivel
+        env:
+          CUSTOM_BATCHES: ${{ inputs.tandas }}
         run: |
-          # Las tandas ya hechas (guardadas en el repositorio) que no se han repetido ahora.
-          for f in tools/calibrar/resultados/*.json; do [ -e "resultados/$(basename $f)" ] || cp "$f" resultados/; done
-          ls resultados
-          # Las pruebas de candidatos no entran en el ajuste (no son ningún nivel); se publican aparte.
+          set -euo pipefail
+          # Solo artefactos nuevos de esta ejecución. Los candidatos se conservan aparte.
           mkdir -p pruebas
-          mv resultados/prueba-*.json pruebas/ 2>/dev/null || true
-          python3 tools/calibrar/ajustar.py resultados/*.json --salida calibracion.json --md calibracion.md
-          cat calibracion.md >> $GITHUB_STEP_SUMMARY
+          python3 - <<'PY'
+          import json, os, shutil, sys
+          from pathlib import Path
+          sys.path.insert(0, 'tools/calibrar')
+          from ajustar import read_batches
+          source = Path('resultados')
+          downloaded = sorted(source.glob('*.json'))
+          custom = os.environ.get('CUSTOM_BATCHES', '')
+          expected_batches = len(json.loads(custom)) if custom else 17
+          if len(downloaded) != expected_batches:
+              raise SystemExit(f'ERROR: el intento actual tiene {len(downloaded)} de {expected_batches} tandas; repetir el workflow completo. No se reutilizan artefactos de intentos anteriores.')
+          for path in downloaded:
+              data = json.loads(path.read_text(encoding='utf-8-sig'))
+              if path.name.startswith('prueba-') or data.get('pa') or data.get('pb') or str(data.get('b', '')).startswith('sfn:'):
+                  shutil.move(str(path), str(Path('pruebas') / path.name))
+          files = sorted(source.glob('res-*.json'))
+          if not files:
+              raise SystemExit('ERROR: no hay tandas nuevas de los perfiles publicados; los candidatos quedan en sus artefactos separados.')
+          try:
+              batches, validation = read_batches(files, require_details=True)
+          except ValueError as exc:
+              raise SystemExit(f'ERROR: cohorte nueva no válida: {exc}') from exc
+          active = {5, 6, 0, 7, 8, 9, 10, 11, 2, 12, 3, 4}
+          observed = {d['a'] for d in batches}
+          observed.update(int(d['b']) for d in batches if not d['b'].startswith('sf:'))
+          if observed != active:
+              raise SystemExit(f'ERROR: no se publica una calibración parcial o con perfiles retirados; faltan {sorted(active-observed)}, sobran {sorted(observed-active)}.')
+          if not any(d['b'].startswith('sf:') for d in batches):
+              raise SystemExit('ERROR: falta un anclaje Stockfish UCI_Elo; no se puede publicar una escala absoluta.')
+          if not custom and (validation['tandas'] != 17 or validation['partidas'] != 336):
+              raise SystemExit('ERROR: la matriz por defecto debe producir 17 tandas nuevas y 336 partidas.')
+          print(f"Cohorte nueva: {validation['tandas']} tandas, {validation['partidas']} partidas y los 12 perfiles activos.")
+          PY
+          # El estimador también exige que todos los perfiles estén conectados a los anclajes.
+          python3 tools/calibrar/ajustar.py resultados/res-*.json --exigir-detalle --salida calibracion.json --md calibracion.md
+          cat calibracion.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Archivar el informe y la cohorte desde cualquier rama
+        uses: actions/upload-artifact@v4
+        with:
+          name: calibracion-informe-${{ github.run_id }}-intento-${{ github.run_attempt }}
+          path: |
+            calibracion.json
+            calibracion.md
+            resultados/*.json
+            pruebas/*.json
+          if-no-files-found: error
       - name: Publicar
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: calibracion-bot
-          name: A Chess Way · fuerza medida del rival
+          tag_name: calibracion-bot-${{ github.run_id }}-intento-${{ github.run_attempt }}
+          target_commitish: ${{ github.sha }}
+          name: A Chess Way · fuerza medida del rival · ${{ github.run_id }} · intento ${{ github.run_attempt }}
           prerelease: true
           body_path: calibracion.md
           files: |
