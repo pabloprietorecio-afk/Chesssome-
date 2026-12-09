@@ -64,6 +64,7 @@ func _init() -> void:
 	var want := float(GameLog.game_rating(then_log, [{"name": "A"}, {"name": "B", "elo": 1400.0, "rd": 50.0}])["r"])
 	_ok(is_equal_approx(float(GameLog.game_rating(now_log, [{"name": "A"}, {"name": "B", "elo": 1999.0, "rd": 99.0}])["r"]), want) and want > before,
 		"una partida nueva cuenta por la fuerza guardada con ella, aunque el nivel cambie después")
+	_history_survives_recalibration()
 	# Nombres
 	_ok(GameLog.name_problem("Penélope") == "", "Penélope vale")
 	_ok(GameLog.name_problem("Pablo_88") == "", "con números y guion bajo")
@@ -74,6 +75,64 @@ func _init() -> void:
 	if fallos == 0:
 		print("TODO OK")
 	quit(1 if fallos > 0 else 0)
+
+
+func _history_survives_recalibration() -> void:
+	# Datos históricos congelados, por ID persistido (NO por el orden visible de dificultad):
+	# [Elo/RD anteriores al 3 dic, Elo/RD que las partidas guardaban desde el 3 dic].
+	# No derivarlos de Bot.LEVELS: esta prueba debe detectar un ID reordenado o un elo0/rd0 sobrescrito.
+	var historical := [
+		[447.0, 40.5, 382.0, 40.5], # 0: Muy fácil 3
+		[1164.0, 38.5, 1193.0, 31.0], # 1: Fácil 4
+		[1626.0, 39.0, 1552.0, 33.0], # 2: Medio 3 (el Medio original)
+		[1828.0, 37.5, 1786.0, 41.0], # 3: Difícil 2
+		[1920.0, 45.5, 1892.0, 45.5], # 4: Muy difícil
+		[132.0, 51.0, 106.0, 50.5], # 5: Muy fácil 1
+		[276.0, 40.0, 265.0, 39.0], # 6: Muy fácil 2
+		[672.0, 44.5, 653.0, 40.0], # 7: Fácil 1
+		[867.0, 48.0, 889.0, 42.0], # 8: Fácil 2
+		[1009.0, 41.0, 1073.0, 47.0], # 9: Fácil 3
+		[1229.0, 36.5, 1306.0, 33.0], # 10: Medio 1
+		[1442.0, 45.5, 1360.0, 31.5], # 11: Medio 2
+		[1733.0, 42.0, 1725.0, 39.0], # 12: Difícil 1
+	]
+	var legacy_levels: Array = []
+	var snapshot_levels: Array = []
+	var recalibrated: Array = Bot.LEVELS.duplicate(true)
+	for lv in historical.size():
+		var data: Array = historical[lv]
+		legacy_levels.append({"elo": data[0], "rd": data[1]})
+		snapshot_levels.append({"elo": data[2], "rd": data[3]})
+		# Una medición futura deliberadamente muy distinta: ningún registro antiguo debe depender de ella.
+		recalibrated[lv]["elo"] = 2100.0 + float(lv) * 31.0
+		recalibrated[lv]["rd"] = 100.0 + float(lv)
+	var mixed := {"partidas": [], "rivales": {}}
+	for lv in historical.size():
+		var older := {"partidas": [], "rivales": {}}
+		for outcome: int in [-1, 0, 1]:
+			older["partidas"].push_front({"rival_id": "bot:%d" % lv, "resultado": outcome})
+		var saved: Dictionary = older.duplicate(true)
+		for game: Dictionary in saved["partidas"]:
+			game["rival_elo"] = historical[lv][2]
+			game["rival_rd"] = historical[lv][3]
+		var expected_old := GameLog.game_rating(older, legacy_levels)
+		var expected_saved := GameLog.game_rating(older, snapshot_levels)
+		_ok(int(expected_old["n"]) == 3 and GameLog.game_rating(older) == expected_old,
+			"bot:%d: las partidas sin instantánea conservan su Elo y RD históricos" % lv)
+		_ok(GameLog.game_rating(older, recalibrated) == expected_old,
+			"bot:%d: recalibrar no cambia el rating ganado antes de las instantáneas" % lv)
+		_ok(int(expected_saved["n"]) == 3 and GameLog.game_rating(saved) == expected_saved,
+			"bot:%d: las partidas con instantánea conservan la fuerza de su día" % lv)
+		_ok(GameLog.game_rating(saved, recalibrated) == expected_saved,
+			"bot:%d: recalibrar no cambia el rating de las partidas con instantánea" % lv)
+		mixed["partidas"].append_array(saved["partidas"])
+		mixed["partidas"].append_array(older["partidas"])
+	var unchanged: Dictionary = mixed.duplicate(true)
+	var expected_mixed := GameLog.game_rating(mixed, legacy_levels)
+	_ok(int(expected_mixed["n"]) == 78 and not bool(expected_mixed["provisional"])
+		and GameLog.game_rating(mixed) == expected_mixed and GameLog.game_rating(mixed, recalibrated) == expected_mixed,
+		"historial mixto de los 13 IDs: se conservan rating, desviación, recuento y estado provisional")
+	_ok(mixed == unchanged, "calcular el rating no reescribe los IDs ni las instantáneas del historial")
 
 
 func _ok(cond: bool, nombre: String) -> void:

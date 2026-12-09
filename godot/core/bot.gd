@@ -74,8 +74,8 @@ const LEVELS := [
 	# peón (`blunder`) y ya no hay jugadas al azar. Lo que hace a un escalón más fácil que el siguiente es que calcula
 	# menos: Medio 1 elige mirando solo su jugada, Medio 2 mira también la respuesta y Medio 3 una jugada más. Los
 	# tres caen en una combinación de dos jugadas del rival; «Difícil», que calcula cuatro, ya no.
-	{"name": "Medio", "sub": 1, "depth": 1, "noise": 30, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1306.0, "rd": 33.0, "elo0": 1229.0, "rd0": 36.5},
-	{"name": "Medio", "sub": 2, "depth": 2, "noise": 30, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1360.0, "rd": 31.5, "elo0": 1442.0, "rd0": 45.5},
+	{"name": "Medio", "sub": 1, "depth": 1, "noise": 90, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1306.0, "rd": 33.0, "elo0": 1229.0, "rd0": 36.5},
+	{"name": "Medio", "sub": 2, "depth": 2, "noise": 0, "random": 0.0, "blunder": 50, "material_guard": 120, "think": 1.5, "elo": 1360.0, "rd": 31.5, "elo0": 1442.0, "rd0": 45.5},
 	# «Difícil 1» (3 dic): el «Medio 3» de antes (profundidad 4 con un poco de ruido), para que no haya un salto
 	# demasiado grande entre Medio 3 y Difícil 2. Antes era profundidad 4 sin ruido.
 	{"name": "Difícil", "sub": 1, "depth": 4, "noise": 12, "random": 0.0, "blunder": 50, "think": 2.0, "elo": 1725.0, "rd": 39.0, "elo0": 1733.0, "rd0": 42.0},

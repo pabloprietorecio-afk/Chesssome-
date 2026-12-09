@@ -1,83 +1,299 @@
-name: Recalibración completa de los 13 niveles
+name: Validación de los niveles medios
 
+# Rama experimental: este flujo nunca se integra en main ni publica una versión.
 on:
   push:
     branches: ['calibration/audit-13-levels']
-  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: calibration-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   GODOT_VERSION: "4.7.2"
 
 jobs:
-  partidas:
+  comprobar:
+    name: Comprobar el arnés y preparar el motor exacto
     runs-on: ubuntu-latest
-    timeout-minutes: 330
-    strategy:
-      fail-fast: false
-      matrix:
-        include: [{"a":5,"b":"6","n":24},{"a":6,"b":"0","n":24},{"a":0,"b":"7","n":24},{"a":7,"b":"8","n":24},{"a":8,"b":"9","n":24},{"a":9,"b":"1","n":24},{"a":1,"b":"10","n":24},{"a":10,"b":"11","n":24},{"a":11,"b":"2","n":24},{"a":2,"b":"12","n":12},{"a":12,"b":"3","n":12},{"a":3,"b":"4","n":12},{"a":1,"b":"sf:1320","n":24},{"a":10,"b":"sf:1320","n":24},{"a":11,"b":"sf:1320","n":24},{"a":2,"b":"sf:1600","n":20},{"a":12,"b":"sf:1600","n":16},{"a":3,"b":"sf:2000","n":12},{"a":4,"b":"sf:2000","n":12}]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Godot y Stockfish
+        with:
+          sparse-checkout: |
+            .github
+            godot/core
+            godot/tests
+            tools/calibrar
+
+      - name: Caché de Godot
+        id: godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-calibracion
+          key: godot-${{ env.GODOT_VERSION }}-linux-calibracion-v1
+
+      - name: Descargar Godot y verificar su suma oficial
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot-calibracion"
+          cd "$HOME/godot-calibracion"
+          BASE="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          EDITOR="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused "$BASE/SHA512-SUMS.txt"
+          wget -nv --tries=6 --waitretry=15 --retry-connrefused "$BASE/$EDITOR"
+          grep -F "  $EDITOR" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$EDITOR"
+          rm "$EDITOR"
+
+      - name: Preparar un proyecto mínimo con el código real
+        run: |
+          set -euo pipefail
+          mkdir -p runtime/core/i18n runtime/tests comprobaciones
+          for FILE in bot chess war_chess local_engine desktop_stockfish game_log glicko2; do
+            cp "godot/core/$FILE.gd" runtime/core/
+          done
+          cp godot/core/i18n/loc.gd runtime/core/i18n/
+          for FILE in calibrar test_calibrar_config test_game_log; do
+            cp "godot/tests/$FILE.gd" runtime/tests/
+          done
+          cat > runtime/project.godot <<'PROJECT'
+          config_version=5
+          [application]
+          config/name="A Chess Way calibration"
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          PROJECT
+          GODOT_BIN="$HOME/godot-calibracion/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          "$GODOT_BIN" --version | tee comprobaciones/godot-version.log
+          grep -F "${GODOT_VERSION}.stable.official" comprobaciones/godot-version.log
+          "$GODOT_BIN" --headless --path runtime --import > comprobaciones/import.log 2>&1
+          ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' comprobaciones/import.log
+          printf 'GODOT_BIN=%s\n' "$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Probar configuraciones, historial y ajuste estadístico
+        run: |
+          set -euo pipefail
+          for TEST in test_calibrar_config test_game_log; do
+            "$GODOT_BIN" --headless --path runtime -s "tests/$TEST.gd" 2>&1 | tee "comprobaciones/$TEST.log"
+            ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "comprobaciones/$TEST.log"
+            grep -q '^TODO OK$' "comprobaciones/$TEST.log"
+          done
+          python3 -m unittest discover -s tools/calibrar -p 'test_*.py' 2>&1 | tee comprobaciones/python.log
+
+      - name: Comprobar las tandas originales reutilizables
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          baseline = sorted(Path('tools/calibrar/pruebas/audit-8dic-baseline').glob('res-*.json'))
+          assert len(baseline) == 14, f'Esperadas 14 tandas de base; hay {len(baseline)}'
+          total = 0
+          for path in baseline:
+              data = json.loads(path.read_text(encoding='utf-8-sig'))
+              assert int(data['a']) not in (10, 11), str(path)
+              assert str(data['b']) not in ('10', '11'), str(path)
+              assert len(data['resultados']) == data['partidas'], str(path)
+              total += data['partidas']
+          assert total == 264, f'Esperadas 264 partidas de base; hay {total}'
+          print('Base: 14 tandas, 264 partidas, ninguna involucra los niveles 10 u 11.')
+          PY
+
+      - name: Guardar el proyecto mínimo comprobado
+        uses: actions/upload-artifact@v4
+        with:
+          name: calibracion-medios-runtime
+          path: |
+            runtime/project.godot
+            runtime/core/**/*.gd
+            runtime/tests/*.gd
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Guardar los registros de comprobación
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calibracion-medios-comprobaciones
+          path: comprobaciones/
+          if-no-files-found: warn
+          retention-days: 14
+
+  partidas:
+    name: Nivel ${{ matrix.pair.a }} contra ${{ matrix.pair.b }}, apertura ${{ matrix.offset }}
+    needs: comprobar
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        pair:
+          - {id: 0, a: 1, b: '10'}
+          - {id: 1, a: 10, b: '11'}
+          - {id: 2, a: 11, b: '2'}
+          - {id: 3, a: 10, b: 'sf:1320'}
+          - {id: 4, a: 11, b: 'sf:1320'}
+        offset: [0, 2, 4, 6, 8, 10]
+    steps:
+      - name: Recuperar el código comprobado
+        uses: actions/download-artifact@v4
+        with:
+          name: calibracion-medios-runtime
+          path: runtime
+
+      - name: Recuperar Godot comprobado
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/godot-calibracion
+          key: godot-${{ env.GODOT_VERSION }}-linux-calibracion-v1
+          fail-on-cache-miss: true
+
+      - name: Instalar Stockfish 17.1 y preparar el proyecto
         run: |
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq stockfish
-          echo "uci" | /usr/games/stockfish | grep -E "^id name|UCI_Elo" || true
-          mkdir -p ~/godot-dl && cd ~/godot-dl
-          BASE=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
-          ED=Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-          W="wget -nv --tries=6 --waitretry=15 --retry-connrefused --retry-on-http-error=429,500,502,503,504"
-          $W $BASE/SHA512-SUMS.txt
-          $W $BASE/$ED
-          grep -E "  $ED$" SHA512-SUMS.txt | sha512sum -c -
-          unzip -q $ED && rm $ED
-      - name: Importar el proyecto
-        run: ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import > import.log 2>&1 || true
-      - name: Jugar
+          mkdir -p resultados-nuevos
+          printf 'uci\nquit\n' | /usr/games/stockfish > resultados-nuevos/stockfish-${{ matrix.pair.id }}-${{ matrix.offset }}.log
+          grep -E '^id name Stockfish 17\.1([[:space:]]|$)' resultados-nuevos/stockfish-${{ matrix.pair.id }}-${{ matrix.offset }}.log
+          GODOT_BIN="$HOME/godot-calibracion/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          "$GODOT_BIN" --headless --path runtime --import > resultados-nuevos/import-${{ matrix.pair.id }}-${{ matrix.offset }}.log 2>&1
+          ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' resultados-nuevos/import-${{ matrix.pair.id }}-${{ matrix.offset }}.log
+          printf 'GODOT_BIN=%s\n' "$GODOT_BIN" >> "$GITHUB_ENV"
+
+      - name: Jugar cuatro partidas con colores alternos
+        env:
+          A: ${{ matrix.pair.a }}
+          B: ${{ matrix.pair.b }}
+          PAIR: ${{ matrix.pair.id }}
+          OFFSET: ${{ matrix.offset }}
         run: |
-          set -o pipefail
-          B="${{ matrix.b }}"
-          # Con «pa» (candidatos de prueba) el archivo lleva la etiqueta y no entra en el ajuste del Elo.
-          ET="${{ matrix.et }}"
-          OUT="res-${{ matrix.a }}-${B/:/_}${ET:+-$ET}.json"
-          [ -n "$ET" ] && OUT="prueba-$OUT"
-          EXTRA=()
-          if [ -n '${{ matrix.pa && toJSON(matrix.pa) || '' }}' ]; then EXTRA=(--pa '${{ matrix.pa && toJSON(matrix.pa) || '' }}' --etiqueta "$ET"); fi
-          timeout 19000 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s tests/calibrar.gd -- \
-            --a ${{ matrix.a }} --b "$B" --partidas ${{ matrix.n }} --stockfish /usr/games/stockfish --salida "$GITHUB_WORKSPACE/$OUT" "${EXTRA[@]}" 2>&1 | tee juego.log
-          grep -q "^HECHO" juego.log
-          ! grep -E -q 'SCRIPT ERROR|Parse Error|ERROR:' juego.log
-          python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert len(d["resultados"])==d["partidas"]; assert all(r["fin"] not in ("jugada no válida", "tiempo de Stockfish") for r in d["resultados"])' "$OUT"
-          echo "OUT=$OUT" >> $GITHUB_ENV
-      - uses: actions/upload-artifact@v4
+          set -euo pipefail
+          SEED=$((92000 + PAIR * 100 + OFFSET))
+          OUT="resultados-nuevos/res-${A}-${B//:/_}-${OFFSET}.json"
+          LOG="${OUT%.json}.log"
+          timeout 5000 "$GODOT_BIN" --headless --path runtime -s tests/calibrar.gd -- \
+            --a "$A" --b "$B" --partidas 4 --semilla "$SEED" --apertura-offset "$OFFSET" \
+            --stockfish /usr/games/stockfish --salida "$GITHUB_WORKSPACE/$OUT" 2>&1 | tee "$LOG"
+          grep -q '^HECHO ' "$LOG"
+          ! grep -E 'SCRIPT ERROR|Parse Error|ERROR:' "$LOG"
+          python3 - "$OUT" "$A" "$B" "$OFFSET" "$SEED" <<'PY'
+          import json, sys
+          path, a, b, offset, seed = sys.argv[1:]
+          data = json.load(open(path, encoding='utf-8'))
+          assert data['a'] == int(a) and data['b'] == b
+          assert data.get('validas') is True
+          assert data['partidas'] == len(data['resultados']) == 4
+          assert data['semilla'] == int(seed) and data['apertura_offset'] == int(offset)
+          assert {r['partida'] for r in data['resultados']} == {0, 1, 2, 3}
+          assert all(r['fin'] not in ('jugada no válida', 'tiempo de Stockfish') for r in data['resultados'])
+          assert sum(r['puntos_a'] for r in data['resultados']) == data['puntos_a']
+          assert not data.get('pa') and not data.get('pb'), 'La validación usa los parámetros elegidos en LEVELS, sin candidatos.'
+          print('Tanda comprobada: cuatro partidas registradas y coherentes.')
+          PY
+
+      - name: Guardar resultados y registros de la tanda
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.OUT }}
-          path: ${{ env.OUT }}
+          name: medios-res-${{ matrix.pair.id }}-${{ matrix.offset }}
+          path: resultados-nuevos/
+          if-no-files-found: warn
+          retention-days: 30
 
   ajuste:
+    name: Ajustar las 384 partidas y publicar únicamente el informe
     needs: partidas
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
         with:
-          pattern: res-*
+          sparse-checkout: |
+            .github
+            godot/core
+            godot/tests
+            tools/calibrar
+
+      - name: Recuperar las treinta tandas nuevas
+        uses: actions/download-artifact@v4
+        with:
+          pattern: medios-res-*
           path: resultados
           merge-multiple: true
-      - name: Ajuste con resultados nuevos exclusivamente
+
+      - name: Verificar cobertura y añadir solo la base no afectada
         run: |
-          test "$(find resultados -name 'res-*.json' | wc -l)" -eq 19
-          python3 tools/calibrar/ajustar.py resultados/res-*.json --salida calibracion.json --md calibracion.md
-          python3 -c 'import json; d=json.load(open("calibracion.json")); assert set(d["niveles"])==set(map(str,range(13)))'
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from shutil import copy2
+          destination = Path('resultados')
+          fresh = sorted(destination.glob('res-*.json'))
+          assert len(fresh) == 30, f'Esperadas 30 tandas nuevas; hay {len(fresh)}'
+          pairs = [(1, '10'), (10, '11'), (11, '2'), (10, 'sf:1320'), (11, 'sf:1320')]
+          expected = {(a, b, offset) for a, b in pairs for offset in range(0, 12, 2)}
+          observed = set()
+          for path in fresh:
+              data = json.loads(path.read_text(encoding='utf-8'))
+              key = (int(data['a']), str(data['b']), int(data['apertura_offset']))
+              assert key in expected and key not in observed, str(path)
+              observed.add(key)
+              assert data['partidas'] == len(data['resultados']) == 4 and data.get('validas') is True, str(path)
+              pair_id = pairs.index(key[:2])
+              assert data['semilla'] == 92000 + pair_id * 100 + key[2], str(path)
+          assert observed == expected
+          baseline = sorted(Path('tools/calibrar/pruebas/audit-8dic-baseline').glob('res-*.json'))
+          assert len(baseline) == 14
+          for path in baseline:
+              data = json.loads(path.read_text(encoding='utf-8-sig'))
+              assert int(data['a']) not in (10, 11) and str(data['b']) not in ('10', '11'), str(path)
+              assert not (destination / path.name).exists(), str(path)
+              copy2(path, destination / path.name)
+          combined = sorted(destination.glob('res-*.json'))
+          assert len(combined) == 44
+          assert sum(json.loads(p.read_text(encoding='utf-8-sig'))['partidas'] for p in combined) == 384
+          print('30 tandas nuevas (120 partidas) + 14 tandas originales (264 partidas).')
+          PY
+
+      - name: Ajustar sin forzar los Elo ni ocultar la incertidumbre
+        run: |
+          set -euo pipefail
+          python3 tools/calibrar/ajustar.py resultados/res-*.json \
+            --exigir-detalle \
+            --permitir-procedencias-mixtas 'Las 14 tandas originales proceden del motor 434eedc547d91fbeeb81f9a113e933aac78d550d y no contienen los IDs 10 u 11. El motor validado solo cambia el ruido de esos dos IDs; sus cinco emparejamientos se sustituyen íntegramente por 120 partidas nuevas. El arnés incorpora comprobaciones y procedencia, manteniendo las reglas, aperturas, límite de 160 medias jugadas y Stockfish 17.1.' \
+            --salida calibracion.json --md calibracion.md
+          python3 - <<'PY'
+          import json
+          report = json.load(open('calibracion.json', encoding='utf-8'))
+          assert set(report['niveles']) == set(map(str, range(13)))
+          validation = report['validacion']
+          assert validation['tandas'] == 44 and validation['partidas'] == 384
+          assert validation['partidas_con_detalle'] == validation['partidas_con_final_verificado'] == 384
+          assert validation['partidas_sin_detalle'] == validation['partidas_sin_final_verificado'] == 0
+          assert not validation['experimental']
+          PY
           cat calibracion.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+          mkdir -p fuentes
+          cp godot/core/bot.gd godot/tests/calibrar.gd tools/calibrar/ajustar.py fuentes/
+          cp .github/workflows/calibrar-auditoria.yml fuentes/
+          printf '%s\n' "$GITHUB_SHA" > fuentes/commit.txt
+
+      - name: Guardar el informe, el código medido y todos los resultados originales
+        uses: actions/upload-artifact@v4
         with:
-          name: calibracion-13-niveles
+          name: calibracion-medios-validacion
           path: |
             calibracion.json
             calibracion.md
-            resultados/*.json
+            resultados/
+            fuentes/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,105 @@
+{
+  "a": 10,
+  "apertura_offset": 4,
+  "b": "11",
+  "config_a": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 90.0,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "config_b": {
+    "blunder": 50,
+    "depth": 2,
+    "elo": 1360.0,
+    "elo0": 1442.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 0.0,
+    "random": 0.0,
+    "rd": 31.5,
+    "rd0": 45.5,
+    "sub": 2,
+    "think": 1.5
+  },
+  "etiqueta": "m1n90-vs-11-o4",
+  "overrides_a": {
+    "noise": 90.0
+  },
+  "overrides_b": {
+    "noise": 0.0
+  },
+  "pa": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 90.0,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "partidas": 2,
+  "pb": {
+    "blunder": 50,
+    "depth": 2,
+    "elo": 1360.0,
+    "elo0": 1442.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 0.0,
+    "random": 0.0,
+    "rd": 31.5,
+    "rd0": 45.5,
+    "sub": 2,
+    "think": 1.5
+  },
+  "procedencia": {
+    "arnes_sha256": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "bot_sha256": "06336e4e8dd20a38a4028681fbd282ec564067f86c19f64a005b25fa56ec7a96",
+    "fecha_utc": "2026-12-09T00:59:50",
+    "godot": "4.7.2-stable (official)",
+    "max_medias_jugadas": 160,
+    "stockfish": ""
+  },
+  "puntos_a": 0.5,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "apertura_indice": 4,
+      "fen": "8/8/6p1/7p/3n2pP/3kq1K1/4r3/8 w - - 2 69",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 0.0,
+      "semilla_a": 9104000,
+      "semilla_b": 9104500
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 c7c6 d2d4 d7d5",
+      "apertura_indice": 4,
+      "fen": "8/2k5/1p6/p1pBK1r1/P1P5/8/8/8 w - - 21 83",
+      "fin": "límite de 160 jugadas",
+      "partida": 1,
+      "puntos_a": 0.5,
+      "semilla_a": 9104001,
+      "semilla_b": 9104501
+    }
+  ],
+  "semilla": 9104,
+  "validas": true
+}

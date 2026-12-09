@@ -1,0 +1,79 @@
+{
+  "a": 10,
+  "apertura_offset": 1,
+  "b": "sf:1320",
+  "config_a": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 90.0,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "config_b": {
+    "modo": "UCI_Elo",
+    "motor": "Stockfish",
+    "valor": 1320
+  },
+  "etiqueta": "m1n90-vs-sf_1320-o1",
+  "overrides_a": {
+    "noise": 90.0
+  },
+  "pa": {
+    "blunder": 50,
+    "depth": 1,
+    "elo": 1306.0,
+    "elo0": 1229.0,
+    "material_guard": 120,
+    "name": "Medio",
+    "noise": 90.0,
+    "random": 0.0,
+    "rd": 33.0,
+    "rd0": 36.5,
+    "sub": 1,
+    "think": 1.5
+  },
+  "partidas": 2,
+  "procedencia": {
+    "arnes_sha256": "873a7425e0711ae78b8c230d64d48fce903541b03ca9a9b222ac0b791015a282",
+    "bot_sha256": "06336e4e8dd20a38a4028681fbd282ec564067f86c19f64a005b25fa56ec7a96",
+    "fecha_utc": "2026-12-09T01:01:42",
+    "godot": "4.7.2-stable (official)",
+    "max_medias_jugadas": 160,
+    "stockfish": "Stockfish 17.1"
+  },
+  "puntos_a": 1.0,
+  "reloj_stockfish": "60+0.6",
+  "resultados": [
+    {
+      "a_blancas": true,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "apertura_indice": 1,
+      "fen": "5Qk1/1p4pp/2p1N3/p2Pp3/P3P1P1/1P1p3q/3B1K1P/R6R b - - 1 28",
+      "fin": "mate",
+      "partida": 0,
+      "puntos_a": 1.0,
+      "semilla_a": 9101000,
+      "semilla_b": 9101500
+    },
+    {
+      "a_blancas": false,
+      "apertura": "e2e4 e7e5 g1f3 b8c6 f1c4 f8c5",
+      "apertura_indice": 1,
+      "fen": "r1b1Rk1r/p2p3p/2pN1p2/1p6/6Q1/2P5/PP3PPP/6K1 b - - 5 23",
+      "fin": "mate",
+      "partida": 1,
+      "puntos_a": 0.0,
+      "semilla_a": 9101001,
+      "semilla_b": 9101501
+    }
+  ],
+  "semilla": 9101,
+  "validas": true
+}
