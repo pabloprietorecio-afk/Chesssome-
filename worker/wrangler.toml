@@ -23,6 +23,7 @@ CUPO_TUTOR = "200"
 # Consultas gratis al día para quien no está suscrito: una en las partidas (acabadas las 5 de prueba) y otra en el
 # entrenamiento. Es por sitio: "1" son dos al día como mucho. "0" las quita.
 GRATIS_DIA = "1"
+ADMOB_TUTOR_UNIT = "4650869360"
 
 # Registro de Cloudflare (Workers Logs): ahí salen las líneas {"evento":"uso_ia", …} con los tokens de cada
 # explicación, para calcular su coste medio. Panel de Cloudflare → Workers → achessway-profesor → Logs.

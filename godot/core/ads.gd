@@ -82,6 +82,14 @@ func maybe_show(blocked: bool) -> bool:
 	return false
 
 
+func reward_ready(kind: String) -> bool:
+	return _bridge != null and bool(_bridge.call("reward_ready", kind))
+
+
+func show_reward(kind: String, account: String, earned: Callable, finished: Callable) -> bool:
+	return _bridge != null and bool(_bridge.call("show_reward", kind, account, earned, finished))
+
+
 ## Opciones de privacidad de los anuncios (Opciones → «Privacidad de los anuncios»): solo si hay plugin y Google
 ## dice que este jugador necesita poder cambiar su consentimiento (UE, Reino Unido, Suiza).
 func privacy_required() -> bool:

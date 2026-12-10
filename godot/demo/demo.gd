@@ -5483,11 +5483,18 @@ func _open_course() -> void:
 
 
 func _start_lesson(id: String) -> void:
-	for l: Dictionary in (Cine.lessons() if Cine.is_lesson(id) else _course_lessons()):
-		if str(l["id"]) == id:
-			lesson = l
-	if lesson.is_empty():
-		return
+	var cine := Cine.is_lesson(id)
+	for selected: Dictionary in (Cine.lessons() if cine else _course_lessons()):
+		if str(selected["id"]) == id:
+			if cine:
+				_daily_activity("cine", "Ver un anuncio para jugar otro final", _begin_lesson.bind(selected))
+			else:
+				_begin_lesson(selected)
+			return
+
+
+func _begin_lesson(selected: Dictionary) -> void:
+	lesson = selected
 	mode = "learn"
 	ex_stars = []
 	lesson_ex = -1
@@ -6267,6 +6274,37 @@ func _ads_start_later() -> void:
 		ads.start()
 
 
+func _daily_limits_apply() -> bool:
+	return not kids and OS.has_feature("android")
+
+
+func _daily_activity(kind: String, label: String, open: Callable) -> void:
+	if not _daily_limits_apply():
+		open.call()
+		return
+	var state := _prog()
+	if Progress.use_daily_access(state, kind, _prog_day()):
+		_prog_save()
+		open.call()
+		return
+	_offer_reward(kind, label, func() -> void:
+		Progress.grant_extra_access(state, kind)
+		_prog_save(), _daily_activity.bind(kind, label, open))
+
+
+func _offer_reward(kind: String, label: String, earned: Callable, finished: Callable) -> void:
+	if kids:
+		return
+	_confirm(label, "Completa un anuncio para desbloquear este intento.", "play", "Ver anuncio", func() -> void:
+		if kids or not ads.show_reward(kind, Premium.account_id(), earned, finished):
+			_reward_notice("Ahora no hay un anuncio disponible. Puedes volver a intentarlo."))
+
+
+func _reward_notice(message: String) -> void:
+	var panel := _popup("Anuncio", message)
+	panel.add_child(_button("check", "Entendido", _close_confirm, _c("field"), _c("ink"), _offer_opts()))
+
+
 func _intro_on_screen() -> bool:
 	for c in get_children():
 		if c is Intro or c is OsoSplash:
@@ -6539,6 +6577,8 @@ func _open_cine() -> void:
 	body.add_child(_centered(_para("Finales de campeones", F_TITLE + 12, _c("ink"), font_display)))
 	var inside := CinePlayer.available()
 	body.add_child(_centered(_para("Momentos que decidieron partidas famosas. Ves el vídeo y se para justo antes de la jugada: ¿qué jugarías tú?" if inside else "Momentos que decidieron partidas famosas. Primero piensas qué jugarías; después ves por qué y, al final, el vídeo.", F_SUB, _c("quiet"), font_medium)))
+	if _daily_limits_apply():
+		body.add_child(_centered(_para("Un final gratis al día. Cada final adicional se desbloquea con un anuncio.", F_FOOT, _c("quiet"), font_regular)))
 	var tints := ["rose", "peach", "butter", "mint", "sky", "lilac"]
 	var n := 0
 	for c: Dictionary in Cine.clips():
@@ -8515,6 +8555,8 @@ func _open_import() -> void:
 	body.add_child(_centered(_para(Loc.f("Se piden a %s por Internet con ese nombre. Se guardan solo en este móvil y no cuentan para tus estadísticas ni para tu nivel.", who), F_FOOT, _c("quiet"), font_regular)))
 	var games: Array = saved.get("partidas", [])
 	if not games.is_empty():
+		if _daily_limits_apply():
+			body.add_child(_centered(_para("Un análisis importado gratis al día. Cada análisis adicional se desbloquea con un anuncio.", F_FOOT, _c("quiet"), font_regular)))
 		body.add_child(_section(Loc.f("Tus partidas en %s · %s", [who, str(saved.get("usuario", ""))])))
 		for i in games.size():
 			var g := GameImport.normalized(games[i])
@@ -8619,7 +8661,10 @@ func _open_imported_game(i: int) -> void:
 	var games: Array = (import_store.get(import_source, {}) as Dictionary).get("partidas", [])
 	if i < 0 or i >= games.size():
 		return
-	_open_game_record(GameImport.normalized(games[i]), true)
+	var selected := GameImport.normalized(games[i])
+	if (selected.get("jugadas", []) as Array).is_empty():
+		return
+	_daily_activity("analisis", "Ver un anuncio para analizar otra partida", _open_game_record.bind(selected, true))
 
 
 func _back_to_imports() -> void:
@@ -9964,12 +10009,34 @@ func _campeonato_abandon(key: String) -> void:
 		_open_campeonato_room(key, Loc.t("Has abandonado el torneo.")))
 
 
+func _final_with_ads(tour: Dictionary) -> bool:
+	return not kids and Ads.available() and Campeonato.is_final(tour)
+
+
+func _campeonato_replay(key: String) -> void:
+	var tours: Dictionary = campeonato_state()["torneos"]
+	var previous: Dictionary = tours.get(key, {})
+	if not Campeonato.can_replay_final(previous):
+		return
+	var replay: Dictionary = previous["revancha_final"]
+	var resume := func() -> void:
+		tours[key] = replay.duplicate(true)
+		campeonato_save()
+		_campeonato_play(key)
+	if not Premium.full_game() and _final_with_ads(replay) and not bool(replay.get("intento_pagado", false)):
+		_offer_reward("final", "Ver un anuncio para volver a jugar la final", func() -> void:
+			replay["intento_pagado"] = true
+			campeonato_save(), resume)
+	else:
+		resume.call()
+
+
 func _campeonato_play(key: String) -> void:
 	var tour: Dictionary = (campeonato_state()["torneos"] as Dictionary).get(key, {})
 	if tour.is_empty() or Campeonato.current_match(tour, key).is_empty():
 		_open_campeonato_room(key)
 		return
-	if Campeonato.needs_premium(tour, Premium.full_game(), key):
+	if Campeonato.needs_premium(tour, Premium.full_game(), key) and not _final_with_ads(tour):
 		_open_premium_offer("campeonato")
 		return
 	_close_progress()
@@ -9977,7 +10044,21 @@ func _campeonato_play(key: String) -> void:
 
 
 func _campeonato_start_game(key: String, lv: int) -> void:
-	var tour: Dictionary = (campeonato_state()["torneos"] as Dictionary)[key]
+	var tour: Dictionary = campeonato_state()["torneos"].get(key, {})
+	if Campeonato.current_match(tour, key).is_empty():
+		_open_campeonato_room(key)
+		return
+	if Campeonato.needs_premium(tour, Premium.full_game(), key):
+		if not _final_with_ads(tour):
+			_open_premium_offer("campeonato")
+			return
+		if not bool(tour.get("intento_pagado", false)):
+			_open_campeonato_room(key)
+			var label := "Ver un anuncio para volver a jugar la final" if tour.get("es_revancha", false) or int(tour.get("intentos_final", 0)) > 0 else "Ver un anuncio para jugar la final"
+			_offer_reward("final", label, func() -> void:
+				tour["intento_pagado"] = true
+				campeonato_save(), _campeonato_start_game.bind(key, lv))
+			return
 	var m := Campeonato.current_match(tour, key)
 	var rival := Campeonato.rival(key, str(m["rival"]))
 	var round_name := str(m["titulo"])
@@ -9985,7 +10066,12 @@ func _campeonato_start_game(key: String, lv: int) -> void:
 	CampeonatoUI.ambient_volume(-19.0)
 	var cfg := {"variant": "", "level": lv, "title": Loc.f("%s · %s (bot)", [round_name, str(rival.get("name", ""))]), "text": "", "kids": "",
 		"unit": "", "clock": m["clock"], "campeonato": key, "rival_nombre": str(rival.get("name", "")), "rival_id": str(m["rival"])}
+	var previous_serial := game_serial
 	_start_game(cfg, int(m["color"]))
+	if game_serial != previous_serial and Campeonato.is_final(tour):
+		tour.erase("intento_pagado")
+		tour["intentos_final"] = int(tour.get("intentos_final", 0)) + 1
+		campeonato_save()
 
 
 ## Apunta el resultado en el torneo una sola vez (al acabar o al abandonar) y hace sonar a la sala.
@@ -10462,6 +10548,8 @@ func _ask_place() -> String:
 
 ## Se puede preguntar sin pasar por caja: suscripción, recargas, partida de prueba o la consulta gratis de hoy.
 func _ask_allowed() -> bool:
+	if int(Premium.server.get("pregunta_anuncio", 0)) > 0:
+		return true
 	return Premium.train_ask_allowed() if _train_can_ask() else Premium.explain_allowed(game_serial)
 
 
@@ -11982,8 +12070,33 @@ func _offer_full(column: Control) -> void:
 
 
 ## Tutor IA: el cupo que queda, o lo que trae y la suscripción; y las recargas cuando hacen falta.
+func _mark_reward_question() -> void:
+	_prog()["dia_anuncio_pregunta"] = Premium.today()
+	_prog_save()
+
+
+func _refresh_reward_question() -> void:
+	var position := run_id
+	for delay: float in [0.0, 1.0, 2.0, 4.0]:
+		if delay > 0:
+			await _wait(delay)
+		var status := await coach.premium_call("/premium/estado", {})
+		if int(status.get("pregunta_anuncio", 0)) > 0:
+			if position == run_id and _tutor_can_ask():
+				ask_mode = "tutor"
+				ask_state = "edit"
+				_build_ask_window()
+			return
+	_reward_notice("El tutor está confirmando tu pregunta extra. La tendrás en tu cuenta cuando llegue la confirmación.")
+
+
 func _offer_tutor(column: Control, reason: String) -> void:
 	var st := Premium.server
+	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and ads.reward_ready("pregunta") and str(_prog().get("dia_anuncio_pregunta", "")) != Premium.today() and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
+		column.add_child(_button("play", "Ver un anuncio para hacer una pregunta más", func() -> void:
+			_close_confirm()
+			if not ads.show_reward("pregunta", Premium.account_id(), _mark_reward_question, _refresh_reward_question):
+				_reward_notice("Ahora no hay un anuncio disponible. Puedes volver a intentarlo."), _c("accent"), _c("accent_ink"), _offer_opts()))
 	if Premium.tutor():
 		column.add_child(_para(Loc.f("Tutor IA activo: te quedan %d explicaciones este mes.", int(st.get("quedan", 0))) + (" " + Loc.f("Y %d de recargas.", int(st.get("extra", 0))) if int(st.get("extra", 0)) > 0 else ""), F_BODY, _c("ink"), font_semibold))
 	else:
@@ -12565,6 +12678,9 @@ func _game_resign() -> void:
 
 
 func _game_again() -> void:
+	if str(game.get("campeonato", "")) != "":
+		_campeonato_after_game()
+		return
 	if bool(game.get("online", false)):
 		online.leave()
 		online_status = ""
@@ -12930,6 +13046,9 @@ func _prog_finish(solved: bool, review: bool) -> void:
 		return
 	var item: Dictionary = pool[index]
 	var n := _prog_now()
+	var extra: Dictionary = _prog().get("reto_extra", {})
+	if solved and str(item["id"]) == str(extra.get("id", "")):
+		extra["hecho"] = true
 	var avisos := Progress.record_finish(_prog(), {"id": str(item["id"]), "family": str(item.get("family", "otros")), "solved": solved, "review": review}, int(n[0]), int(n[1]), _prog_ctx())
 	# Si además sale el aviso de puntos ganados, _prog_problem ya pidió esperar más (se queda el retraso mayor).
 	_prog_done(avisos, 0.6)
@@ -13256,6 +13375,28 @@ func _review_session_end() -> void:
 
 
 ## «Tu día»: racha, objetivos de hoy, reto de la semana, lo hecho hoy e insignias.
+func _open_extra_puzzle() -> void:
+	var extra: Dictionary = _prog().get("reto_extra", {})
+	var id := str(extra.get("id", ""))
+	if _index_of.has(id):
+		_close_progress()
+		mode = "train"
+		review_session = false
+		_start(int(_index_of[id]))
+
+
+func _offer_extra_puzzle() -> void:
+	var item := Assessment.pick_training_item(player["rating"], player["tries"], pool, _rng.randf())
+	if item.is_empty():
+		item = Assessment.pick_review_item(player["tries"], pool)
+	if item.is_empty():
+		return
+	var day := _prog_day()
+	_offer_reward("reto", "Ver un anuncio para jugar otro reto", func() -> void:
+		_prog()["reto_extra"] = {"dia": day, "id": str(item["id"]), "hecho": false}
+		_prog_save(), _open_extra_puzzle)
+
+
 func _open_day() -> void:
 	var s := _prog()
 	var day := _prog_day()
@@ -13299,6 +13440,13 @@ func _open_day() -> void:
 		var row := _profile_row("check" if done else str(def[0]), "mint" if done else str(def[1]), _prog_goal_text(g), progress_text)
 		# Lo que falta, a un toque: «Ir» lleva directo a ese reto.
 		(made[1] as VBoxContainer).add_child(row if done else _with_go(row, _prog_goal_go.bind(str(g["tipo"]))))
+
+	var extra: Dictionary = s.get("reto_extra", {})
+	if not kids and _has_player() and not pool.is_empty():
+		if not extra.is_empty() and not bool(extra.get("hecho", false)):
+			body.add_child(_option_button("flag", "butter", "Continuar el reto extra", "", _open_extra_puzzle))
+		elif complete and int(extra.get("dia", -1)) != day and ads.reward_ready("reto"):
+			body.add_child(_option_button("flag", "butter", "Jugar un segundo reto", "Un anuncio desbloquea un problema de tu nivel.", _offer_extra_puzzle))
 
 	# Reto de la semana.
 	var w: Dictionary = s["semana"]

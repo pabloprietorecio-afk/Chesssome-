@@ -467,6 +467,14 @@ static func needs_premium(t: Dictionary, premium: bool, key: String = "") -> boo
 	return not premium and str(t.get("estado", "")) == "en_curso" and int(t.get("ronda", 0)) >= first
 
 
+static func is_final(t: Dictionary) -> bool:
+	return not t.is_empty() and not is_table(t) and int(t.get("ronda", -1)) == round_count(t) - 1
+
+
+static func can_replay_final(t: Dictionary) -> bool:
+	return t.get("revancha_final") is Dictionary and not bool(t.get("abandonado", false))
+
+
 ## Resultado al azar de una partida entre dos rivales (puntuación esperada de Elo; con tablas, desempate al azar).
 static func simulate(a_elo: float, b_elo: float, rng: RandomNumberGenerator) -> int:
 	var e := 1.0 / (1.0 + pow(10.0, (b_elo - a_elo) / 400.0))
@@ -495,11 +503,21 @@ static func record(st: Dictionary, key: String, score: float, rng: RandomNumberG
 	var m := current_match(t, key)
 	if m.is_empty():
 		return {}
+	var replay := {}
+	if is_final(t):
+		t.erase("revancha_final")
+		replay = t.duplicate(true)
+		replay.erase("intento_pagado")
 	(t["partidas"] as Array).append({"ronda": int(m["ronda"]), "rival": m["rival"], "color": int(m["color"]),
 		"desempate": int(m["desempate"]), "puntos": score})
 	if is_table(t):
 		return _record_table(st, key, t, m, score, rng)
-	return _record_knockout(st, key, t, m, score, rng)
+	var result := _record_knockout(st, key, t, m, score, rng)
+	if not replay.is_empty() and str(t["estado"]) in ["campeon", "eliminado"]:
+		replay["titulo_contado"] = bool(t.get("titulo_contado", false)) or str(t["estado"]) == "campeon"
+		replay["es_revancha"] = true
+		t["revancha_final"] = replay
+	return result
 
 
 static func _record_table(st: Dictionary, key: String, t: Dictionary, m: Dictionary, score: float, rng: RandomNumberGenerator) -> Dictionary:
@@ -580,7 +598,8 @@ static func _record_knockout(st: Dictionary, key: String, t: Dictionary, m: Dict
 	elif r >= last_round:
 		t["estado"] = "campeon"
 		var titles: Dictionary = st["titulos"]
-		titles[key] = int(titles.get(key, 0)) + 1
+		if not bool(t.get("titulo_contado", false)):
+			titles[key] = int(titles.get(key, 0)) + 1
 	else:
 		t["ronda"] = r + 1
 		# El color se alterna de una ronda a la siguiente.

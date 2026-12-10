@@ -466,6 +466,8 @@ static func open_room(d: Variant, key: String, news: String = "", animate: bool 
 	var go := {"font_size": d.F_BODY, "height": 116.0, "icon": 56.0, "radius": 58, "trailing": true, "glow": d._c("glow")}
 	var plain := {"font_size": d.F_SUB, "height": 96.0, "icon": 44.0, "font": d.font_medium}
 	if tour.is_empty() or estado != "en_curso":
+		if Campeonato.can_replay_final(tour):
+			footer.add_child(d._button("play", "Repetir la final", Callable(d, "_campeonato_replay").bind(key), d._c("accent"), d._c("accent_ink"), go))
 		var label := "Empezar el torneo" if tour.is_empty() else "Jugar otro torneo"
 		footer.add_child(d._button("play", label, Callable(d, "_campeonato_options").bind(key), d._c("accent"), d._c("accent_ink"), go))
 	else:
@@ -477,7 +479,7 @@ static func open_room(d: Variant, key: String, news: String = "", animate: bool 
 			label = Loc.t("Jugar el armagedón")
 		var b: Button = d._button("play", label, Callable(d, "_campeonato_play").bind(key), d._c("accent"), d._c("accent_ink"), go)
 		footer.add_child(b)
-		if Campeonato.needs_premium(tour, Premium.full_game(), key):
+		if Campeonato.needs_premium(tour, Premium.full_game(), key) and not d._final_with_ads(tour):
 			footer.add_child(d._para(_premium_note(key, tour), d.F_FOOT, quiet, d.font_medium))
 		var leave := {"font_size": d.F_FOOT, "height": 84.0, "icon": 38.0, "font": d.font_medium}
 		footer.add_child(d._button("close", "Abandonar el torneo", Callable(d, "_campeonato_abandon").bind(key), d._c("field"), Color("b03224"), leave))

@@ -4,6 +4,7 @@
 // servidor (ni la clave) para pedirle a Claude otra cosa que explicar un error de ajedrez.
 
 import { judge, lesson, answerQuestion } from "./tutor.js";
+import { rewardCallback } from "./reward.js";
 import { assist } from "./assistant.js";
 import { transcribe } from "./voice.js";
 import { noCredit, noCreditError } from "./credit.js";
@@ -86,6 +87,7 @@ const ROUTES = { "/profesor": "PER_IP", "/tutor": "TUTOR_IP", "/tutor/leccion": 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === "/admob/reward" && request.method === "GET") return rewardCallback(url, env);
     if (!(url.pathname in ROUTES)) return json({ error: "no existe" }, 404);
     // Mientras el alumno juega con el tutor, el Stockfish propio (worker/motor) se mantiene encendido: así una
     // pregunta no espera a que arranque. Se apaga solo tras 3 minutos sin consultas.
