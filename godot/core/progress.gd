@@ -87,6 +87,8 @@ static func load_state(path: String = PATH) -> Dictionary:
 				if not ids.has(str(id)):
 					ids.append(str(id))
 		state["semana"] = {"idx": int(w.get("idx", -1)), "familia": str(w.get("familia", "")), "meta": maxi(1, int(w.get("meta", ProgressConfig.WEEKLY_PROBLEMS))), "hecho": int(w.get("hecho", 0)), "completo": bool(w.get("completo", false)), "ids": ids}
+	if d.get("accesos_diarios") is Dictionary:
+		state["accesos_diarios"] = d["accesos_diarios"]
 	state["dia_anuncio_pregunta"] = str(d.get("dia_anuncio_pregunta", ""))
 	if d.get("reto_extra") is Dictionary:
 		state["reto_extra"] = d["reto_extra"]
@@ -102,6 +104,34 @@ static func load_state(path: String = PATH) -> Dictionary:
 				ids.append(str(id))
 		state["insignias"] = ids
 	return state
+
+
+## Un uso gratis por tipo y día local. El permiso de un anuncio sobrevive al cierre de la app.
+static func daily_access(state: Dictionary, kind: String) -> Dictionary:
+	return state.get("accesos_diarios", {}).get(kind, {})
+
+
+static func allow_daily_access(state: Dictionary, kind: String, day: int) -> bool:
+	var entry := daily_access(state, kind)
+	return int(entry.get("dia", -1)) != day or bool(entry.get("extra", false))
+
+
+static func grant_extra_access(state: Dictionary, kind: String) -> void:
+	var entries: Dictionary = state.get_or_add("accesos_diarios", {})
+	var entry: Dictionary = entries.get_or_add(kind, {})
+	entry["extra"] = true
+
+
+static func use_daily_access(state: Dictionary, kind: String, day: int) -> bool:
+	if not allow_daily_access(state, kind, day):
+		return false
+	var entries: Dictionary = state.get_or_add("accesos_diarios", {})
+	var entry: Dictionary = entries.get_or_add(kind, {})
+	if int(entry.get("dia", -1)) == day:
+		entry.erase("extra")
+	else:
+		entry["dia"] = day
+	return true
 
 
 ## Guarda el estado: primero en un archivo temporal y luego se renombra, para que un corte a medias no deje el

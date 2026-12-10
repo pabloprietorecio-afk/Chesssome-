@@ -5483,11 +5483,18 @@ func _open_course() -> void:
 
 
 func _start_lesson(id: String) -> void:
-	for l: Dictionary in (Cine.lessons() if Cine.is_lesson(id) else _course_lessons()):
-		if str(l["id"]) == id:
-			lesson = l
-	if lesson.is_empty():
-		return
+	var cine := Cine.is_lesson(id)
+	for selected: Dictionary in (Cine.lessons() if cine else _course_lessons()):
+		if str(selected["id"]) == id:
+			if cine:
+				_daily_activity("cine", "Ver un anuncio para jugar otro final", _begin_lesson.bind(selected))
+			else:
+				_begin_lesson(selected)
+			return
+
+
+func _begin_lesson(selected: Dictionary) -> void:
+	lesson = selected
 	mode = "learn"
 	ex_stars = []
 	lesson_ex = -1
@@ -6267,6 +6274,24 @@ func _ads_start_later() -> void:
 		ads.start()
 
 
+func _daily_limits_apply() -> bool:
+	return not kids and OS.has_feature("android")
+
+
+func _daily_activity(kind: String, label: String, open: Callable) -> void:
+	if not _daily_limits_apply():
+		open.call()
+		return
+	var state := _prog()
+	if Progress.use_daily_access(state, kind, _prog_day()):
+		_prog_save()
+		open.call()
+		return
+	_offer_reward(kind, label, func() -> void:
+		Progress.grant_extra_access(state, kind)
+		_prog_save(), _daily_activity.bind(kind, label, open))
+
+
 func _offer_reward(kind: String, label: String, earned: Callable, finished: Callable) -> void:
 	if kids:
 		return
@@ -6552,6 +6577,8 @@ func _open_cine() -> void:
 	body.add_child(_centered(_para("Finales de campeones", F_TITLE + 12, _c("ink"), font_display)))
 	var inside := CinePlayer.available()
 	body.add_child(_centered(_para("Momentos que decidieron partidas famosas. Ves el vídeo y se para justo antes de la jugada: ¿qué jugarías tú?" if inside else "Momentos que decidieron partidas famosas. Primero piensas qué jugarías; después ves por qué y, al final, el vídeo.", F_SUB, _c("quiet"), font_medium)))
+	if _daily_limits_apply():
+		body.add_child(_centered(_para("Un final gratis al día. Cada final adicional se desbloquea con un anuncio.", F_FOOT, _c("quiet"), font_regular)))
 	var tints := ["rose", "peach", "butter", "mint", "sky", "lilac"]
 	var n := 0
 	for c: Dictionary in Cine.clips():
@@ -8528,6 +8555,8 @@ func _open_import() -> void:
 	body.add_child(_centered(_para(Loc.f("Se piden a %s por Internet con ese nombre. Se guardan solo en este móvil y no cuentan para tus estadísticas ni para tu nivel.", who), F_FOOT, _c("quiet"), font_regular)))
 	var games: Array = saved.get("partidas", [])
 	if not games.is_empty():
+		if _daily_limits_apply():
+			body.add_child(_centered(_para("Un análisis importado gratis al día. Cada análisis adicional se desbloquea con un anuncio.", F_FOOT, _c("quiet"), font_regular)))
 		body.add_child(_section(Loc.f("Tus partidas en %s · %s", [who, str(saved.get("usuario", ""))])))
 		for i in games.size():
 			var g := GameImport.normalized(games[i])
@@ -8632,7 +8661,10 @@ func _open_imported_game(i: int) -> void:
 	var games: Array = (import_store.get(import_source, {}) as Dictionary).get("partidas", [])
 	if i < 0 or i >= games.size():
 		return
-	_open_game_record(GameImport.normalized(games[i]), true)
+	var selected := GameImport.normalized(games[i])
+	if (selected.get("jugadas", []) as Array).is_empty():
+		return
+	_daily_activity("analisis", "Ver un anuncio para analizar otra partida", _open_game_record.bind(selected, true))
 
 
 func _back_to_imports() -> void:
