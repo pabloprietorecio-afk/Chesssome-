@@ -87,6 +87,7 @@ static func load_state(path: String = PATH) -> Dictionary:
 				if not ids.has(str(id)):
 					ids.append(str(id))
 		state["semana"] = {"idx": int(w.get("idx", -1)), "familia": str(w.get("familia", "")), "meta": maxi(1, int(w.get("meta", ProgressConfig.WEEKLY_PROBLEMS))), "hecho": int(w.get("hecho", 0)), "completo": bool(w.get("completo", false)), "ids": ids}
+	state["dia_anuncio_pregunta"] = str(d.get("dia_anuncio_pregunta", ""))
 	if d.get("reto_extra") is Dictionary:
 		state["reto_extra"] = d["reto_extra"]
 	state["retos_dia"] = int(d.get("retos_dia", 0))

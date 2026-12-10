@@ -9986,9 +9986,17 @@ func _campeonato_replay(key: String) -> void:
 	var previous: Dictionary = tours.get(key, {})
 	if not Campeonato.can_replay_final(previous):
 		return
-	tours[key] = previous["revancha_final"].duplicate(true)
-	campeonato_save()
-	_campeonato_play(key)
+	var replay: Dictionary = previous["revancha_final"]
+	var resume := func() -> void:
+		tours[key] = replay.duplicate(true)
+		campeonato_save()
+		_campeonato_play(key)
+	if not Premium.full_game() and _final_with_ads(replay) and not bool(replay.get("intento_pagado", false)):
+		_offer_reward("final", "Ver un anuncio para volver a jugar la final", func() -> void:
+			replay["intento_pagado"] = true
+			campeonato_save(), resume)
+	else:
+		resume.call()
 
 
 func _campeonato_play(key: String) -> void:
@@ -12030,6 +12038,11 @@ func _offer_full(column: Control) -> void:
 
 
 ## Tutor IA: el cupo que queda, o lo que trae y la suscripción; y las recargas cuando hacen falta.
+func _mark_reward_question() -> void:
+	_prog()["dia_anuncio_pregunta"] = Premium.today()
+	_prog_save()
+
+
 func _refresh_reward_question() -> void:
 	var position := run_id
 	for delay: float in [0.0, 1.0, 2.0, 4.0]:
@@ -12047,10 +12060,10 @@ func _refresh_reward_question() -> void:
 
 func _offer_tutor(column: Control, reason: String) -> void:
 	var st := Premium.server
-	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and ads.reward_ready("pregunta") and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
+	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and ads.reward_ready("pregunta") and str(_prog().get("dia_anuncio_pregunta", "")) != Premium.today() and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
 		column.add_child(_button("play", "Ver un anuncio para hacer una pregunta más", func() -> void:
 			_close_confirm()
-			if not ads.show_reward("pregunta", Premium.account_id(), func() -> void: pass, _refresh_reward_question):
+			if not ads.show_reward("pregunta", Premium.account_id(), _mark_reward_question, _refresh_reward_question):
 				_reward_notice("Ahora no hay un anuncio disponible. Puedes volver a intentarlo."), _c("accent"), _c("accent_ink"), _offer_opts()))
 	if Premium.tutor():
 		column.add_child(_para(Loc.f("Tutor IA activo: te quedan %d explicaciones este mes.", int(st.get("quedan", 0))) + (" " + Loc.f("Y %d de recargas.", int(st.get("extra", 0))) if int(st.get("extra", 0)) > 0 else ""), F_BODY, _c("ink"), font_semibold))
@@ -13336,6 +13349,7 @@ func _open_extra_puzzle() -> void:
 	if _index_of.has(id):
 		_close_progress()
 		mode = "train"
+		review_session = false
 		_start(int(_index_of[id]))
 
 
@@ -13396,10 +13410,10 @@ func _open_day() -> void:
 		(made[1] as VBoxContainer).add_child(row if done else _with_go(row, _prog_goal_go.bind(str(g["tipo"]))))
 
 	var extra: Dictionary = s.get("reto_extra", {})
-	if complete and not kids and _has_player() and not pool.is_empty():
+	if not kids and _has_player() and not pool.is_empty():
 		if not extra.is_empty() and not bool(extra.get("hecho", false)):
 			body.add_child(_option_button("flag", "butter", "Continuar el reto extra", "", _open_extra_puzzle))
-		elif int(extra.get("dia", -1)) != day and ads.reward_ready("reto"):
+		elif complete and int(extra.get("dia", -1)) != day and ads.reward_ready("reto"):
 			body.add_child(_option_button("flag", "butter", "Jugar un segundo reto", "Un anuncio desbloquea un problema de tu nivel.", _offer_extra_puzzle))
 
 	# Reto de la semana.

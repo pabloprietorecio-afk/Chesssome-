@@ -144,6 +144,7 @@ func show_reward(kind: String, account: String, earned: Callable, finished: Call
 		state.closed = true
 		_reward_showing = false
 		slot.ad = null
+		ad.full_screen_content_callback = FullScreenContentCallback.new()
 		ad.destroy()
 		_load_reward(slot)
 		if state.earned and finished.is_valid():
