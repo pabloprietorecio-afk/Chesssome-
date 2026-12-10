@@ -81,6 +81,8 @@ export function status(rec, now, env) {
     juego: premium && rec.sub.product === PRODUCTS.legacy,
     quedan: premium ? Math.max(0, monthly - used) : 0,
     extra: rec.extra,
+    pregunta_anuncio: Number(rec.ad_questions) || 0,
+    ultimo_anuncio: rec.ad_day || "",
     gratis: Math.max(0, FREE_TOTAL - rec.free_used),
     caduca: premium ? rec.sub.expiry : 0,
     mes: monthly,
@@ -112,6 +114,10 @@ export function spend(rec, now, env, where = {}) {
   if (r.day !== day) { r.day = day; r.day_game = 0; r.day_train = 0; }
   if ((Number(r[key]) || 0) < freeDaily(env)) { r[key] = (Number(r[key]) || 0) + 1; return { ok: true, rec: r, from: key }; }
   if (r.extra > 0) { r.extra -= 1; return { ok: true, rec: r, from: "extra" }; }
+  if (where.question && r.ad_questions > 0) {
+    r.ad_questions -= 1;
+    return { ok: true, rec: r, from: "ad_question" };
+  }
   return { ok: false, reason: sub ? "cupo" : "hoy" };
 }
 
@@ -119,6 +125,7 @@ export function spend(rec, now, env, where = {}) {
 export function refund(rec, from, now) {
   const r = { ...rec };
   if (from === "mes" && r.month === monthOf(now) && r.used > 0) r.used -= 1;
+  if (from === "ad_question") r.ad_questions = (r.ad_questions || 0) + 1;
   if (from === "extra") r.extra += 1;
   if (from === "gratis" && r.free_used > 0) r.free_used -= 1;
   if (Object.values(MODES).includes(from) && r.day === dayOf(now) && r[from] > 0) r[from] -= 1;
@@ -138,8 +145,18 @@ export class Cuentas {
     const rec = { ...emptyRecord(), ...((await this.storage.get("rec")) || {}) };
     const reply = (o) => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
     if (op === "estado") return reply({ rec, status: status(rec, now, this.env) });
+    if (op === "reward_question") {
+      // La fecha viene de la impresión firmada. Las entregas tardías o duplicadas no suman otro crédito.
+      const day = dayOf(arg.earnedAt);
+      if ((!rec.ad_day || rec.ad_day < day) && !(rec.ad_questions > 0)) {
+        rec.ad_day = day;
+        rec.ad_questions = 1;
+        await this.storage.put("rec", rec);
+      }
+      return reply({ ok: true });
+    }
     if (op === "gastar") {
-      const s = spend(rec, now, this.env, { modo: arg.modo, prueba: arg.prueba });
+      const s = spend(rec, now, this.env, { modo: arg.modo, prueba: arg.prueba, question: arg.question === true });
       if (s.ok) await this.storage.put("rec", s.rec);
       return reply(s.ok ? { ok: true, from: s.from, status: status(s.rec, now, this.env) } : { ok: false, reason: s.reason, status: status(rec, now, this.env) });
     }
@@ -285,7 +302,7 @@ export async function withQuota(input, env, run) {
     if (env.REQUIRE_ACCOUNT === "1") throw Object.assign(new Error("actualiza la app"), { status: 426 });
     return logUsage(await run(), input?._ruta);
   }
-  const s = await call(env, account, { op: "gastar", modo: cleanMode(input?.modo), prueba: input?.prueba === true });
+  const s = await call(env, account, { op: "gastar", modo: cleanMode(input?.modo), prueba: input?.prueba === true, question: input?._ruta === "/tutor/pregunta" });
   if (!s.ok) throw Object.assign(new Error(s.reason === "cupo" ? "cupo agotado" : s.reason === "hoy" ? "consulta gratis de hoy gastada" : "hace falta premium"), { status: 402, detail: { motivo: s.reason, cupo: s.status } });
   try {
     const out = logUsage(await run(), input?._ruta);

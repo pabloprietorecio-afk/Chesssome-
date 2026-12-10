@@ -8,10 +8,18 @@ var _unit := ""
 var _ad: InterstitialAd = null
 var _loading := false
 var _can_request := false
+var _slots := {}
+var _reward_showing := false
+var _interstitial_showing := false
 
 
 func start(cfg: Dictionary) -> void:
 	_unit = str(cfg.get("interstitial", ""))
+	for placement: String in ["rewarded", "rewarded_tutor"]:
+		var unit := str(cfg.get(placement, ""))
+		if OS.is_debug_build():
+			unit = "ca-app-pub-3940256099942544/5224354917"
+		_slots[placement] = {"unit": unit, "ad": null, "loading": false, "retry_at": 0}
 	# Sin marca infantil y con anuncios hasta contenido T (adolescentes): ver core/ads.gd.
 	var rc := RequestConfiguration.new()
 	rc.tag_for_child_directed_treatment = RequestConfiguration.TagForChildDirectedTreatment.FALSE
@@ -52,7 +60,10 @@ func _on_form_dismissed(_error: FormError) -> void:
 func _init_ads() -> void:
 	_can_request = true
 	var listener := OnInitializationCompleteListener.new()
-	listener.on_initialization_complete = func(_status: InitializationStatus) -> void: _load()
+	listener.on_initialization_complete = func(_status: InitializationStatus) -> void:
+		_load()
+		for slot: Dictionary in _slots.values():
+			_load_reward(slot)
 	MobileAds.initialize(listener)
 
 
@@ -74,6 +85,7 @@ func _on_loaded(ad: InterstitialAd) -> void:
 
 
 func _after_ad() -> void:
+	_interstitial_showing = false
 	if _ad != null:
 		_ad.destroy()
 	_ad = null
@@ -81,13 +93,69 @@ func _after_ad() -> void:
 
 
 func is_ready() -> bool:
-	return _ad != null
+	return _ad != null and not _reward_showing and not _interstitial_showing
 
 
 func show() -> bool:
-	if _ad == null:
+	if not is_ready():
 		return false
+	_interstitial_showing = true
 	_ad.show()
+	return true
+
+
+func _load_reward(slot: Dictionary) -> void:
+	if not _can_request or slot.unit == "" or slot.ad != null or slot.loading:
+		return
+	if Time.get_ticks_msec() < int(slot.retry_at):
+		return
+	slot.loading = true
+	var callbacks := RewardedAdLoadCallback.new()
+	callbacks.on_ad_loaded = func(ad: RewardedAd) -> void:
+		slot.loading = false
+		slot.ad = ad
+	callbacks.on_ad_failed_to_load = func(_error: LoadAdError) -> void:
+		slot.loading = false
+		slot.retry_at = Time.get_ticks_msec() + 5000
+	RewardedAdLoader.new().load(str(slot.unit), AdRequest.new(), callbacks)
+
+
+func reward_ready(kind: String) -> bool:
+	var slot: Dictionary = _slots["rewarded_tutor" if kind == "pregunta" else "rewarded"]
+	_load_reward(slot)
+	return slot.ad != null and not _reward_showing and not _interstitial_showing
+
+
+func show_reward(kind: String, account: String, earned: Callable, finished: Callable) -> bool:
+	if not reward_ready(kind):
+		return false
+	var slot: Dictionary = _slots["rewarded_tutor" if kind == "pregunta" else "rewarded"]
+	var ad: RewardedAd = slot.ad
+	_reward_showing = true
+	var state := {"earned": false, "closed": false}
+	if kind == "pregunta":
+		var verification := ServerSideVerificationOptions.new()
+		verification.custom_data = kind
+		verification.user_id = account
+		ad.set_server_side_verification_options(verification)
+	var close_ad := func() -> void:
+		if state.closed:
+			return
+		state.closed = true
+		_reward_showing = false
+		slot.ad = null
+		ad.destroy()
+		_load_reward(slot)
+		if state.earned and finished.is_valid():
+			finished.call()
+	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = close_ad
+	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = func(_error: AdError) -> void: close_ad.call()
+	var listener := OnUserEarnedRewardListener.new()
+	listener.on_user_earned_reward = func(_item: RewardedItem) -> void:
+		if not state.earned and not state.closed:
+			state.earned = true
+			earned.call()
+	ad.show(listener)
 	return true
 
 

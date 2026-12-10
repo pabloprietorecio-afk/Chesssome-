@@ -2,6 +2,8 @@
   "_nota": "IDs reales de AdMob (cuenta de Pablo, app A Chess Way). Los de prueba de Google empiezan por ca-app-pub-3940256099942544.",
   "app_id": "ca-app-pub-6179885431224418~4555610992",
   "interstitial": "ca-app-pub-6179885431224418/1737875968",
+  "rewarded": "ca-app-pub-6179885431224418/1401889491",
+  "rewarded_tutor": "ca-app-pub-6179885431224418/4650869360",
   "first_s": 600,
   "gap_s": 480,
   "max_per_session": 6
