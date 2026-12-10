@@ -21,6 +21,15 @@ test("un anuncio firmado da una pregunta al día y un error de IA devuelve el cr
     const query = new URLSearchParams({ ad_unit: env.ADMOB_TUTOR_UNIT, custom_data: "pregunta", reward_amount: "1", reward_item: "pregunta", timestamp: String(Date.now()), transaction_id: "abc123", user_id: account }).toString();
     const signature = sign("sha256", Buffer.from(query), privateKey).toString("base64url");
     const url = new URL("https://example.test/admob/reward?" + query + "&signature=" + signature + "&key_id=7");
+    const probe = new URLSearchParams(query);
+    probe.set("custom_data", "verificacion_admob");
+    probe.set("ad_unit", "test");
+    const probeSig = sign("sha256", Buffer.from(probe.toString()), privateKey).toString("base64url");
+    const probeUrl = new URL("https://example.test/admob/reward?" + probe + "&signature=" + probeSig + "&key_id=7");
+    assert.equal((await rewardCallback(probeUrl, env)).status, 200);
+    probeUrl.searchParams.set("ad_unit", "otra");
+    assert.equal((await rewardCallback(probeUrl, env)).status, 403);
+    assert.equal(records.size, 0);
     const changed = new URL(url);
     changed.searchParams.set("user_id", "b".repeat(32));
     assert.equal((await rewardCallback(changed, env)).status, 403);

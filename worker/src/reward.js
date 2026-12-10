@@ -29,8 +29,12 @@ export async function rewardCallback(url, env) {
   const [, signed, sig, keyId] = match;
   const p = new URLSearchParams(signed);
   const account = cleanAccount(p.get("user_id"));
-  if (!env.ADMOB_TUTOR_UNIT || p.get("ad_unit") !== env.ADMOB_TUTOR_UNIT || p.get("custom_data") !== "pregunta" || !account ||
-      p.get("reward_amount") !== "1" || p.get("reward_item") !== "pregunta" || !p.get("transaction_id")) return new Response("recompensa", { status: 400 });
+  // La consola de AdMob puede enviar un bloque y un premio de ejemplo.
+  const probe = p.get("custom_data") === "verificacion_admob";
+  const unit = p.get("ad_unit");
+  const validUnit = env.ADMOB_TUTOR_UNIT && (unit === env.ADMOB_TUTOR_UNIT || unit === "ca-app-pub-6179885431224418/" + env.ADMOB_TUTOR_UNIT);
+  if (!probe && (!validUnit || p.get("custom_data") !== "pregunta" || !account ||
+      p.get("reward_amount") !== "1" || p.get("reward_item") !== "pregunta" || !p.get("transaction_id"))) return new Response("recompensa", { status: 400 });
   const timestamp = Number(p.get("timestamp"));
   const earnedAt = timestamp > 1e14 ? Math.floor(timestamp / 1000) : timestamp;
   if (!Number.isSafeInteger(earnedAt) || earnedAt <= 0 || earnedAt > Date.now() + 300000) return new Response("fecha", { status: 400 });
@@ -48,6 +52,7 @@ export async function rewardCallback(url, env) {
     if (!await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, cryptoKey, signature, new TextEncoder().encode(signed))) {
       return new Response("firma", { status: 403 });
     }
+    if (probe) return new Response("verificado");
     await call(env, account, { op: "reward_question", earnedAt });
     return new Response("ok");
   } catch {
