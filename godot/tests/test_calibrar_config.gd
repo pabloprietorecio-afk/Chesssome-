@@ -40,6 +40,13 @@ func _init() -> void:
 		_ok(Harness.parse_args(args).has("error"), "la línea de órdenes inválida no se ignora: %s" % str(args))
 	_ok(not Harness.parse_args(PackedStringArray(["--a", "10", "--pa", '{"noise":90}'])).has("error"),
 		"la línea de órdenes válida se acepta")
+	var hybrid: Dictionary = Harness.settings({"a": "10", "b": "10", "hibrido": '{"mean_loss":140}'})
+	_ok(not hybrid.has("error") and float(hybrid["hibrido"]["mean_loss"]) == 140.0
+			and int(hybrid["hibrido"]["nodes"]) == int(HybridRival.params_for(10)["nodes"]),
+			"el híbrido acepta un cambio parcial conservando el resto de parámetros")
+	for args: Dictionary in [{"a": "9", "b": "9", "hibrido": "{}"}, {"a": "10", "b": "sf:1320", "hibrido": "{}"},
+			{"a": "10", "b": "10", "hibrido": '{"ruido":90}'}, {"a": "10", "b": "10", "hibrido": '{"nodes":10}'}]:
+		_ok(Harness.settings(args).has("error"), "se rechaza un híbrido inválido: %s" % str(args))
 	print("Configuración de calibración: %d comprobaciones, %d fallos" % [checks, failures])
 	print("TODO OK" if failures == 0 else "HAY FALLOS")
 	quit(0 if failures == 0 else 1)

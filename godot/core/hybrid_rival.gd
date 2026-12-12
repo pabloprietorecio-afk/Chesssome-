@@ -22,16 +22,19 @@ extends RefCounted
 ##     con distribución exponencial truncada en max_loss. Es el mando principal de fuerza del híbrido.
 ##   second_repeat: penalización (cp sumados a la pérdida) por repetir posición por segunda vez yendo ganando.
 const PARAMS := {
-	10: {"nodes": 12000, "multipv": 10, "mean_loss": 90.0, "max_loss": 200, "second_repeat": 150},
-	11: {"nodes": 20000, "multipv": 10, "mean_loss": 60.0, "max_loss": 150, "second_repeat": 150},
-	2: {"nodes": 30000, "multipv": 8, "mean_loss": 40.0, "max_loss": 110, "second_repeat": 120},
-	12: {"nodes": 50000, "multipv": 8, "mean_loss": 25.0, "max_loss": 80, "second_repeat": 120},
-	3: {"nodes": 80000, "multipv": 6, "mean_loss": 15.0, "max_loss": 55, "second_repeat": 100},
-	4: {"nodes": 120000, "multipv": 6, "mean_loss": 8.0, "max_loss": 35, "second_repeat": 100},
+	10: {"nodes": 12000, "multipv": 10, "mean_loss": 160.0, "max_loss": 260, "second_repeat": 150},
+	11: {"nodes": 20000, "multipv": 10, "mean_loss": 85.0, "max_loss": 180, "second_repeat": 150},
+	2: {"nodes": 30000, "multipv": 8, "mean_loss": 80.0, "max_loss": 160, "second_repeat": 120},
+	12: {"nodes": 50000, "multipv": 8, "mean_loss": 70.0, "max_loss": 140, "second_repeat": 120},
+	3: {"nodes": 80000, "multipv": 6, "mean_loss": 65.0, "max_loss": 130, "second_repeat": 100},
+	4: {"nodes": 120000, "multipv": 6, "mean_loss": 100.0, "max_loss": 170, "second_repeat": 100},
 }
 ## Por debajo de esta valoración (cp, bando que mueve) se va perdiendo claramente: repetir por tercera vez
 ## salva las tablas y se permite. El mismo umbral usa el rival interno (bot.gd).
 const LOSING_CP := -150
+
+## Diagnóstico de la última elección (calibración: pérdida real frente a la sorteada y si remataba).
+var last_pick := {}
 
 
 ## ¿Este nivel lo juega el híbrido si hay Stockfish? Medio en adelante, sin «Experto» (ya es Stockfish).
@@ -132,13 +135,20 @@ static func pick(candidates: Array, pos: Chess, seen: Dictionary, params: Dictio
 ## Jugada híbrida (UCI) o "" si Stockfish no contesta con candidatas válidas (demo.gd cae al rival interno).
 ## `bot` aporta el nivel, sus filtros (blunder/material_guard) y el azar; `seen` es el conteo de posiciones
 ## de la partida; `millis` es el tope de tiempo de la jugada (el del nivel o el del reloj).
-func choose(engine: LocalEngine, bot: Bot, pos: Chess, seen: Dictionary, millis: int) -> String:
+func choose(engine: LocalEngine, bot: Bot, pos: Chess, seen: Dictionary, millis: int,
+		override: Dictionary = {}) -> String:
+	last_pick = {}
 	# Libro de aperturas interno en las primeras jugadas, como el rival de la app: variado y sin gastar motor.
 	if pos.full <= 5:
 		var opening := Bot.opening_candidates(pos)
 		if not opening.is_empty():
-			return Chess.uci(int(opening[bot.rng.randi_range(0, opening.size() - 1)]))
+			last_pick = {"move": Chess.uci(int(opening[bot.rng.randi_range(0, opening.size() - 1)])),
+					"loss": 0, "target": 0, "best_cp": 0, "finishing": false, "opening": true}
+			return str(last_pick["move"])
 	var params := params_for(bot.level)
+	# Solo para la calibración (tests/calibrar.gd --hibrido): probar parámetros sin tocar PARAMS.
+	for key: String in override:
+		params[key] = override[key]
 	var cfg: Dictionary = Bot.LEVELS[bot.level]
 	params["material_guard"] = int(cfg.get("material_guard", 0))
 	var candidates: Array = await engine.play_multi(pos.fen(), maxi(100, millis),
@@ -146,6 +156,7 @@ func choose(engine: LocalEngine, bot: Bot, pos: Chess, seen: Dictionary, millis:
 	if candidates.is_empty():
 		return ""
 	var picked := pick(candidates, pos, seen, params, bot.rng)
+	last_pick = picked
 	var move := str(picked["move"])
 	if move == "":
 		return ""

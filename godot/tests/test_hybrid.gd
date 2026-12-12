@@ -1,6 +1,6 @@
 extends SceneTree
 ## Prototipo híbrido Stockfish + rival interno desde «Medio 1» (core/hybrid_rival.gd):
-##   - qué niveles lo juegan y parámetros monótonos (sin calibrar: solo se comprueba el orden)
+##   - qué niveles lo juegan y parámetros calibrados contra el interno (docs/prototipo-hibrido.md)
 ##   - parseo de candidatas MultiPV (LocalEngine y el Stockfish de escritorio)
 ##   - elección con pérdida controlada: nunca por encima del máximo del nivel, y con errores de verdad
 ##   - anti-repetición: ganando o igualado no se repite por tercera vez; perdiendo claramente, sí
@@ -25,9 +25,14 @@ func _initialize() -> void:
 	for i in range(1, ladder.size()):
 		var a := HybridRival.params_for(ladder[i - 1])
 		var b := HybridRival.params_for(ladder[i])
-		mono = mono and int(b["nodes"]) > int(a["nodes"]) and float(b["mean_loss"]) < float(a["mean_loss"]) \
-				and int(b["max_loss"]) < int(a["max_loss"])
-	_ok(mono, "parámetros monótonos: más nodos y menos pérdida al subir de nivel")
+		mono = mono and int(b["nodes"]) > int(a["nodes"])
+		# La pérdida baja de Medio 1 a Difícil 2. Muy difícil es la excepción medida: el interno solo
+		# gana +37 Elo sobre Difícil 2 y el híbrido busca con 120.000 nodos, así que necesita más
+		# pérdida sorteada para no pasarse de fuerza (calibración en docs/prototipo-hibrido.md).
+		if ladder[i] != 4:
+			mono = mono and float(b["mean_loss"]) < float(a["mean_loss"]) \
+					and int(b["max_loss"]) < int(a["max_loss"])
+	_ok(mono, "más nodos al subir de nivel; menos pérdida hasta Difícil 2 (Muy difícil, excepción medida)")
 
 	# Parseo de candidatas.
 	var cands := LocalEngine.parse_candidates("move=e2e4;depth=14;cp=35;nodes=12000;pv=e2e4;cand=e2e4:35,d2d4:28,g1f3:m2,h2h3:m-4")
@@ -46,7 +51,7 @@ func _initialize() -> void:
 			"el Stockfish de escritorio ordena las candidatas por MultiPV: %s" % DesktopStockfish.candidates_of(lines))
 
 	# Pérdida controlada en la posición inicial: candidatas con pérdidas 0, 50, 100, 150, 200 y una de 330
-	# que el máximo de Medio 1 (200) debe filtrar siempre. Con muchas semillas: errores de verdad, sin pasarse.
+	# que el máximo de Medio 1 (260) debe filtrar siempre. Con muchas semillas: errores de verdad, sin pasarse.
 	var start := Chess.from_fen(Board3D.START_FEN)
 	var start_cands := [
 		{"move": "e2e4", "cp": 30, "mate": 0}, {"move": "d2d4", "cp": -20, "mate": 0},
@@ -63,10 +68,10 @@ func _initialize() -> void:
 		total_loss += int(picked["loss"])
 		if str(picked["move"]) != "e2e4":
 			not_best += 1
-		if int(picked["loss"]) > 200 or str(picked["move"]) == "a2a3":
+		if int(picked["loss"]) > 260 or str(picked["move"]) == "a2a3":
 			over += 1
 	var mean_loss := float(total_loss) / 400.0
-	_ok(over == 0, "Medio 1 nunca pasa de su pérdida máxima (200 cp)")
+	_ok(over == 0, "Medio 1 nunca pasa de su pérdida máxima (260 cp)")
 	_ok(not_best > 100 and mean_loss > 25.0 and mean_loss < 130.0,
 			"Medio 1 se equivoca de verdad sin regalar: pérdida media %.0f cp, no la mejor %d/400" % [mean_loss, not_best])
 

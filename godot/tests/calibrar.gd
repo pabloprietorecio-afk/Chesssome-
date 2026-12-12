@@ -5,6 +5,9 @@ extends SceneTree
 ##
 ## Uso: godot --headless --path godot -s tests/calibrar.gd -- --a 3 --b sf:1320 --partidas 24 --salida res.json
 ##      [--stockfish /usr/games/stockfish] [--semilla 1] [--apertura-offset 0]
+##      [--hibrido '{"mean_loss":140}']  A juega el híbrido de su nivel (core/hybrid_rival.gd, Stockfish
+##      MultiPV por ACW_STOCKFISH o --stockfish) contra el rival interno B; el JSON sobrescribe parámetros
+##      del híbrido (nodes, multipv, mean_loss, max_loss, second_repeat) para iterar sin tocar PARAMS.
 ## Stockfish juega con reloj de 60 s + 0,6 s por jugada, el ritmo con el que está calibrado su UCI_Elo.
 ##   --a      nivel del bot (índice de Bot.LEVELS: 0–12)
 ##   --b      otro nivel («2»), Stockfish con un Elo («sf:1320») o Stockfish a toda fuerza con el cálculo cortado por
@@ -49,15 +52,23 @@ const SF_INC_MS := 600.0
 
 
 const GAME_ERROR := 2
-const ARGUMENTS := ["a", "b", "partidas", "salida", "semilla", "pa", "pb", "etiqueta", "stockfish", "apertura-offset"]
+const ARGUMENTS := ["a", "b", "partidas", "salida", "semilla", "pa", "pb", "etiqueta", "stockfish", "apertura-offset", "hibrido"]
 const PARAMETER_KEYS := ["depth", "sure", "noise", "random", "think", "blunder", "guard", "material_guard"]
+const HYBRID_KEYS := ["nodes", "multipv", "mean_loss", "max_loss", "second_repeat"]
+## Con --hibrido: motor local y parámetros efectivos de A; métricas de sus jugadas para el informe.
+var _hybrid_params := {}
+var _engine: LocalEngine
+var _hybrid_ms := 0
+var _hybrid_moves := 0
+var _hybrid_loss := 0
+var _hybrid_target := 0
 var _error := ""
 var _sf_name := ""
 var _sf_elo_min := 0
 var _sf_elo_max := 0
 
 
-func _init() -> void:
+func _initialize() -> void:
 	var parsed := parse_args(OS.get_cmdline_user_args())
 	if parsed.has("error"):
 		_fail(str(parsed["error"]))
@@ -74,6 +85,16 @@ func _init() -> void:
 	var opening_offset := int(checked["apertura_offset"])
 	var config_a: Dictionary = checked["config_a"]
 	var config_b: Dictionary = checked["config_b"]
+	_hybrid_params = checked.get("hibrido", {})
+	if not _hybrid_params.is_empty():
+		if args.has("stockfish"):
+			OS.set_environment("ACW_STOCKFISH", str(args["stockfish"]))
+		_engine = LocalEngine.new()
+		root.add_child(_engine)
+		await process_frame
+		if not _engine.available():
+			_fail("híbrido: Stockfish no disponible (ACW_STOCKFISH o --stockfish)")
+			return
 	var sf := b.begins_with("sf:") or b.begins_with("sfn:")
 	if b.begins_with("sfn:"):
 		_sf_nodes = int(b.substr(4))
@@ -95,7 +116,7 @@ func _init() -> void:
 			bot_b.params = config_b.duplicate(true)
 		# También hace reproducible el vaivén de nodos de sfn:N (Stockfish UCI_Elo tiene su propio azar).
 		seed(seed_base * 1000 + g + 750)
-		var r := _play(bot_a, bot_b, a_white, opening)
+		var r := await _play(bot_a, bot_b, a_white, opening)
 		if r == GAME_ERROR:
 			_fail("partida %d: %s" % [g + 1, _error])
 			return
@@ -107,11 +128,17 @@ func _init() -> void:
 		print("partida %d: A %s · %s → %.1f (total %.1f/%d) · %s · %s" % [g + 1, "blancas" if a_white else "negras", "inicial" if opening == "" else opening.substr(0, 20), pts, score, g + 1, _end, _end_fen])
 	_stop_sf()
 	var data := {"a": a, "b": b, "partidas": games, "puntos_a": score,
+		"hibrido": _hybrid_params,
+		"hibrido_ms_por_jugada": float(_hybrid_ms) / maxi(1, _hybrid_moves),
+		"hibrido_jugadas": _hybrid_moves,
+		"hibrido_perdida_media": float(_hybrid_loss) / maxi(1, _hybrid_moves),
+		"hibrido_objetivo_medio": float(_hybrid_target) / maxi(1, _hybrid_moves),
 		"reloj_stockfish": "nodos" if _sf_nodes > 0 else "60+0.6", "resultados": results,
 		"config_a": config_a, "config_b": config_b, "semilla": seed_base, "apertura_offset": opening_offset,
 		"etiqueta": str(args.get("etiqueta", "")), "validas": true,
 		"procedencia": {"bot_sha256": FileAccess.get_sha256("res://core/bot.gd"),
 			"arnes_sha256": FileAccess.get_sha256("res://tests/calibrar.gd"),
+			"hibrido_sha256": FileAccess.get_sha256("res://core/hybrid_rival.gd"),
 			"godot": str(Engine.get_version_info().get("string", "")), "stockfish": _sf_name,
 			"fecha_utc": Time.get_datetime_string_from_system(true), "max_medias_jugadas": 160}}
 	# Mantener «pa» compatible con los resultados anteriores: la configuración efectiva completa.
@@ -185,6 +212,31 @@ static func candidate_config(lvl: int, raw: String, option: String) -> Dictionar
 	return {"config": cfg}
 
 
+static func hybrid_config(lvl: int, raw: String) -> Dictionary:
+	if not HybridRival.applies(lvl):
+		return {"error": "--hibrido: el nivel %d no lo juega el híbrido" % lvl}
+	var parser := JSON.new()
+	if parser.parse(raw) != OK:
+		return {"error": "--hibrido debe ser un objeto JSON válido: %s" % parser.get_error_message()}
+	var changes: Variant = parser.data
+	if not changes is Dictionary:
+		return {"error": "--hibrido debe ser un objeto JSON válido"}
+	var cfg := HybridRival.params_for(lvl)
+	for key: String in changes:
+		if not HYBRID_KEYS.has(key):
+			return {"error": "--hibrido: parámetro desconocido: %s" % key}
+		var value: Variant = changes[key]
+		if (typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT) or not is_finite(float(value)):
+			return {"error": "--hibrido: %s debe ser numérico y finito" % key}
+		if key != "mean_loss" and float(value) != floorf(float(value)):
+			return {"error": "--hibrido: %s debe ser entero" % key}
+		cfg[key] = value
+	if int(cfg["nodes"]) < 100 or int(cfg["multipv"]) < 1 or int(cfg["multipv"]) > 32 \
+			or float(cfg["mean_loss"]) < 0.0 or int(cfg["max_loss"]) < 0 or int(cfg["second_repeat"]) < 0:
+		return {"error": "--hibrido: valores fuera de rango"}
+	return {"config": cfg}
+
+
 static func settings(args: Dictionary) -> Dictionary:
 	for key: String in ["a", "partidas", "semilla", "apertura-offset"]:
 		if args.has(key) and not str(args[key]).is_valid_int():
@@ -201,8 +253,16 @@ static func settings(args: Dictionary) -> Dictionary:
 	var ca := candidate_config(a, str(args.get("pa", "{}")), "--pa")
 	if ca.has("error"):
 		return ca
+	var hybrid := {}
+	if args.has("hibrido"):
+		var ch := hybrid_config(a, str(args["hibrido"]))
+		if ch.has("error"):
+			return ch
+		hybrid = ch["config"]
 	var cb := {}
 	var sf := b.begins_with("sf:") or b.begins_with("sfn:")
+	if sf and not hybrid.is_empty():
+		return {"error": "--hibrido: B debe ser un nivel del rival interno, no Stockfish"}
 	if sf:
 		var amount := b.substr(4 if b.begins_with("sfn:") else 3)
 		if not amount.is_valid_int() or int(amount) <= 0:
@@ -218,7 +278,7 @@ static func settings(args: Dictionary) -> Dictionary:
 			return candidate_b
 		cb = candidate_b["config"]
 	return {"a": a, "b": b, "partidas": games, "semilla": seed_base, "apertura_offset": offset,
-		"config_a": ca["config"], "config_b": cb}
+		"config_a": ca["config"], "config_b": cb, "hibrido": hybrid}
 
 
 func _fail(message: String) -> void:
@@ -242,7 +302,7 @@ func _stop_sf() -> void:
 func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 	var pos := Chess.from_fen(Bot.OPENING_START)
 	var played: Array = []
-	var seen := {}
+	var history: Array = [pos.fen()]
 	for u in opening.split(" ", false):
 		var m0 := pos.find_uci(u)
 		if m0 < 0:
@@ -250,6 +310,7 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 			return GAME_ERROR
 		pos.apply(m0)
 		played.append(u)
+		history.append(pos.fen())
 	var start := Bot.OPENING_START
 	var sf_ms := SF_START_MS
 	_sf_finishing = false
@@ -265,14 +326,30 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 		if pos.half >= 100 or _bare(pos):
 			_end = "50 jugadas" if pos.half >= 100 else "sin material"
 			return 0
-		var key := " ".join(pos.fen().split(" ").slice(0, 4))
-		seen[key] = int(seen.get(key, 0)) + 1
-		if int(seen[key]) >= 3:
+		# El historial llega a ambos rivales, como en la app: sin él se regalan tablas por repetición.
+		var seen := WarChess.count_positions(history)
+		if int(seen.get(pos.position_key(), 0)) >= 3:
 			_end = "repetición"
 			return 0
+		bot_a.seen_positions = seen
+		if bot_b != null:
+			bot_b.seen_positions = seen
 		var a_turn := (pos.turn == 0) == a_white
 		var m := -1
-		if a_turn:
+		if a_turn and not _hybrid_params.is_empty():
+			var hybrid := HybridRival.new()
+			var t_h := Time.get_ticks_msec()
+			var uci := await hybrid.choose(_engine, bot_a, pos, seen,
+					int(float(Bot.LEVELS[bot_a.level]["think"]) * 1000.0), _hybrid_params)
+			_hybrid_ms += Time.get_ticks_msec() - t_h
+			_hybrid_moves += 1
+			_hybrid_loss += int(hybrid.last_pick.get("loss", 0))
+			_hybrid_target += int(hybrid.last_pick.get("target", 0))
+			m = pos.find_uci(uci)
+			if m < 0:
+				_error = "el híbrido no contestó una jugada válida (%s)" % uci
+				return GAME_ERROR
+		elif a_turn:
 			m = bot_a.choose(pos)
 		elif bot_b != null:
 			m = bot_b.choose(pos)
@@ -289,6 +366,7 @@ func _play(bot_a: Bot, bot_b: Bot, a_white: bool, opening: String) -> int:
 			return GAME_ERROR
 		played.append(Chess.uci(m))
 		pos.apply(m)
+		history.append(pos.fen())
 	_end_fen = pos.fen()
 	# Un mate en la última media jugada permitida también es victoria, no tablas por el límite.
 	if pos.legal_moves().is_empty():
