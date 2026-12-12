@@ -516,7 +516,7 @@ jobs:
           APP_ID=$(python3 -c "import json;print(json.load(open('godot/data/ads.json'))['app_id'])")
           grep -q 'res://addons/youtube_cine/plugin.cfg")' godot/project.godot
           sed -i 's|"res://addons/youtube_cine/plugin.cfg")|"res://addons/youtube_cine/plugin.cfg", "res://addons/admob/plugin.cfg")|' godot/project.godot
-          printf '\n[admob]\n\ngeneral/android/app_id="%s"\nmediation/unity_ads=true\nmediation/meta=true\nmediation/applovin=true\n' "$APP_ID" >> godot/project.godot
+          printf '\n[admob]\n\ngeneral/android/app_id="%s"\nmediation/unity_ads=true\nmediation/meta=true\nmediation/applovin=true\nmediation/mintegral=true\n' "$APP_ID" >> godot/project.godot
           tail -8 godot/project.godot
           if [ "$APP_ID" = "ca-app-pub-3940256099942544~3347511713" ]; then echo "::warning::Los anuncios usan los IDs de PRUEBA de Google (godot/data/ads.json). No publicar así: no generan ingresos."; fi
 
