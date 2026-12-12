@@ -110,6 +110,10 @@ func play(fen: String, millis: int, elo: int) -> String:
 ## Jugada del rival (UCI) a toda fuerza, con el cálculo cortado en `nodes` posiciones y `millis` ms como mucho: sin
 ## el modo de fuerza limitada de Stockfish, que elige adrede jugadas peores. "" si no hay motor o falla.
 func play_nodes(fen: String, millis: int, nodes: int) -> String:
+	return _move_of((await _bounded(fen, millis, nodes, 1)).get_slice("|", 0))
+
+
+func _bounded(fen: String, millis: int, nodes: int, width: int) -> String:
 	last_play_nodes = nodes
 	var raw := ""
 	if fake.is_valid():
@@ -121,34 +125,118 @@ func play_nodes(fen: String, millis: int, nodes: int) -> String:
 			return ""
 		_next += 1
 		var id := _next
-		p.call("play_nodes", id, fen, millis, nodes)
+		if width > 1:
+			p.call("play_candidates", id, fen, millis, nodes, width)
+		else:
+			p.call("play_nodes", id, fen, millis, nodes)
 		while not _results.has(id):
 			await _arrived
 		raw = _results[id]
 		_results.erase(id)
 	last_nodes_used = -1
-	for part in raw.split(";", false):
+	for part in raw.get_slice("|", 0).split(";", false):
 		if part.begins_with("nodes=") and part.substr(6).is_valid_int():
 			last_nodes_used = int(part.substr(6))
-	last_cut_cp = score_of(raw)
-	return _move_of(raw)
+	last_cut_cp = score_of(raw.get_slice("|", 0))
+	return raw
+
+## Para UCI basta la posición tras la última captura o movimiento de peón.
+## Se reconstruye el tramo reversible, también al reanudar o deshacer.
+static func position(pos: Chess, history: Array, moves: Array) -> String:
+	if history.size() != moves.size() + 1 or pos.half == 0 or moves.is_empty():
+		return pos.fen()
+	var start := maxi(0, moves.size() - pos.half)
+	var replay := Chess.from_fen(str(history[start]))
+	var initial := replay.fen()
+	var line := PackedStringArray()
+	for i in range(start, moves.size()):
+		var m := replay.find_uci(str(moves[i]))
+		if m < 0:
+			return pos.fen()
+		line.append(Chess.uci(m))
+		replay.apply(m)
+	if replay.fen() != pos.fen():
+		return pos.fen()
+	return initial + " moves " + " ".join(line)
+
+
+## Perfiles provisionales en orden de dificultad. No representan Elo medidos.
+## [variantes, nodos totales, % de explorar otra opción, pérdida máxima en cp].
+const PROFILES := {
+	5: [24, 1800, 98, 1200], 6: [20, 1800, 92, 850], 0: [16, 1600, 85, 600],
+	7: [14, 1500, 75, 420], 8: [12, 1400, 68, 300], 9: [10, 1250, 60, 200],
+	10: [8, 1100, 52, 110], 11: [7, 1050, 43, 85], 2: [6, 1000, 35, 65],
+	12: [5, 950, 26, 48], 3: [4, 900, 18, 32], 4: [3, 850, 10, 20],
+}
+
+
+func play_level(command: String, pos: Chess, ms: int, level: int, seen: Dictionary, rng: RandomNumberGenerator) -> String:
+	var profile: Array = PROFILES[Bot.canonical_level(level)]
+	var legal := {}
+	for move in pos.legal_moves():
+		legal[Chess.uci(move)] = move
+	if legal.is_empty():
+		return ""
+	var width := mini(int(profile[0]), legal.size())
+	last_finished = false
+	var raw := await _bounded(command, maxi(100, ms), int(profile[1]), width)
+	var lines := raw.split("|", false)
+	if lines.is_empty():
+		return ""
+	var best := _move_of(lines[0])
+	if not legal.has(best):
+		return ""
+	var cp := score_of(lines[0])
+	# Confirmar una victoria o una repetición inminente sin ruido ni MultiPV.
+	# Si las tablas son lo mejor, Stockfish puede elegirlas.
+	var next := pos.after(int(legal[best]))
+	if finishes(pos.fen(), cp) or int(seen.get(Bot.repetition_key(next), 0)) >= 2:
+		var sure := await play(command, mini(FINISH_MS, maxi(100, ms)), 0)
+		if legal.has(sure):
+			last_finished = true
+			return sure
+	if lines.size() < 3 or absi(cp) == MATE_CP or rng.randi_range(0, 99) >= int(profile[2]):
+		return best
+	# Desde Medio, una línea secundaria de poca profundidad puede dejar una
+	# pieza en el aire. Solo se filtran alternativas, nunca la principal.
+	var guard := Bot.group_of(Bot.canonical_level(level)) >= 2
+	var floor_cp := mini(100, Bot._immediate_material(pos, int(legal[best]))) - 50 if guard else 0
+	var choices := []
+	var top := maxi(cp, score_of(lines[1]))
+	for i in range(1, lines.size()):
+		var mv := _move_of(lines[i])
+		var score := score_of(lines[i])
+		if mv == best or score < top - int(profile[3]) or score <= -MATE_CP:
+			continue
+		var m := int(legal.get(mv, -1))
+		if m == -1:
+			continue
+		if guard and Bot._immediate_material(pos, m) < floor_cp:
+			continue
+		var child := pos.after(m)
+		if child.half >= 100 or child.is_stalemate() or int(seen.get(Bot.repetition_key(child), 0)) >= (1 if top > 150 else 2):
+			continue
+		choices.append(mv)
+	return best if choices.is_empty() else str(choices[rng.randi_range(0, choices.size() - 1)])
 
 
 ## Jugada de «Experto» 1 a 3: cortada por nodos y, con la partida ya ganada, de remate (ver WON_CP). `finishing` dice
 ## si su jugada anterior en esta partida ya fue de remate: entonces no se corta ni se vacía la memoria (así encuentra
 ## también los mates largos). Devuelve {"move": jugada o "", "finishing": si la siguiente debe seguir rematando}.
-func play_cut(fen: String, millis: int, nodes: int, finishing: bool) -> Dictionary:
+func play_cut(fen: String, millis: int, nodes: int, finishing: bool, current: String = "") -> Dictionary:
+	if current == "":
+		current = fen
 	var move := ""
 	last_finished = false
 	if not finishing:
 		move = await play_nodes(fen, millis, nodes)
-		if move == "" or not finishes(fen, last_cut_cp):
+		if move == "" or not finishes(current, last_cut_cp):
 			return {"move": move, "finishing": false}
 	var sure := await play(fen, mini(FINISH_MS, maxi(100, millis)), 0)
 	if sure == "":
 		return {"move": move, "finishing": false}
 	last_finished = true
-	return {"move": sure, "finishing": finishes(fen, last_play_cp)}
+	return {"move": sure, "finishing": finishes(current, last_play_cp)}
 
 
 ## ¿Está la partida ya ganada para el bando que mueve, con esa valoración suya (centipeones)?

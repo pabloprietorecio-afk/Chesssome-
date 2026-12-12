@@ -101,10 +101,9 @@ const LEVELS := [
 	{"name": "Experto", "sub": 3, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_nodes": 6000, "sf_elo": 2800, "elo": 3000.0, "rd": 100.0},
 	{"name": "Experto", "sub": 4, "depth": 12, "sure": 4, "noise": 0, "random": 0.0, "blunder": 50, "think": 2.0, "sf_elo": 0},
 ]
-## Los grupos, de más fácil a más difícil. Los cinco primeros son del rival de la app; «Experto» es Stockfish
-## (solo si está en el móvil).
+## Los cinco primeros grupos tienen respaldo local. Experto requiere Stockfish.
 const GROUPS := ["Muy fácil", "Fácil", "Medio", "Difícil", "Muy difícil", "Experto"]
-## Grupos del rival de la app (sin Stockfish).
+## Grupos disponibles incluso sin Stockfish.
 const APP_GROUPS := 5
 ## Alias para NUEVAS elecciones: Fácil 4 se unifica con Medio 1. El índice 1 sigue en LEVELS, con su nombre,
 ## parámetros y ratings históricos, para leer partidas guardadas y ejecutar los ejercicios que lo referencian.
@@ -124,8 +123,14 @@ static func is_active_level(lvl: int) -> bool:
 	return lvl >= 0 and lvl < LEVELS.size() and not LEGACY_LEVEL_ALIASES.has(lvl)
 
 
-## El nivel lo juega Stockfish.
+## En ajedrez clásico todos los niveles prefieren Stockfish. Los expertos lo requieren
+## para aparecer en el selector. El resto también funciona sin el complemento.
 static func uses_stockfish(lvl: int) -> bool:
+	return lvl >= 0 and lvl < LEVELS.size()
+
+
+## Solo Experto usa los límites históricos por nodos o la fuerza máxima.
+static func is_expert(lvl: int) -> bool:
 	return lvl >= 0 and lvl < LEVELS.size() and (LEVELS[lvl] as Dictionary).has("sf_elo")
 
 
@@ -391,6 +396,28 @@ func _init(lvl: int = 0, var_name: String = "", seed_value: int = -1) -> void:
 		rng.randomize()
 
 
+## Copia de las posiciones anteriores que aún pueden repetirse, sin compartir
+## el historial mutable con el hilo de cálculo. No se guarda en la tabla de búsqueda.
+var seen := {}
+
+
+static func repetition_key(pos: Chess) -> String:
+	# La casilla al paso solo cambia las jugadas si hay una captura legal.
+	if pos.ep >= 0:
+		for m in pos.legal_moves():
+			if Chess.move_flag(m) == Chess.F_EN_PASSANT:
+				return pos.fen_core() + " " + Chess.sq_name(pos.ep)
+	return pos.fen_core() + " -"
+
+
+static func counts(history: Array, half: int) -> Dictionary:
+	var result := {}
+	for i in range(maxi(0, history.size() - half - 1), history.size()):
+		var key := repetition_key(Chess.from_fen(str(history[i])))
+		result[key] = int(result.get(key, 0)) + 1
+	return result
+
+
 ## Jugada elegida (formato de Chess) o -1 si no hay ninguna.
 func choose(pos: Chess) -> int:
 	var moves := legal(pos)
@@ -437,22 +464,38 @@ func choose(pos: Chess) -> int:
 		elif c.is_checkmate():
 			last = {"depth": 1, "mate": true}
 			return m
+	# Los mates inmediatos ya han tenido preferencia. Evaluar las tablas en
+	# la raíz evita que el ruido, el libro o el filtro material las enmascaren.
+	var draws := []
+	var repeated := []
+	if variant == "" and not (pos is WarChess) and (seen.size() > 1 or pos.half >= 99):
+		for m in moves:
+			var child := pos.after(m)
+			var visits := int(seen.get(repetition_key(child), 0))
+			if visits >= 2 or child.half >= 100:
+				draws.append(m)
+				_noise[m] = 0
+			elif visits == 1:
+				repeated.append(m)
+		if not repeated.is_empty() and evaluate(pos) > 150:
+			for m in repeated:
+				_noise[m] = mini(0, int(_noise[m])) - 45
 	# Libro breve en los niveles de iniciación; repertorio completo desde Medio.
 	# Solo partidas clásicas, nunca pistas ni posiciones de variantes.
-	if not exact and not uses_stockfish(level) and variant != "peones" and not (pos is WarChess):
+	if not exact and not is_expert(level) and variant != "peones" and not (pos is WarChess):
 		var group := group_of(level)
 		var book_turns := 1 if group == 0 else (3 if group == 1 else 5)
-		if pos.full <= book_turns:
+		if pos.full <= book_turns and draws.is_empty() and repeated.is_empty():
 			var opening := opening_candidates(pos)
 			if not opening.is_empty():
 				var pick := int(opening[rng.randi_range(0, opening.size() - 1)])
 				last = {"opening": true, "depth": 0, "moves": moves.size(), "nodes": 0, "ms": Time.get_ticks_msec() - start}
 				return pick
-		if group >= 1:
+		if group >= 1 and draws.is_empty():
 			for m in moves:
 				_noise[m] = int(_noise[m]) + _opening_preference(pos, m)
 	# ¿Jugada normal o despiste? Cada una con su límite de lo que puede regalar a la vista (0 = sin límite).
-	var lapse := not exact and rng.randf() < float(cfg["random"])
+	var lapse := draws.is_empty() and not exact and rng.randf() < float(cfg["random"])
 	var limit := 0 if exact else int(cfg.get("guard" if lapse else "blunder", 0))
 	var tt_move := int((_tt.get(_key(pos), [0, 0, 0, -1]) as Array)[3])
 	if lapse:
@@ -468,6 +511,9 @@ func choose(pos: Chess) -> int:
 	var material_limit := int(cfg.get("material_guard", 0))
 	if not exact and not _stopped and material_limit > 0 and variant != "peones" and not (pos is WarChess):
 		safe = _material_safe_moves(pos, safe, material_limit)
+	for m in draws:
+		if not safe.has(m):
+			safe.append(m)
 	var cand := _order(pos, PackedInt32Array(safe), tt_move)
 	var best: int = cand[0]
 	var done := 0
@@ -485,7 +531,7 @@ func choose(pos: Chess) -> int:
 			# A esta jugada solo le hace falta su valor exacto si, con su ruido, puede superar a la mejor: la ventana
 			# se rebaja justo en su ruido (antes, en el doble del ruido máximo: casi sin podas y muchos más nodos).
 			var floor_score := alpha - int(_noise[m]) - 1 if found >= 0 else -INF_SCORE
-			var value := -_search(pos.after(m), depth - 1, -INF_SCORE, -floor_score, 1)
+			var value := 0 if draws.has(m) else -_search(pos.after(m), depth - 1, -INF_SCORE, -floor_score, 1)
 			if _stopped:
 				break
 			top = maxi(top, value)
@@ -592,7 +638,7 @@ static func _capture_gain(pos: Chess, m: int) -> int:
 ## Balance conservador: nuestra jugada, la captura rival más dañina y nuestra mejor
 ## recaptura legal en esa casilla. No cuenta promesas posicionales ni capturas ilegales.
 ## No pretende ser una búsqueda completa de intercambios (SEE).
-func _immediate_material(pos: Chess, m: int) -> int:
+static func _immediate_material(pos: Chess, m: int) -> int:
 	var child := pos.after(m)
 	var worst := 0
 	for reply in child.legal_moves():

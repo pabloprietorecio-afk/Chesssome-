@@ -59,6 +59,10 @@ func play_nodes(id: int, fen: String, millis: int, nodes: int) -> void:
 	_push([id, fen, millis, 0, maxi(1, nodes)])
 
 
+func play_candidates(id: int, fen: String, millis: int, nodes: int, width: int) -> void:
+	_push([id, fen, millis, 0, maxi(1, nodes), clampi(width, 1, 32)])
+
+
 func _push(job: Array) -> void:
 	if _thread == null:
 		_thread = Thread.new()
@@ -97,7 +101,7 @@ func _loop() -> void:
 		_mutex.unlock()
 		if job.is_empty():
 			continue
-		var raw := _run(str(job[1]), int(job[2]), int(job[3]), int(job[4]))
+		var raw := _run(str(job[1]), int(job[2]), int(job[3]), int(job[4]), int(job[5]) if job.size() > 5 else 1)
 		if raw == "":
 			_shutdown()
 			raw = "error=motor"
@@ -150,7 +154,7 @@ func _wait(prefix: String) -> String:
 
 
 ## «move=e2e4;depth=20;cp=35;nodes=812345;pv=e2e4,e7e5», como el complemento de Android ("" si falla).
-func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
+func _run(fen: String, millis: int, elo: int, nodes: int = 0, width: int = 1) -> String:
 	if _pipe == null or not OS.is_process_running(_pid):
 		if not _start():
 			return ""
@@ -175,12 +179,16 @@ func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
 		_send("isready")
 		if _wait("readyok") == "":
 			return ""
+	_send("setoption name MultiPV value %d" % width)
 	_send("position fen " + fen)
 	if nodes > 0:
 		_send("go nodes %d movetime %d" % [nodes, clampi(millis, 50, 5000)])
 	else:
 		_send("go movetime %d" % clampi(millis, 50, 5000))
 	var last := ""
+	var candidates := ""
+	var complete := ""
+	var count := 0
 	var until := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < until and not _quit:
 		var line := _pipe.get_line().strip_edges()
@@ -190,9 +198,21 @@ func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
 			OS.delay_msec(2)
 			continue
 		if line.begins_with("info ") and line.contains(" pv ") and line.contains(" score ") and not line.contains(" upperbound") and not line.contains(" lowerbound"):
-			last = line
+			if width > 1:
+				if line.contains(" multipv 1 "):
+					candidates = ""
+					count = 0
+				if not line.contains(" multipv %d " % (count + 1)):
+					continue
+				var mv := line.split(" pv ", true, 1)[1].get_slice(" ", 0)
+				candidates += "|" + parse(line, "bestmove " + mv)
+				count += 1
+				if count == width:
+					complete = candidates
+			if width == 1 or line.contains(" multipv 1 "):
+				last = line
 		elif line.begins_with("bestmove"):
-			return parse(last, line)
+			return parse(last, line) + (candidates if complete.is_empty() else complete)
 	return ""
 
 

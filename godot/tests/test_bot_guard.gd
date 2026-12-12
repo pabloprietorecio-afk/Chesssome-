@@ -191,7 +191,7 @@ func _initialize() -> void:
 	var mate_fen := "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1"
 	var checked_levels := 0
 	for lvl in Bot.LEVELS.size():
-		if Bot.uses_stockfish(lvl):
+		if Bot.is_expert(lvl):
 			continue
 		checked_levels += 1
 		var legal_ok := true

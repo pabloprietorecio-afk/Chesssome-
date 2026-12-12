@@ -155,7 +155,7 @@ static func parse_args(list: PackedStringArray) -> Dictionary:
 
 
 static func candidate_config(lvl: int, raw: String, option: String) -> Dictionary:
-	if lvl < 0 or lvl >= Bot.LEVELS.size() or Bot.uses_stockfish(lvl):
+	if lvl < 0 or lvl >= Bot.LEVELS.size() or Bot.is_expert(lvl):
 		return {"error": "%s: nivel de Bot inválido: %d" % [option, lvl]}
 	var parser := JSON.new()
 	if parser.parse(raw) != OK:

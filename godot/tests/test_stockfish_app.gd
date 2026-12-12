@@ -18,6 +18,11 @@ var scores := {}
 
 func _fake(fen: String, _ms: int) -> String:
 	calls += 1
+	if fen.contains(" moves "):
+		var replay := Chess.from_fen(fen.get_slice(" moves ", 0))
+		for u in fen.get_slice(" moves ", 1).split(" "):
+			replay.apply(replay.find_uci(u))
+		fen = replay.fen()
 	var key := " ".join(Array(fen.split(" ")).slice(0, 4))
 	var pos := Chess.from_fen(fen)
 	var mv := str(answers.get(key, ""))
@@ -264,6 +269,13 @@ func _initialize() -> void:
 	_ok(demo.local_engine.last_play_nodes >= 480, "tras deshacer una jugada, «Experto» vuelve a empezar cortado")
 	scores.clear()
 	answers.clear()
+
+	# Comprobar la ruta de partida real desde todos los grupos con respaldo.
+	for lvl in [5, 7, 10, 12, 4]:
+		before = demo.sf_played
+		demo._start_game({"variant": "", "level": lvl, "title": "Partida", "text": "", "kids": "", "unit": ""}, 1)
+		await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 1)
+		_ok(demo.sf_played == before + 1 and demo.local_engine.last_play_nodes == LocalEngine.PROFILES[lvl][1], "Stockfish con el perfil de " + Bot.level_name(lvl))
 
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)

@@ -34,6 +34,11 @@ public class PruebaMotor {
 		int[] limits = {30, 200, 600, 2000};
 		MotorStockfish m = new MotorStockfish(null);
 		ok(m.available(), "el motor está (" + Runtime.getRuntime().availableProcessors() + " procesadores a la vista)");
+		m.play_candidates(++id, fens[3] + " moves e2e4 e7e5", 1200, 3000, 5);
+		String choices = get().get("_raw");
+		ok(choices.split("[|]").length == 6, "cinco alternativas de Stockfish con historial");
+		m.analyze(++id, fens[3], 100);
+		ok(!get().get("_raw").contains("|"), "el análisis vuelve a una variante");
 		// 1) Jugadas cortadas con el motor recién abierto: la referencia.
 		Map<String, String> ref = new HashMap<>();
 		int over = 0, total = 0, max = 0;

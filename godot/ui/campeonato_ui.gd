@@ -1092,5 +1092,5 @@ static func _rival_card(d: Variant, layer: Control, key: String, m: Dictionary, 
 	col.add_child(d._button("back", "Ahora no", func() -> void:
 		layer.queue_free()
 		ambient_stop(), Color(1, 1, 1, 0.16), white, {"font_size": d.F_SUB, "height": 92.0, "icon": 44.0, "font": d.font_medium}))
-	if bool(d.campeonato_stockfish()) == false and Bot.uses_stockfish(lv):
+	if bool(d.campeonato_stockfish()) == false and Bot.is_expert(lv):
 		col.add_child(d._para("Sin Stockfish en este dispositivo: juega el rival «Muy difícil».", d.F_FOOT, soft, d.font_regular))

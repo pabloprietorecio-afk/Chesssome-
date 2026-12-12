@@ -58,7 +58,7 @@ func _init() -> void:
 		"el catálogo distingue índices activos, retirados e inexistentes")
 	_comprueba(Bot.new(1).level == 1 and Bot.group_of(1) == 1 and Bot.level_name(1) == "Fácil 4",
 		"el constructor y el nombre del índice histórico no se reinterpretan como Medio 1")
-	_comprueba(Bot.uses_stockfish(13) and Bot.sf_elo(13) == 2200 and Bot.sf_elo(14) == 2500 and Bot.sf_elo(15) == 2800 and Bot.sf_elo(16) == 0 and not Bot.uses_stockfish(4),
+	_comprueba(Bot.is_expert(13) and Bot.sf_elo(13) == 2200 and Bot.sf_elo(14) == 2500 and Bot.sf_elo(15) == 2800 and Bot.sf_elo(16) == 0 and not Bot.is_expert(4),
 		"«Experto»: Stockfish con su fuerza medida (el último, sin límite)")
 	# Desde el 3 dic, «Experto» 1 a 3 no usan el modo de fuerza limitada de Stockfish (regala jugadas evidentes):
 	# juegan a toda fuerza con el cálculo cortado por nodos, cada escalón con más que el anterior.
@@ -88,7 +88,7 @@ func _init() -> void:
 	_comprueba(Bot.sf_first_move(Chess.from_fen("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2"), book_rng) == ""
 		and Bot.sf_first_move(Chess.from_fen("rnbqkbnr/pppppppp/8/8/8/1P6/P1PPPPPP/RNBQKBNR b KQkq - 0 1"), book_rng) == "",
 		"a partir de ahí (o ante una primera jugada rara) decide Stockfish")
-	_comprueba(not Bot.uses_stockfish(Bot.closest_level(3000.0)), "el rival de la espera online nunca es Stockfish")
+	_comprueba(not Bot.is_expert(Bot.closest_level(3000.0)), "la espera online no asigna niveles exclusivos de Experto")
 	var closest_active := true
 	for lvl in 13:
 		closest_active = closest_active and Bot.is_active_level(Bot.closest_level(float(Bot.LEVELS[lvl]["elo"])))

@@ -7011,7 +7011,7 @@ func _pick_sublevel(g: int) -> void:
 	for i in levels.size():
 		var lv := int(levels[i])
 		var text := Loc.t("El más fácil del grupo.") if i == 0 else (Loc.t("El más difícil del grupo.") if i == levels.size() - 1 else Loc.t("Un paso más difícil."))
-		if Bot.uses_stockfish(lv) and Bot.sf_elo(lv) == 0:
+		if Bot.is_expert(lv) and Bot.sf_elo(lv) == 0:
 			text = Loc.t("Fuerza máxima: no cuenta para tu nivel")
 		var icon := "check" if lv == last else str(GROUP_ICONS[g])
 		var b := _option_button(icon, str(GROUP_TINTS[g]), Bot.level_name(lv), text, func() -> void:
@@ -9283,13 +9283,14 @@ func _game_bot_turn() -> void:
 		# Navegador: el nivel acaba siempre su profundidad (si no, en un móvil lento juega mucho peor de lo medido).
 		game_bot.reach_depth = int(Bot.LEVELS[game_bot.level]["depth"])
 	var started := Time.get_ticks_msec()
+	game_bot.seen = Bot.counts(game_history, pos.half) if str(game.get("variant", "")) == "" else {}
 	if Bot.uses_stockfish(game_bot.level) and str(game.get("variant", "")) == "" and local_engine.available():
 		_game_sf_turn(pos, my_run, started)
 		return
 	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 
 
-## Comprobación a la vista del rival «Experto» (Pablo, 3 dic: «ya dudo de que el nivel experto lo sea de verdad. Y no
+## Comprobación a la vista del rival en partidas clásicas (Pablo, 3 dic: «ya dudo de que el nivel experto lo sea de verdad. Y no
 ## sé cómo comprobarlo»): cuántas de sus jugadas ha contestado Stockfish en esta sesión y cuántas no (entonces juega
 ## el rival de la app, y antes no había forma de saberlo). Se ve al pie de Opciones, junto a la versión.
 var sf_played := 0
@@ -9299,7 +9300,7 @@ var _sf_finish_at := -10
 
 
 ## Al pie de Opciones: si Stockfish responde en este aparato (y hasta dónde calcula en 0,3 s) y las jugadas de
-## «Experto» que ha contestado. «Stockfish: OK (d21) · 34/34 · n=612» = responde, profundidad 21, 34 jugadas de 34 y
+## todos los niveles que ha contestado. «Stockfish: OK (d21) · 34/34 · n=612» = responde, profundidad 21, 34 jugadas de 34 y
 ## en la última jugada cortada («Experto» 1 a 3) calculó 612 posiciones: tiene que quedar cerca de las de su nivel
 ## (Bot.sf_nodes, con su vaivén del 80 al 125 %). Si saliera mucho mayor, el corte no funciona en ese aparato.
 ## «n=max»: su última jugada fue de remate, a toda fuerza, porque ya tenía la partida ganada.
@@ -9316,7 +9317,7 @@ func _engine_check(label: Label) -> void:
 		label.text += "\nStockfish: OK (d%d) · %d/%d%s" % [int(a.get("depth", 0)), sf_played, sf_played + sf_failed, cut]
 
 
-## Rival «Experto»: juega Stockfish del móvil. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
+## Stockfish en todas las partidas clásicas. En Experto se conserva el libro. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
 ## de su nivel (con un vaivén del 80 al 125 %, para que la misma posición no dé siempre la misma jugada) y, con la
 ## partida ya ganada, de remate; el 4, sin límite. Si falla, el rival de la app.
 func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
@@ -9324,23 +9325,26 @@ func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 	if game_clocked:
 		ms = mini(ms, int(maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8) * 1000.0))
 	# La primera jugada, variada: con el cálculo cortado, Stockfish abriría casi siempre igual.
-	var first := Bot.sf_first_move(pos, _rng)
+	var first := Bot.sf_first_move(pos, _rng) if Bot.is_expert(game_bot.level) else ""
 	if first != "" and pos.find_uci(first) >= 0:
 		_game_bot_done(pos, pos.find_uci(first), my_run, started)
 		return
+	var position := LocalEngine.position(pos, game_history, game_moves)
 	var nodes := Bot.sf_nodes(game_bot.level)
 	var uci := ""
-	if nodes > 0:
+	if not Bot.is_expert(game_bot.level):
+		uci = await local_engine.play_level(position, pos, ms, game_bot.level, game_bot.seen, _rng)
+	elif nodes > 0:
 		# Cortado por nodos; con la partida ya ganada, remata a toda fuerza (LocalEngine.play_cut). El remate sigue de
 		# una jugada suya a la siguiente; si entre medias se deshace una jugada, vuelve a empezar cortado.
 		var played := game_moves.size()
-		var cut: Dictionary = await local_engine.play_cut(pos.fen(), maxi(100, ms), maxi(1, int(nodes * _rng.randf_range(0.8, 1.25))), _sf_finish_at == played - 2)
+		var cut: Dictionary = await local_engine.play_cut(position, maxi(100, ms), maxi(1, int(nodes * _rng.randf_range(0.8, 1.25))), _sf_finish_at == played - 2, pos.fen())
 		if my_run != run_id or mode != "game":
 			return
 		uci = str(cut["move"])
 		_sf_finish_at = played if bool(cut["finishing"]) else -10
 	else:
-		uci = await local_engine.play(pos.fen(), maxi(100, ms), 0)
+		uci = await local_engine.play(position, maxi(100, ms), 0)
 	if my_run != run_id or mode != "game":
 		return
 	var m := pos.find_uci(uci)
@@ -12376,6 +12380,8 @@ func _game_repeated(times: int) -> bool:
 		# Colocación, turno, enroques y al paso; en War Chess, también los blindajes (séptimo campo).
 		var parts := str(f).split(" ")
 		var key := " ".join(parts.slice(0, 4)) + (" " + parts[6] if parts.size() > 6 else "")
+		if parts.size() == 6 and parts[3] != "-":
+			key = Bot.repetition_key(Chess.from_fen(str(f)))
 		counts[key] = int(counts.get(key, 0)) + 1
 		if int(counts[key]) >= times:
 			return true

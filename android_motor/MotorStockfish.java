@@ -109,10 +109,15 @@ public class MotorStockfish extends GodotPlugin {
 	 */
 	@UsedByGodot
 	public void play_nodes(final int id, final String fen, final int millis, final int nodes) {
+		play_candidates(id, fen, millis, nodes, 1);
+	}
+
+	@UsedByGodot
+	public void play_candidates(final int id, final String fen, final int millis, final int nodes, final int width) {
 		worker.execute(() -> {
 			String result;
 			try {
-				result = run(fen, millis, 0, Math.max(1, nodes));
+				result = run(fen, millis, 0, Math.max(1, nodes), Math.max(1, Math.min(32, width)));
 			} catch (Exception e) {
 				shutdown();
 				result = "error=" + e.getClass().getSimpleName();
@@ -155,6 +160,10 @@ public class MotorStockfish extends GodotPlugin {
 	}
 
 	private String run(String fen, int millis, int elo, int nodes) throws Exception {
+		return run(fen, millis, elo, nodes, 1);
+	}
+
+	private String run(String fen, int millis, int elo, int nodes, int width) throws Exception {
 		if (process == null || !process.isAlive()) start();
 		// El análisis (tutor, pistas) siempre a toda fuerza; el rival, con su Elo o con su límite de nodos.
 		if (elo > 0) {
@@ -178,16 +187,27 @@ public class MotorStockfish extends GodotPlugin {
 			send("isready");
 			waitFor("readyok");
 		}
+		send("setoption name MultiPV value " + width);
 		send("position fen " + fen);
 		int ms = Math.max(50, Math.min(millis, 5000));
 		send(nodes > 0 ? "go nodes " + nodes + " movetime " + ms : "go movetime " + ms);
 		String last = "";
+		StringBuilder candidates = new StringBuilder();
+		String complete = "";
+		int count = 0;
 		String line;
 		while ((line = out.readLine()) != null) {
 			if (line.startsWith("info ") && line.contains(" pv ") && line.contains(" score ") && !line.contains(" upperbound") && !line.contains(" lowerbound")) {
-				last = line;
+				if (width > 1) {
+					if (line.contains(" multipv 1 ")) { candidates.setLength(0); count = 0; }
+					if (!line.contains(" multipv " + (count + 1) + " ")) continue;
+					String move = line.substring(line.indexOf(" pv ") + 4).split(" ")[0];
+					candidates.append("|").append(parse(line, "bestmove " + move));
+					if (++count == width) complete = candidates.toString();
+				}
+				if (width == 1 || line.contains(" multipv 1 ")) last = line;
 			} else if (line.startsWith("bestmove")) {
-				return parse(last, line);
+				return parse(last, line) + (complete.isEmpty() ? candidates.toString() : complete);
 			}
 		}
 		throw new IllegalStateException("motor cerrado");
