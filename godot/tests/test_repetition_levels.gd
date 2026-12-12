@@ -51,6 +51,13 @@ func _initialize() -> void:
 	if real:
 		check(engine.available(), "Stockfish disponible")
 	for lvl in Bot.LEVELS.size():
+		if lvl in [5, 6, 0, 7, 8, 9, 1]:
+			check(not Bot.uses_stockfish(lvl) and not LocalEngine.PROFILES.has(lvl), "interno %d" % lvl)
+			var beginner := Bot.new(lvl, "", 42)
+			beginner.seen = seen
+			var chosen := beginner.choose(p)
+			check(chosen >= 0 and Chess.uci(chosen) != "f1f2", "evitar tablas con ventaja %d" % lvl)
+			continue
 		check(Bot.uses_stockfish(lvl), "Stockfish %d" % lvl)
 		if Bot.is_expert(lvl):
 			if real:

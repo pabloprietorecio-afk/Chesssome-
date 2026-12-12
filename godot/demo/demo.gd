@@ -9300,7 +9300,7 @@ var _sf_finish_at := -10
 
 
 ## Al pie de Opciones: si Stockfish responde en este aparato (y hasta dónde calcula en 0,3 s) y las jugadas de
-## todos los niveles que ha contestado. «Stockfish: OK (d21) · 34/34 · n=612» = responde, profundidad 21, 34 jugadas de 34 y
+## los niveles desde Medio que ha contestado. «Stockfish: OK (d21) · 34/34 · n=612» = responde, profundidad 21, 34 jugadas de 34 y
 ## en la última jugada cortada («Experto» 1 a 3) calculó 612 posiciones: tiene que quedar cerca de las de su nivel
 ## (Bot.sf_nodes, con su vaivén del 80 al 125 %). Si saliera mucho mayor, el corte no funciona en ese aparato.
 ## «n=max»: su última jugada fue de remate, a toda fuerza, porque ya tenía la partida ganada.
@@ -9317,7 +9317,7 @@ func _engine_check(label: Label) -> void:
 		label.text += "\nStockfish: OK (d%d) · %d/%d%s" % [int(a.get("depth", 0)), sf_played, sf_played + sf_failed, cut]
 
 
-## Stockfish en todas las partidas clásicas. En Experto se conserva el libro. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
+## Stockfish desde Medio en partidas clásicas. En Experto se conserva el libro. Los escalones 1 a 3, a toda fuerza con el cálculo cortado en los nodos
 ## de su nivel (con un vaivén del 80 al 125 %, para que la misma posición no dé siempre la misma jugada) y, con la
 ## partida ya ganada, de remate; el 4, sin límite. Si falla, el rival de la app.
 func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:

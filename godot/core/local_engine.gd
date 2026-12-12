@@ -163,15 +163,15 @@ static func position(pos: Chess, history: Array, moves: Array) -> String:
 ## Perfiles provisionales en orden de dificultad. No representan Elo medidos.
 ## [variantes, nodos totales, % de explorar otra opción, pérdida máxima en cp].
 const PROFILES := {
-	5: [24, 1800, 98, 1200], 6: [20, 1800, 92, 850], 0: [16, 1600, 85, 600],
-	7: [14, 1500, 75, 420], 8: [12, 1400, 68, 300], 9: [10, 1250, 60, 200],
 	10: [8, 1100, 52, 110], 11: [7, 1050, 43, 85], 2: [6, 1000, 35, 65],
 	12: [5, 950, 26, 48], 3: [4, 900, 18, 32], 4: [3, 850, 10, 20],
 }
 
 
 func play_level(command: String, pos: Chess, ms: int, level: int, seen: Dictionary, rng: RandomNumberGenerator) -> String:
-	var profile: Array = PROFILES[Bot.canonical_level(level)]
+	if not PROFILES.has(level):
+		return ""
+	var profile: Array = PROFILES[level]
 	var legal := {}
 	for move in pos.legal_moves():
 		legal[Chess.uci(move)] = move
@@ -199,8 +199,7 @@ func play_level(command: String, pos: Chess, ms: int, level: int, seen: Dictiona
 		return best
 	# Desde Medio, una línea secundaria de poca profundidad puede dejar una
 	# pieza en el aire. Solo se filtran alternativas, nunca la principal.
-	var guard := Bot.group_of(Bot.canonical_level(level)) >= 2
-	var floor_cp := mini(100, Bot._immediate_material(pos, int(legal[best]))) - 50 if guard else 0
+	var floor_cp := mini(100, Bot._immediate_material(pos, int(legal[best]))) - 50
 	var choices := []
 	var top := maxi(cp, score_of(lines[1]))
 	for i in range(1, lines.size()):
@@ -211,7 +210,7 @@ func play_level(command: String, pos: Chess, ms: int, level: int, seen: Dictiona
 		var m := int(legal.get(mv, -1))
 		if m == -1:
 			continue
-		if guard and Bot._immediate_material(pos, m) < floor_cp:
+		if Bot._immediate_material(pos, m) < floor_cp:
 			continue
 		var child := pos.after(m)
 		if child.half >= 100 or child.is_stalemate() or int(seen.get(Bot.repetition_key(child), 0)) >= (1 if top > 150 else 2):

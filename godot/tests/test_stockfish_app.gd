@@ -271,11 +271,16 @@ func _initialize() -> void:
 	answers.clear()
 
 	# Comprobar la ruta de partida real desde todos los grupos con respaldo.
-	for lvl in [5, 7, 10, 12, 4]:
+	for lvl in [5, 6, 0, 7, 8, 9, 10, 11, 2, 12, 3, 4]:
+		var previous_calls := calls
 		before = demo.sf_played
 		demo._start_game({"variant": "", "level": lvl, "title": "Partida", "text": "", "kids": "", "unit": ""}, 1)
 		await _until(func() -> bool: return demo.game_state == "play" and demo.game_moves.size() == 1)
-		_ok(demo.sf_played == before + 1 and demo.local_engine.last_play_nodes == LocalEngine.PROFILES[lvl][1], "Stockfish con el perfil de " + Bot.level_name(lvl))
+		_ok(demo.game_moves.size() == 1, "primera jugada de " + Bot.level_name(lvl))
+		if lvl in [5, 6, 0, 7, 8, 9]:
+			_ok(calls == previous_calls and demo.sf_played == before, "motor interno con Stockfish disponible en " + Bot.level_name(lvl))
+		else:
+			_ok(demo.sf_played == before + 1 and demo.local_engine.last_play_nodes == LocalEngine.PROFILES[lvl][1], "Stockfish con el perfil de " + Bot.level_name(lvl))
 
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)

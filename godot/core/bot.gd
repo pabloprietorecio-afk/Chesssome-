@@ -123,10 +123,11 @@ static func is_active_level(lvl: int) -> bool:
 	return lvl >= 0 and lvl < LEVELS.size() and not LEGACY_LEVEL_ALIASES.has(lvl)
 
 
-## En ajedrez clásico todos los niveles prefieren Stockfish. Los expertos lo requieren
-## para aparecer en el selector. El resto también funciona sin el complemento.
+## Muy fácil y Fácil conservan el motor propio incluso con Stockfish instalado.
+## El antiguo Fácil 4 se mantiene en partidas guardadas. Las nuevas ya usan Medio 1.
+## Desde Medio se prefiere Stockfish en ajedrez clásico, con respaldo local.
 static func uses_stockfish(lvl: int) -> bool:
-	return lvl >= 0 and lvl < LEVELS.size()
+	return lvl >= 0 and lvl < LEVELS.size() and group_of(lvl) >= 2
 
 
 ## Solo Experto usa los límites históricos por nodos o la fuerza máxima.
