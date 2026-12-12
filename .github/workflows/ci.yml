@@ -499,7 +499,7 @@ jobs:
           ls godot/addons
 
       # Anuncios entre actividades (core/ads.gd). El puente (core/ads_admob.gdtxt) solo se activa aquí, con el plugin
-      # instalado: sin él no compilaría. IDs: godot/data/ads.json (de prueba de Google hasta poner los de Pablo).
+      # instalado: sin él no compilaría. IDs: godot/data/ads.json (producción, sustituidos en depuración).
       - name: Plugin de anuncios (AdMob, Poing Studios; versión fija)
         run: |
           set -euo pipefail
@@ -516,7 +516,7 @@ jobs:
           APP_ID=$(python3 -c "import json;print(json.load(open('godot/data/ads.json'))['app_id'])")
           grep -q 'res://addons/youtube_cine/plugin.cfg")' godot/project.godot
           sed -i 's|"res://addons/youtube_cine/plugin.cfg")|"res://addons/youtube_cine/plugin.cfg", "res://addons/admob/plugin.cfg")|' godot/project.godot
-          printf '\n[admob]\n\ngeneral/android/app_id="%s"\n' "$APP_ID" >> godot/project.godot
+          printf '\n[admob]\n\ngeneral/android/app_id="%s"\nmediation/unity_ads=true\nmediation/meta=true\n' "$APP_ID" >> godot/project.godot
           tail -8 godot/project.godot
           if [ "$APP_ID" = "ca-app-pub-3940256099942544~3347511713" ]; then echo "::warning::Los anuncios usan los IDs de PRUEBA de Google (godot/data/ads.json). No publicar así: no generan ingresos."; fi
 
@@ -669,6 +669,7 @@ jobs:
           unzip -l $A | grep -iE "res/mipmap|res/drawable.*splash" | head -20 || true
           # Anuncios (plugin de Poing Studios): clases, ID de la app en el manifiesto y puente dentro del juego.
           if unzip -p $A 'classes*.dex' | grep -a -q "com/poingstudios/godot/admob"; then echo "OK AdMob dentro del APK"; else echo "FALTA AdMob en el APK"; exit 1; fi
+          python3 tools/check_mediation.py "$A"
           for f in "com.google.android.gms.ads.APPLICATION_ID" "org.godotengine.plugin.v2.PoingGodotAdMob"; do
             if grep -q "$f" build/avisos-log/manifiesto.txt; then echo "OK manifiesto: $f"; else echo "FALTA en el manifiesto: $f"; exit 1; fi
           done
@@ -761,6 +762,7 @@ jobs:
             grep -q "$f" build/aab-log/aab-contenido.txt && echo "OK $f" || { echo "FALTA $f en el AAB"; exit 1; }
           done
           unzip -p $B 'base/dex/*.dex' | grep -a -q "com/poingstudios/godot/admob" && echo "OK AdMob en el AAB" || { echo "FALTA AdMob en el AAB"; exit 1; }
+          python3 tools/check_mediation.py "$B"
           unzip -p $B 'base/dex/*.dex' | grep -a -q "com/pabloprieto/espera" && echo "OK EsperaOnline en el AAB" || { echo "FALTA EsperaOnline en el AAB"; exit 1; }
           unzip -p $B 'base/dex/*.dex' | grep -a -q "com/pabloprieto/pagos" && echo "OK PagosGoogle en el AAB" || { echo "FALTA PagosGoogle en el AAB"; exit 1; }
           unzip -p $B 'base/dex/*.dex' | grep -a -q "com/android/billingclient" && echo "OK Play Billing en el AAB" || { echo "FALTA Play Billing en el AAB"; exit 1; }

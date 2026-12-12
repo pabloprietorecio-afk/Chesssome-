@@ -25,7 +25,18 @@ func _init() -> void:
 	ads.tick(30.0)  # un salto (la app estuvo minimizada): solo cuenta 1 s
 	_ok(is_equal_approx(ads.active_s, 1.5), "el reloj de uso ignora los saltos largos")
 	_ok(not ads.maybe_show(false), "sin puente no sale nada")
-	# Los datos de la CI: IDs de prueba por defecto y reglas razonables.
+	ads.active_s = 539.0
+	_ok(not ads.should_prepare(), "no precargar intersticiales al inicio")
+	ads.active_s = 540.0
+	_ok(ads.should_prepare(), "precarga un minuto antes")
+	ads.shown = 1
+	ads.last_shown_s = 600.0
+	ads.active_s = 1019.0
+	_ok(not ads.should_prepare(), "no recargar justo después de mostrar")
+	ads.active_s = 1020.0
+	_ok(ads.should_prepare(), "precarga antes del siguiente intervalo")
+	ads.shown = 6
+	_ok(not ads.should_prepare(), "no precargar tras agotar el límite")
 	var cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Ads.CONFIG))
 	_ok(str(cfg["app_id"]).contains("~") and str(cfg["interstitial"]).contains("/"), "ads.json: app_id lleva ~ y el bloque, /")
 	_ok(int(cfg["first_s"]) >= 300 and int(cfg["gap_s"]) >= 300, "ads.json: pocos anuncios (≥5 min)")

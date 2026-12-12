@@ -21,6 +21,7 @@ var last_shown_s := -1.0
 var shown := 0
 var _bridge: RefCounted = null
 var _started := false
+var _next_check := 0.0
 
 
 ## ¿Toca enseñar un anuncio ahora? `blocked`: algo lo impide (Kids, online, cine, anuncio ya en pantalla…).
@@ -65,8 +66,18 @@ func start() -> void:
 
 
 ## Llamar cada fotograma con el tiempo de uso real (se ignoran saltos largos, p. ej. tras minimizar).
-func tick(delta: float) -> void:
+func should_prepare() -> bool:
+	if shown >= int(cfg.max_per_session):
+		return false
+	var due := float(cfg.first_s) if shown == 0 else last_shown_s + float(cfg.gap_s)
+	return active_s >= due - 60.0
+
+
+func tick(delta: float, blocked := false) -> void:
 	active_s += minf(delta, 1.0)
+	if _bridge != null and not blocked and active_s >= _next_check:
+		_next_check = active_s + 2.0
+		_bridge.call("prepare", should_prepare())
 
 
 ## Al abrir el inicio. Devuelve true si ha salido un anuncio.

@@ -9449,7 +9449,7 @@ func _process(delta: float) -> void:
 			game_clock[1 - game_color] = maxf(0.0, float(game_clock[1 - game_color]) - _blocked_bot_ms)
 			_show_clocks()
 		_blocked_bot_ms = 0.0
-	ads.tick(delta)
+	ads.tick(delta, kids)
 	_sync_keep_screen(delta)
 	if not film.is_empty():
 		_film_tick()
