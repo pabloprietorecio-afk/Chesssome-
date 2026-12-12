@@ -1,0 +1,91 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+libspeechd.so.2: cannot open shared object file: No such file or directory
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+SHOTS driver=X11 pantalla=(540, 1200) lienzo=(1080.0, 2400.0)
+SHOT 01_inicio  [33 s]
+TEXTURA arce (1024.0, 1024.0) formato=17 mipmaps=true
+SHOT 01_marmol  [38 s]
+SHOT 01_metal  [43 s]
+SHOT 01_ilustrado  [61 s]
+SHOT 01_madera_con_contorno  [65 s]
+SHOT 02_jaque_y_seleccion  [69 s]
+SHOT 03_flechas  [72 s]
+SHOT 04_cenital  [75 s]
+SHOT 05_girada  [77 s]
+SHOT 06_oscuro  [80 s]
+SHOT 07_negras  [84 s]
+SHOT 08_primer_plano  [86 s]
+SHOT 09_primer_plano_negras  [88 s]
+SHOT 09_primer_plano_marmol  [91 s]
+SHOT 09_primer_plano_metal  [94 s]
+SHOT 10_salto_del_caballo  [102 s]
+SHOT 11_captura  [107 s]
+SHOT 12_enroque  [119 s]
+SHOT 13_promocion  [124 s]
+SHOT 14_mate  [134 s]
+SHOT 15_mate_final  [141 s]
+SHOT 16_arrastre  [146 s]
+SHOT 17_fichas_madera  [156 s]
+SHOT 17_fichas_marmol  [160 s]
+SHOT 17_fichas_metal  [164 s]
+SHOT 17_fichas_ilustrado  [167 s]
+SHOT 17_fichas_jaque_y_seleccion  [170 s]
+SHOT 17_fichas_cenital  [172 s]
+SHOT 17_fichas_negras  [174 s]
+SHOT 18_fichas_de_cerca_madera  [177 s]
+SHOT 18_fichas_de_cerca_marmol  [179 s]
+SHOT 18_fichas_de_cerca_metal  [182 s]
+SHOT 18_fichas_de_cerca_ilustrado  [183 s]
+SHOT 18_fichas_de_cerca_oscuras  [185 s]
+SHOT 19_fichas_mate  [206 s]
+SHOT 19_fichas_mate_final  [214 s]
+SONIDOS avisos=["capture", "slide", "place", "fall"] grabaciones: arrastre=true posar=true captura=true jaque=true caida=true
+SHOT 18_simple_ilustrado  [216 s]
+SHOT 18_simple_madera  [218 s]
+SHOT 18_simple_cenital  [219 s]
+SHOT 19_mundo_reino  [219 s]
+SHOT 19_mundo_safari  [220 s]
+SHOT 19_mundo_espacio  [221 s]
+SHOT 19_mundo_piratas  [221 s]
+SHOT 19_mundo_dino  [222 s]
+SHOT 20_demo  [243 s]
+ICONOS 81 en el atlas, faltan=[] emblema=true
+DEMO pista de gestos visible=true botones=«Pista» «Un paso» «Solución» «Saltar»
+DEMO explicaciones=true puntos=1
+SHOT 20b_demo_fallo  [258 s]
+DEMO fallo=d2e3 titulo=«No es la mejor» fase=2 parcial=true interactivo=true
+DEMO fallo dice: Tu jugada, De3, amenaza mate con Dxe1# y ataca a la dama de e1. | Pero permite Dxe3, que captura tu dama de e3. En pocas jugadas pierdes la dama y un alfil a cambio de la torre. | La mejor era Dxe1#, que es jaque mate.
+SHOT 20c_demo_fallo_variante  [271 s]
+DEMO tras la variante: fase=2 interactivo=true
+SHOT 21_demo_pieza_tocada  [275 s]
+DEMO seleccionada=11 (esperada 11)
+SHOT 22_demo_bien  [277 s]
+DEMO titulo=«¡Resuelto!» paso=2
+SHOT 23_demo_sigue  [290 s]
+DEMO titulo=«¡Resuelto!» paso=2
+SHOT 24_demo_solucion  [319 s]
+DEMO titulo=«Juegan negras» izquierda=«Solución» derecha=«Saltar»
+SHOT 24b_demo_nivel_2  [324 s]
+SHOT 24c_demo_nivel_3  [329 s]
+SHOT 24d_demo_nivel_4  [334 s]
+DEMO nivel=4 flechas=0 alto de la tarjeta=412
+SHOT 24e_demo_nivel_4_final  [336 s]
+SHOT 24g_demo_y_si_juego  [339 s]
+SHOT 24h_demo_y_si_juego_jugada  [352 s]
+DEMO y si juego d2e3: titulo=«No es la mejor» interactivo=true
+SHOT 24i_demo_pregunta_a_una_ia  [355 s]
+DEMO texto para la IA: 901 caracteres, empieza «Estoy aprendiendo ajedrez y tengo una duda sobre esta posici»
+DEMO lichess=https://lichess.org/analysis/6k1/p4pp1/2R2b1p/1P6/P7/3b4/3q1PPP/4Q1K1%20b%20-%20-%200%2037
+SHOT 25_demo_opciones  [361 s]
+SHOT 26_demo_opciones_oscuro  [365 s]
+SHOT 27_demo_oscuro  [367 s]
+SHOT 28_demo_oscuro_picado  [375 s]
+SHOT 29_demo_repetido  [393 s]
+DEMO titulo=«La solución» paso=2 problema=0
+SHOT 30_demo_ampliado  [409 s]
+DEMO ampliado zoom=1.88 desplazamiento=(-0.001215, 0.011288)
+SHOT 31_demo_desplazado  [415 s]
+DEMO desplazado zoom=1.88 desplazamiento=(-1.028388, 0.485368) seleccionada=-1
+SHOT 32_demo_entero_otra_vez  [423 s]
+DEMO entero zoom=1.00 desplazamiento=(0.0, -0.0) picado=false
