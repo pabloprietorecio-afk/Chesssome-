@@ -88,6 +88,8 @@ func _init_ads() -> void:
 			print("AdMob adapter ", key, " state=", status.adapter_status_map[key].initialization_state)
 		var consent := UserMessagingPlatform.consent_information.get_consent_status()
 		_can_request = consent in [ConsentInformation.ConsentStatus.OBTAINED, ConsentInformation.ConsentStatus.NOT_REQUIRED]
+	# UMP comunica el consentimiento a AppLovin. Evitar la venta de datos por defecto.
+	AppLovin.set_do_not_sell(true)
 	MobileAds.initialize(listener)
 
 

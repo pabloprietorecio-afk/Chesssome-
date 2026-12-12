@@ -20,4 +20,4 @@
 
 ## Validación de mediación
 
-El exportador de Poing activa Unity Ads y Meta Audience Network. La CI verifica los adaptadores en ambos paquetes con `tools/check_mediation.py`. En AdMob hay que vincular cada bloque con sus ubicaciones de puja y revisar los proveedores del consentimiento. En un dispositivo de prueba registrado, verificar cada red con el inspector de anuncios y comprobar que el tutor solo obtiene crédito con la respuesta firmada. Los bloques de demostración del APK de depuración no ejercitan las pujas de producción.
+El exportador de Poing activa AppLovin, Unity Ads y Meta Audience Network. La CI verifica los adaptadores en ambos paquetes con `tools/check_mediation.py`. En AdMob hay que vincular cada bloque con sus ubicaciones de puja y revisar los proveedores del consentimiento. En un dispositivo de prueba registrado, verificar cada red con el inspector de anuncios y comprobar que el tutor solo obtiene crédito con la respuesta firmada. Los bloques de demostración del APK de depuración no ejercitan las pujas de producción.
