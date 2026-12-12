@@ -20,4 +20,10 @@
 
 ## Validación de mediación
 
-El exportador de Poing activa Mintegral, AppLovin, Unity Ads y Meta Audience Network. La CI verifica los adaptadores en ambos paquetes con `tools/check_mediation.py`. En AdMob hay que vincular cada bloque con sus ubicaciones de puja y revisar los proveedores del consentimiento. En un dispositivo de prueba registrado, verificar cada red con el inspector de anuncios y comprobar que el tutor solo obtiene crédito con la respuesta firmada. Los bloques de demostración del APK de depuración no ejercitan las pujas de producción.
+El exportador de Poing activa Liftoff Monetize (Vungle), Pangle, Mintegral, AppLovin, Unity Ads y Meta Audience Network. La CI verifica los adaptadores en ambos paquetes con `tools/check_mediation.py`. En AdMob hay que vincular cada bloque con sus ubicaciones de puja y revisar los proveedores del consentimiento. En un dispositivo de prueba registrado, verificar cada red con el inspector de anuncios y comprobar que el tutor solo obtiene crédito con la respuesta firmada. Los bloques de demostración del APK de depuración no ejercitan las pujas de producción.
+
+## Liftoff y Pangle en Android
+
+Los ajustes de exportación son `mediation/vungle` y `mediation/pangle`. Antes de inicializar AdMob, el puente Android aplica las restricciones de privacidad de las dos redes. Se conserva el flujo UMP. Kids permanece sin anuncios.
+
+Para cada red, usar ubicaciones independientes para `intersticial_actividades` (intersticial), `campeonato_y_retos` y `tutor_pregunta_extra` (bonificados). Verificar los vendedores de app-ads.txt, los territorios admitidos por cada cuenta y las declaraciones de datos antes del despliegue. Comprobar con el inspector de anuncios en un dispositivo de prueba que cada adaptador se inicializa y que se concede una única recompensa por vídeo completado.

@@ -77,6 +77,13 @@ func _init_ads() -> void:
 		return
 	if _initializing:
 		return
+	# Solo en Android y tras UMP. No inicializar anuncios si falta el puente.
+	if OS.get_name() == "Android":
+		var privacy = JavaClassWrapper.wrap("com.pabloprieto.ads.AdPrivacy")
+		if privacy == null or not privacy.applyRestrictions():
+			_can_request = false
+			push_error("No se pudieron aplicar los ajustes de privacidad de los anuncios")
+			return
 	_initializing = true
 	var listener := OnInitializationCompleteListener.new()
 	listener.on_initialization_complete = func(status: InitializationStatus) -> void:

@@ -5,6 +5,11 @@ import sys
 import zipfile
 
 missing = {
+    b"Lcom/pabloprieto/ads/AdPrivacy;",
+    b"Lcom/google/ads/mediation/vungle/VungleMediationAdapter;",
+    b"Lcom/vungle/ads/VunglePrivacySettings;",
+    b"Lcom/google/ads/mediation/pangle/PangleMediationAdapter;",
+    b"Lcom/bytedance/sdk/openadsdk/api/init/PAGConfig;",
     b"Lcom/google/ads/mediation/mintegral/MintegralMediationAdapter;",
     b"Lcom/mbridge/msdk/out/MBridgeSDKFactory;",
     b"Lcom/google/ads/mediation/applovin/AppLovinMediationAdapter;",
@@ -38,4 +43,4 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
             missing.difference_update(defined_classes(dex))
 if missing:
     sys.exit(f"Faltan clases de mediación: {sorted(missing)}")
-print("OK Mintegral, AppLovin, Unity Ads y Meta Audience Network con sus adaptadores")
+print("OK Liftoff, Pangle, Mintegral, AppLovin, Unity Ads y Meta Audience Network con sus adaptadores")
