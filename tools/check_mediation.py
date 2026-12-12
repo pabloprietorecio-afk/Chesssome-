@@ -6,7 +6,7 @@ import zipfile
 
 missing = {
     b"Lcom/google/ads/mediation/mintegral/MintegralMediationAdapter;",
-    b"Lcom/mbridge/msdk/MBridgeSDKFactory;",
+    b"Lcom/mbridge/msdk/out/MBridgeSDKFactory;",
     b"Lcom/google/ads/mediation/applovin/AppLovinMediationAdapter;",
     b"Lcom/applovin/sdk/AppLovinSdk;",
     b"Lcom/google/ads/mediation/unity/UnityMediationAdapter;",
