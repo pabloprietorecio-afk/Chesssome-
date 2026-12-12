@@ -178,8 +178,6 @@ jobs:
       - name: Importar el proyecto
         run: |
           ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import 2>&1 | tee import.log | tail -15 || true
-          timeout 45 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s "$GITHUB_WORKSPACE/tools/test_ads_bridge.gd" 2>&1 | tee bridge.log
-          grep -q 'DEBUG IDs + consent OK' bridge.log || exit 1
 
       - name: Pruebas del ajuste estadístico de calibración
         run: python3 -m unittest discover -s tools/calibrar -p 'test_*.py'
@@ -608,6 +606,8 @@ jobs:
       - name: Importar el proyecto
         run: |
           ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot --import 2>&1 | tee import.log | tail -15 || true
+          timeout 45 ~/godot-dl/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --path godot -s "$GITHUB_WORKSPACE/tools/test_ads_bridge.gd" 2>&1 | tee bridge.log
+          grep -q 'DEBUG IDs + consent OK' bridge.log || exit 1
 
       # Las dependencias de Gradle se guardan entre ejecuciones: Maven Central limita las descargas (429).
       - name: Caché de Gradle
