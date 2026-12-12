@@ -351,6 +351,10 @@ var time_cap := 0.0
 var clock_left := 0.0
 ## Sin ruido ni jugadas al azar: para las pistas, que deben ser la mejor jugada que encuentra, no un error humano.
 var exact := false
+## Posiciones ya vistas en la partida (clave de Chess.position_key → veces), para no regalar tablas por triple
+## repetición yendo ganando o igualado. Lo pone quien lleva la partida (demo.gd, desde game_history); vacío en
+## pistas, calibración y variantes, donde no se filtra nada. War Chess ya filtra en sus jugadas legales.
+var seen_positions := {}
 var rng := RandomNumberGenerator.new()
 var nodes := 0
 ## Lo que pasó en la última decisión (pruebas, auditoría y diagnóstico): profundidad acabada, si fue un despiste,
@@ -437,13 +441,30 @@ func choose(pos: Chess) -> int:
 		elif c.is_checkmate():
 			last = {"depth": 1, "mate": true}
 			return m
+	# Anti-repetición (prototipo híbrido, 12 dic 2026): sin historial, con ventaja enorme todas las jugadas
+	# parecen igual de ganadoras y el ruido cerraba el ciclo hasta la triple repetición (Medio 1, +13, tablas).
+	# La jugada que repite por tercera vez se excluye si no se va perdiendo claramente (si se pierde, las tablas
+	# salvan y se permite); repetir por segunda vez yendo ganando se penaliza en el ruido. El mate en una, arriba,
+	# manda siempre. En War Chess las legales ya vienen filtradas y en peones no hay tablas por repetición.
+	if not exact and variant != "peones" and not (pos is WarChess) and not seen_positions.is_empty():
+		var eval_now := evaluate(pos)
+		var kept := PackedInt32Array()
+		for m in moves:
+			var seen_count := int(seen_positions.get(pos.after(m).position_key(), 0))
+			if seen_count >= 2 and eval_now > -150 and moves.size() > 1:
+				continue
+			kept.append(m)
+			if seen_count == 1 and eval_now > 0:
+				_noise[m] = int(_noise[m]) - 150
+		if not kept.is_empty():
+			moves = kept
 	# Libro breve en los niveles de iniciación; repertorio completo desde Medio.
 	# Solo partidas clásicas, nunca pistas ni posiciones de variantes.
 	if not exact and not uses_stockfish(level) and variant != "peones" and not (pos is WarChess):
 		var group := group_of(level)
 		var book_turns := 1 if group == 0 else (3 if group == 1 else 5)
 		if pos.full <= book_turns:
-			var opening := opening_candidates(pos)
+			var opening := opening_candidates(pos).filter(func(m: int) -> bool: return moves.has(m))
 			if not opening.is_empty():
 				var pick := int(opening[rng.randi_range(0, opening.size() - 1)])
 				last = {"opening": true, "depth": 0, "moves": moves.size(), "nodes": 0, "ms": Time.get_ticks_msec() - start}
@@ -592,7 +613,7 @@ static func _capture_gain(pos: Chess, m: int) -> int:
 ## Balance conservador: nuestra jugada, la captura rival más dañina y nuestra mejor
 ## recaptura legal en esa casilla. No cuenta promesas posicionales ni capturas ilegales.
 ## No pretende ser una búsqueda completa de intercambios (SEE).
-func _immediate_material(pos: Chess, m: int) -> int:
+static func _immediate_material(pos: Chess, m: int) -> int:
 	var child := pos.after(m)
 	var worst := 0
 	for reply in child.legal_moves():
@@ -606,6 +627,11 @@ func _immediate_material(pos: Chess, m: int) -> int:
 				recapture = maxi(recapture, _capture_gain(after_reply, response))
 		worst = maxi(worst, gain - recapture)
 	return _capture_gain(pos, m) - worst
+
+
+## El balance material inmediato de una jugada (para los filtros del rival híbrido, core/hybrid_rival.gd).
+static func immediate_material(pos: Chess, m: int) -> int:
+	return _immediate_material(pos, m)
 
 
 ## Mantener las candidatas tácticamente admisibles sin regalar una pieza por un peón.

@@ -9283,10 +9283,39 @@ func _game_bot_turn() -> void:
 		# Navegador: el nivel acaba siempre su profundidad (si no, en un móvil lento juega mucho peor de lo medido).
 		game_bot.reach_depth = int(Bot.LEVELS[game_bot.level]["depth"])
 	var started := Time.get_ticks_msec()
+	# El historial llega al rival (prototipo híbrido): sin él, con ventaja enorme el bot interno cerraba el
+	# ciclo hasta la triple repetición y regalaba las tablas. War Chess ya lo usa en sus jugadas legales.
+	game_bot.seen_positions = WarChess.count_positions(game_history)
 	if Bot.uses_stockfish(game_bot.level) and str(game.get("variant", "")) == "" and local_engine.available():
 		_game_sf_turn(pos, my_run, started)
 		return
+	# Híbrido desde «Medio 1»: Stockfish con candidatas y elección propia (core/hybrid_rival.gd). Sin
+	# Stockfish o en variantes, el rival interno de siempre (con el historial ya puesto).
+	if HybridRival.applies(game_bot.level) and str(game.get("variant", "")) == "" and not (pos is WarChess) \
+			and not kids and local_engine.available():
+		_game_hybrid_turn(pos, my_run, started)
+		return
 	_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
+
+
+## Rival híbrido (Medio 1 a Muy difícil con Stockfish): candidatas de Stockfish y elección con reglas
+## propias (core/hybrid_rival.gd), con el historial de la partida para no repetir por tercera vez yendo
+## ganando. Si el motor no contesta con una jugada válida, juega el rival interno y queda apuntado.
+func _game_hybrid_turn(pos: Chess, my_run: int, started: int) -> void:
+	var ms := int(float(Bot.LEVELS[game_bot.level]["think"]) * 1000.0)
+	if game_clocked:
+		ms = mini(ms, int(maxf(0.2, game_clock[1 - game_color] / 1000.0 / 30.0 + game_inc_ms / 1000.0 * 0.8) * 1000.0))
+	var seen := WarChess.count_positions(game_history)
+	var uci := await HybridRival.new().choose(local_engine, game_bot, pos, seen, maxi(100, ms))
+	if my_run != run_id or mode != "game":
+		return
+	var m := pos.find_uci(uci)
+	if m < 0:
+		hybrid_failed += 1
+		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
+		return
+	hybrid_played += 1
+	_game_bot_done(pos, m, my_run, started)
 
 
 ## Comprobación a la vista del rival «Experto» (Pablo, 3 dic: «ya dudo de que el nivel experto lo sea de verdad. Y no
@@ -9294,6 +9323,10 @@ func _game_bot_turn() -> void:
 ## el rival de la app, y antes no había forma de saberlo). Se ve al pie de Opciones, junto a la versión.
 var sf_played := 0
 var sf_failed := 0
+## Jugadas del rival híbrido (Medio 1 en adelante con Stockfish) contestadas por el híbrido y caídas al
+## rival interno por fallo del motor. Diagnóstico del prototipo; no se enseña al jugador.
+var hybrid_played := 0
+var hybrid_failed := 0
 ## Jugadas que llevaba la partida cuando «Experto» hizo su última jugada de remate (−10: no está rematando).
 var _sf_finish_at := -10
 
@@ -9346,6 +9379,12 @@ func _game_sf_turn(pos: Chess, my_run: int, started: int) -> void:
 	var m := pos.find_uci(uci)
 	if m < 0:
 		sf_failed += 1
+		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
+		return
+	# Stockfish recibe solo el FEN, sin historial: si su jugada repitiera la posición por tercera vez sin ir
+	# perdiendo claramente, decide el rival interno, que sí lleva el historial puesto y la excluye.
+	var sf_cp := local_engine.last_play_cp if nodes == 0 else local_engine.last_cut_cp
+	if int(game_bot.seen_positions.get(pos.after(m).position_key(), 0)) >= 2 and sf_cp > HybridRival.LOSING_CP:
 		_game_thread = _spawn(_game_think.bind(game_bot, pos, my_run, started), true)
 		return
 	sf_played += 1

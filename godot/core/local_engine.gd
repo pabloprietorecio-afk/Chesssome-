@@ -24,6 +24,9 @@ var last_cut_cp := 0
 var last_play_cp := 0
 ## La última jugada de play_cut() fue de remate (a toda fuerza): se ve al pie de Opciones como «n=max».
 var last_finished := false
+## Pruebas y diagnóstico: nodos y MultiPV de la última jugada híbrida pedida con play_multi().
+var last_multi_nodes := -1
+var last_multi_pv := -1
 
 const MATE_CP := 100000
 ## El remate de «Experto» 1 a 3 (3 dic 2026, docs/errores-rival.md). Con el cálculo cortado y la memoria vacía,
@@ -132,6 +135,62 @@ func play_nodes(fen: String, millis: int, nodes: int) -> String:
 			last_nodes_used = int(part.substr(6))
 	last_cut_cp = score_of(raw)
 	return _move_of(raw)
+
+
+## Candidatas del rival híbrido (core/hybrid_rival.gd): Stockfish a toda fuerza, cálculo cortado en `nodes`
+## posiciones y `multipv` jugadas candidatas con su valoración desde el bando que mueve, de mejor a peor:
+## [{"move": UCI, "cp": int, "mate": int}, …] (mate 0 si no hay mate; cp 0 si la valoración es de mate).
+## [] si no hay motor, falla o el complemento es antiguo y no sabe MultiPV (entonces juega el rival interno).
+func play_multi(fen: String, millis: int, nodes: int, multipv: int) -> Array:
+	last_multi_nodes = nodes
+	last_multi_pv = multipv
+	var raw := ""
+	if fake.is_valid():
+		await get_tree().process_frame
+		raw = str(fake.call(fen, millis))
+	else:
+		var p := _plugin()
+		if p == null or not p.has_method("play_multi"):
+			return []
+		_next += 1
+		var id := _next
+		p.call("play_multi", id, fen, millis, nodes, multipv)
+		while not _results.has(id):
+			await _arrived
+		raw = _results[id]
+		_results.erase(id)
+	return parse_candidates(raw)
+
+
+## «…;cand=e2e4:35,d2d4:28,g1f3:m2,h2h3:m-4» → candidatas de mejor a peor, sin duplicadas (con el corte por
+## nodos, la última iteración puede quedar a medias y repetir una jugada de la anterior con otro valor).
+## Sin campo cand (complemento antiguo): [].
+static func parse_candidates(raw: String) -> Array:
+	var out: Array = []
+	for part in raw.split(";", false):
+		if not part.begins_with("cand="):
+			continue
+		for item in part.substr(5).split(",", false):
+			var bits := item.split(":", false)
+			if bits.size() != 2 or bits[0].length() < 4:
+				continue
+			var cand := {"move": bits[0], "cp": 0, "mate": 0}
+			if bits[1].begins_with("m") and bits[1].substr(1).is_valid_int():
+				cand["mate"] = int(bits[1].substr(1))
+			elif bits[1].is_valid_int():
+				cand["cp"] = int(bits[1])
+			else:
+				continue
+			out.append(cand)
+	var by_move := {}
+	for cand: Dictionary in out:
+		var prev: Dictionary = by_move.get(str(cand["move"]), {})
+		if prev.is_empty() or HybridRival.candidate_cp(cand) > HybridRival.candidate_cp(prev):
+			by_move[str(cand["move"])] = cand
+	out = by_move.values()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return HybridRival.candidate_cp(a) > HybridRival.candidate_cp(b))
+	return out
 
 
 ## Jugada de «Experto» 1 a 3: cortada por nodos y, con la partida ya ganada, de remate (ver WON_CP). `finishing` dice

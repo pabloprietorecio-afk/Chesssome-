@@ -109,6 +109,12 @@ func fen() -> String:
 	return "%s %s %d %d" % [fen_core(), sq_name(ep) if ep >= 0 else "-", half, full]
 
 
+## Clave de repetición: colocación, turno, enroques y al paso (los cuatro primeros campos del FEN).
+## WarChess la amplía con los blindajes.
+func position_key() -> String:
+	return "%s %s" % [fen_core(), sq_name(ep) if ep >= 0 else "-"]
+
+
 static func sq_name(s: int) -> String:
 	return "abcdefgh"[s & 7] + str((s >> 3) + 1)
 

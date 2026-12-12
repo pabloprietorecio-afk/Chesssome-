@@ -13,6 +13,8 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -70,7 +72,7 @@ public class MotorStockfish extends GodotPlugin {
 		worker.execute(() -> {
 			String result;
 			try {
-				result = run(fen, millis, 0, 0);
+				result = run(fen, millis, 0, 0, 1);
 			} catch (Exception e) {
 				shutdown();
 				result = "error=" + e.getClass().getSimpleName();
@@ -91,7 +93,7 @@ public class MotorStockfish extends GodotPlugin {
 		worker.execute(() -> {
 			String result;
 			try {
-				result = run(fen, millis, elo, 0);
+				result = run(fen, millis, elo, 0, 1);
 			} catch (Exception e) {
 				shutdown();
 				result = "error=" + e.getClass().getSimpleName();
@@ -112,7 +114,27 @@ public class MotorStockfish extends GodotPlugin {
 		worker.execute(() -> {
 			String result;
 			try {
-				result = run(fen, millis, 0, Math.max(1, nodes));
+				result = run(fen, millis, 0, Math.max(1, nodes), 1);
+			} catch (Exception e) {
+				shutdown();
+				result = "error=" + e.getClass().getSimpleName();
+			}
+			final String r = result;
+			runOnRenderThread(() -> emitSignal("analisis", id, r));
+		});
+	}
+
+	/**
+	 * Rival híbrido (core/hybrid_rival.gd): a toda fuerza, cortado en `nodes` posiciones y con `multipv`
+	 * jugadas candidatas. Llega por la misma señal, con un campo más: cand=e2e4:35,d2d4:28,g1f3:m2
+	 * (valoraciones desde el bando que mueve; mN = mate en N, m-N = le dan mate en N).
+	 */
+	@UsedByGodot
+	public void play_multi(final int id, final String fen, final int millis, final int nodes, final int multipv) {
+		worker.execute(() -> {
+			String result;
+			try {
+				result = run(fen, millis, 0, Math.max(1, nodes), Math.max(1, Math.min(32, multipv)));
 			} catch (Exception e) {
 				shutdown();
 				result = "error=" + e.getClass().getSimpleName();
@@ -154,7 +176,7 @@ public class MotorStockfish extends GodotPlugin {
 		waitFor("readyok");
 	}
 
-	private String run(String fen, int millis, int elo, int nodes) throws Exception {
+	private String run(String fen, int millis, int elo, int nodes, int multipv) throws Exception {
 		if (process == null || !process.isAlive()) start();
 		// El análisis (tutor, pistas) siempre a toda fuerza; el rival, con su Elo o con su límite de nodos.
 		if (elo > 0) {
@@ -178,16 +200,22 @@ public class MotorStockfish extends GodotPlugin {
 			send("isready");
 			waitFor("readyok");
 		}
+		// MultiPV solo para el híbrido; el resto (análisis, Experto) siempre a 1 para no contaminarlo.
+		send("setoption name MultiPV value " + Math.max(1, Math.min(32, multipv)));
 		send("position fen " + fen);
 		int ms = Math.max(50, Math.min(millis, 5000));
 		send(nodes > 0 ? "go nodes " + nodes + " movetime " + ms : "go movetime " + ms);
 		String last = "";
+		Map<Integer, String> lines = new TreeMap<>();
 		String line;
 		while ((line = out.readLine()) != null) {
 			if (line.startsWith("info ") && line.contains(" pv ") && line.contains(" score ") && !line.contains(" upperbound") && !line.contains(" lowerbound")) {
 				last = line;
+				lines.put(depthOf(line) * 100 + multipvIndex(line), line);
 			} else if (line.startsWith("bestmove")) {
-				return parse(last, line);
+				String raw = parse(last, line);
+				if (multipv > 1) raw += ";cand=" + candidatesOf(lines, multipv);
+				return raw;
 			}
 		}
 		throw new IllegalStateException("motor cerrado");
@@ -212,6 +240,77 @@ public class MotorStockfish extends GodotPlugin {
 			}
 		}
 		return r.toString();
+	}
+
+	/** Profundidad de una línea info (0 si no la trae). */
+	private static int depthOf(String line) {
+		String[] t = line.split(" ");
+		for (int i = 0; i + 1 < t.length; i++) {
+			if (t[i].equals("depth")) {
+				try {
+					return Integer.parseInt(t[i + 1]);
+				} catch (NumberFormatException e) {
+					return 0;
+				}
+			}
+		}
+		return 0;
+	}
+
+	/** Índice MultiPV de una línea info (1 si no lo trae). */
+	private static int multipvIndex(String line) {
+		String[] t = line.split(" ");
+		for (int i = 0; i + 1 < t.length; i++) {
+			if (t[i].equals("multipv")) {
+				try {
+					return Integer.parseInt(t[i + 1]);
+				} catch (NumberFormatException e) {
+					return 1;
+				}
+			}
+		}
+		return 1;
+	}
+
+	/**
+	 * «e2e4:35,d2d4:28,g1f3:m2» desde las líneas info de cada variante, en orden MultiPV. Solo valen las de
+	 * una misma profundidad (la mayor completa; si el corte por nodos dejó la última a medias, la anterior):
+	 * mezclando profundidades salen jugadas duplicadas con valores distintos.
+	 */
+	private static String candidatesOf(Map<Integer, String> lines, int multipv) {
+		Map<Integer, Map<Integer, String>> byDepth = new TreeMap<>();
+		for (Map.Entry<Integer, String> e : lines.entrySet()) {
+			byDepth.computeIfAbsent(depthOf(e.getValue()), d -> new TreeMap<>()).put(e.getKey(), e.getValue());
+		}
+		Map<Integer, String> chosen = null;
+		for (Map<Integer, String> group : byDepth.values()) {
+			if (multipv <= 0 || group.size() >= multipv) chosen = group;
+		}
+		if (chosen == null && !byDepth.isEmpty()) {
+			chosen = byDepth.get(byDepth.keySet().stream().max(Integer::compareTo).orElse(0));
+		}
+		StringBuilder out = new StringBuilder();
+		if (chosen == null) return "";
+		Set<String> seenMoves = new HashSet<>();
+		for (String info : chosen.values()) {
+			String[] t = info.split(" ");
+			String score = "";
+			String move = "";
+			for (int i = 0; i < t.length; i++) {
+				if (t[i].equals("score") && i + 2 < t.length) {
+					score = t[i + 1].equals("mate") ? "m" + t[i + 2] : t[i + 2];
+				}
+				if (t[i].equals("pv") && i + 1 < t.length) {
+					move = t[i + 1];
+					break;
+				}
+			}
+			if (move.length() >= 4 && !score.isEmpty() && seenMoves.add(move)) {
+				if (out.length() > 0) out.append(",");
+				out.append(move).append(":").append(score);
+			}
+		}
+		return out.toString();
 	}
 
 	/**

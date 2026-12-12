@@ -47,16 +47,21 @@ func available() -> bool:
 
 
 func analyze(id: int, fen: String, millis: int) -> void:
-	_push([id, fen, millis, 0, 0])
+	_push([id, fen, millis, 0, 0, 1])
 
 
 func play(id: int, fen: String, millis: int, elo: int) -> void:
-	_push([id, fen, millis, elo, 0])
+	_push([id, fen, millis, elo, 0, 1])
 
 
 ## A toda fuerza, con el cálculo cortado en `nodes` posiciones (y `millis` ms como mucho): igual que en Android.
 func play_nodes(id: int, fen: String, millis: int, nodes: int) -> void:
-	_push([id, fen, millis, 0, maxi(1, nodes)])
+	_push([id, fen, millis, 0, maxi(1, nodes), 1])
+
+
+## Rival híbrido: a toda fuerza, cortado en `nodes` y con `multipv` candidatas (core/hybrid_rival.gd).
+func play_multi(id: int, fen: String, millis: int, nodes: int, multipv: int) -> void:
+	_push([id, fen, millis, 0, maxi(1, nodes), clampi(multipv, 1, 32)])
 
 
 func _push(job: Array) -> void:
@@ -97,7 +102,7 @@ func _loop() -> void:
 		_mutex.unlock()
 		if job.is_empty():
 			continue
-		var raw := _run(str(job[1]), int(job[2]), int(job[3]), int(job[4]))
+		var raw := _run(str(job[1]), int(job[2]), int(job[3]), int(job[4]), int(job[5]))
 		if raw == "":
 			_shutdown()
 			raw = "error=motor"
@@ -150,7 +155,7 @@ func _wait(prefix: String) -> String:
 
 
 ## «move=e2e4;depth=20;cp=35;nodes=812345;pv=e2e4,e7e5», como el complemento de Android ("" si falla).
-func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
+func _run(fen: String, millis: int, elo: int, nodes: int = 0, multipv: int = 1) -> String:
 	if _pipe == null or not OS.is_process_running(_pid):
 		if not _start():
 			return ""
@@ -175,12 +180,14 @@ func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
 		_send("isready")
 		if _wait("readyok") == "":
 			return ""
+	_send("setoption name MultiPV value %d" % clampi(multipv, 1, 32))
 	_send("position fen " + fen)
 	if nodes > 0:
 		_send("go nodes %d movetime %d" % [nodes, clampi(millis, 50, 5000)])
 	else:
 		_send("go movetime %d" % clampi(millis, 50, 5000))
 	var last := ""
+	var lines := {}
 	var until := Time.get_ticks_msec() + 20000
 	while Time.get_ticks_msec() < until and not _quit:
 		var line := _pipe.get_line().strip_edges()
@@ -191,8 +198,12 @@ func _run(fen: String, millis: int, elo: int, nodes: int = 0) -> String:
 			continue
 		if line.begins_with("info ") and line.contains(" pv ") and line.contains(" score ") and not line.contains(" upperbound") and not line.contains(" lowerbound"):
 			last = line
+			lines[depth_of(line) * 100 + multipv_index(line)] = line
 		elif line.begins_with("bestmove"):
-			return parse(last, line)
+			var raw := parse(last, line)
+			if multipv > 1:
+				raw += ";cand=" + candidates_of(lines, multipv)
+			return raw
 	return ""
 
 
@@ -211,3 +222,59 @@ static func parse(info: String, best: String) -> String:
 			r += ";pv=" + ",".join(t.slice(i + 1))
 			break
 	return r
+
+
+## Profundidad de una línea info (0 si no la trae).
+static func depth_of(line: String) -> int:
+	var t := line.split(" ", false)
+	for i in t.size():
+		if t[i] == "depth" and i + 1 < t.size() and t[i + 1].is_valid_int():
+			return int(t[i + 1])
+	return 0
+
+
+## Índice MultiPV de una línea info (1 si no lo trae: búsqueda de una sola variante).
+static func multipv_index(line: String) -> int:
+	var t := line.split(" ", false)
+	for i in t.size():
+		if t[i] == "multipv" and i + 1 < t.size() and t[i + 1].is_valid_int():
+			return int(t[i + 1])
+	return 1
+
+
+## «e2e4:35,d2d4:28,g1f3:m2» desde las líneas info de cada variante, en orden MultiPV. Solo valen las de
+## una misma profundidad (la mayor completa; si el corte por nodos dejó la última a medias, la anterior):
+## mezclando profundidades salen jugadas duplicadas con valores distintos.
+static func candidates_of(lines: Dictionary, multipv: int = 0) -> String:
+	var by_depth := {}
+	for k: int in lines:
+		var depth := depth_of(str(lines[k]))
+		if not by_depth.has(depth):
+			by_depth[depth] = {}
+		by_depth[depth][k] = lines[k]
+	var depths: Array = by_depth.keys()
+	depths.sort()
+	var chosen: Dictionary = {}
+	for depth: int in depths:
+		if multipv <= 0 or (by_depth[depth] as Dictionary).size() >= multipv:
+			chosen = by_depth[depth]
+	if chosen.is_empty() and not depths.is_empty():
+		chosen = by_depth[depths[-1]]
+	var keys: Array = chosen.keys()
+	keys.sort()
+	var out: Array = []
+	var seen_moves := {}
+	for k: int in keys:
+		var t := str(chosen[k]).split(" ", false)
+		var score := ""
+		var move := ""
+		for i in t.size():
+			if t[i] == "score" and i + 2 < t.size():
+				score = ("m" + t[i + 2]) if t[i + 1] == "mate" else t[i + 2]
+			if t[i] == "pv" and i + 1 < t.size():
+				move = t[i + 1]
+				break
+		if move.length() >= 4 and score != "" and not seen_moves.has(move):
+			seen_moves[move] = true
+			out.append(move + ":" + score)
+	return ",".join(out)
