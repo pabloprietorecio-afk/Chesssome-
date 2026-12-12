@@ -226,9 +226,14 @@ func _transcribe(audio: String) -> void:
 		var req := HTTPRequest.new()
 		req.timeout = 25.0
 		add_child(req)
-		var err := req.request(server_url, PackedStringArray(["content-type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify({"audio": audio, "language": _lang.left(2)}))
+		var err := req.request(server_url, PackedStringArray(["content-type: application/json"]), HTTPClient.METHOD_POST, JSON.stringify({"cuenta": Premium.account_id(), "audio": audio, "language": _lang.left(2)}))
 		if err == OK:
 			var r: Array = await req.request_completed
+			if int(r[1]) == 429 and gen == _rec_gen:
+				req.queue_free()
+				_set_listening(false)
+				failed.emit(429)
+				return
 			if int(r[0]) == HTTPRequest.RESULT_SUCCESS and int(r[1]) == 200:
 				var data: Variant = JSON.parse_string((r[3] as PackedByteArray).get_string_from_utf8())
 				if data is Dictionary:

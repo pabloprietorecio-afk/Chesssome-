@@ -380,7 +380,7 @@ test("con Stockfish en el móvil: usa sus análisis; una chapa mala se confirma 
 import { assist, cleanAction, TOOLS, trimSay } from "./src/assistant.js";
 
 test("asistente: acciones válidas; jugada solo si es legal; nombres o valores raros, fuera", async () => {
-  const state = { pantalla: "partida", legal: ["e4=e2e4", "Cf3=g1f3"] };
+  const state = { acciones_v2:true, pantalla: "partida", legal: ["e4=e2e4", "Cf3=g1f3"] };
   assert.deepEqual(cleanAction("mover", { uci: "e2e4" }, state), { name: "mover", input: { uci: "e2e4" } });
   assert.equal(cleanAction("mover", { uci: "e2e5" }, state), null);
   assert.equal(cleanAction("cambiar_material", { material: "oro" }, state), null);
@@ -895,4 +895,44 @@ test("Stockfish propio (MOTOR): se usa antes que chess-api.com y, si falla, se p
   assert.equal(raw.verdict, "best");
   assert.ok(api >= 1, "se pasa a chess-api.com");
   assert.ok(raw.raw.some((x) => String(x?.error || "").startsWith("motor:")), "y queda apuntado que el propio falló");
+});
+
+import { limited, meter, paid } from "./src/limits.js";
+import { announce } from "./src/rivals.js";
+
+test("avisos y asistente: filtros, duración, permisos y juego limpio",async()=>{
+  for (const bad of [{mode:3},{start:24},{end:2.5},{rhythm:"-1+2"},{gap:1}]) {
+    assert.equal(cleanAction("avisos_online",{activo:true,...bad},{}),null);
+  }
+  assert.ok(cleanAction("avisos_online",{activo:true,mode:1,rhythm:"10+5",start:20,end:2},{}));
+  assert.equal(cleanAction("mover",{uci:"e2e4"},{partida:{online:true},legal:["e4=e2e4"]}),null);
+  await assert.rejects(announce({id:"../",token:"x"},{}),e=>e.status===400);
+});
+
+test("límites por cuenta, dictado separado y devolución al fallar",async()=>{
+  const env = {CUENTAS:fakeCuentas()};
+  const cuenta="a".repeat(32);
+  const run = (kind="assistant", fn=async()=>({})) => limited(env,{cuenta},"x",kind,fn);
+  await assert.rejects(run("assistant",async()=>{throw new Error("offline")}));
+  for(let n=4;n>=0;n--) assert.equal((await run()).restantes,n);
+  await assert.rejects(run(),e=>e.status===429);
+  assert.equal((await run("voice")).restantes,4);
+  const {call} = await import("./src/cuentas.js");
+  await call(env,cuenta,{op:"suscripcion",token:"x",product:"tutor_mensual",expiry:Date.now()+60000});
+  for(let n=14;n>=0;n--) assert.equal((await run()).restantes,n);
+  await assert.rejects(run(),e=>e.status===429);
+  assert.equal((await call(env,cuenta,{op:"estado"})).status.quedan,200);
+});
+
+test("reserva de coste, cambio UTC y límite global",async()=>{
+  const m=new Map(),storage={get:k=>m.get(k),put:(k,v)=>m.set(k,v)};
+  assert.ok((await meter(storage,"m","2026-01-01",5,5)).ok);
+  assert.equal((await meter(storage,"m","2026-01-01",1,5)).ok,false);
+  assert.equal((await meter(storage,"m","2026-01-02",1,5)).remaining,4);
+  assert.equal((await meter(storage,"m","2026-01-01",-1,5)).ok,false);
+  const env={CUENTAS:fakeCuentas()};
+  await assert.rejects(paid(env,{model:"claude-sonnet-5-5",max_tokens:600000},{body:"{}"}),e=>e.status===429);
+  const {call}=await import("./src/cuentas.js");
+  await call(env,"global:requests",{op:"meter",global:true,key:"assistant",day:new Date().toISOString().slice(0,10),delta:500});
+  await assert.rejects(limited(env,{},"x","assistant",async()=>({})),e=>e.detail.motivo==="global");
 });

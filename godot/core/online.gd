@@ -512,14 +512,14 @@ func lobby() -> Dictionary:
 
 ## Busca rival en el espacio `space` (ritmo): se une a una partida que espera o abre la suya. Las señales avisan
 ## del resto.
-func start(space: String = "0+0") -> void:
+func start(space: String = "0+0", target: String = "") -> void:
 	if phase != "idle" and phase != "ended":
 		return
 	_skip = {}
-	await _search(space)
+	await _search(space, target)
 
 
-func _search(space: String) -> void:
+func _search(space: String, target: String = "") -> void:
 	_reset()
 	rhythm = space if rhythm_ok(space) else "0+0"
 	var parts := rhythm_parts(rhythm)
@@ -537,6 +537,12 @@ func _search(space: String) -> void:
 		_fail(Loc.f("No se pudo leer la lista de partidas (código %d).", int(c["status"])))
 		return
 	var ids: Array = c["ids"]
+	if target != "":
+		if target in ids and await _try_join(target):
+			return
+		if gen == _gen:
+			_fail(Loc.t("Esta partida ya no está disponible."))
+		return
 	for id in ids:
 		if await _try_join(str(id)):
 			return
@@ -636,6 +642,13 @@ static func blocked_row(list: Dictionary) -> Dictionary:
 	return out
 
 
+func _announce_wait(id: String, gen: int) -> void:
+	await get_tree().create_timer(3.0).timeout
+	if gen != _gen or phase != "waiting" or game_id != id:
+		return
+	await _http(HTTPClient.METHOD_POST, "https://achessway-profesor.pablo-prieto-recio.workers.dev/rival", PackedStringArray(["Content-Type: application/json"]), JSON.stringify({"id": id, "token": _id_token}))
+
+
 func _open() -> void:
 	var gen := _gen
 	var id := new_game_id(int(_server_now() / 1000.0), _rng)
@@ -655,6 +668,7 @@ func _open() -> void:
 	game_id = id
 	_role = "creador"
 	phase = "waiting"
+	_announce_wait(id, gen)
 	_listen("partidas/" + id)
 	_send_profile(id)
 

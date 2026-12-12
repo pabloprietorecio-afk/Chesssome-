@@ -1,3 +1,4 @@
+import { paid } from "./limits.js";
 // Tutor de A Chess Way (docs/profesor-ia.md): Stockfish dice la verdad y Claude la explica.
 //
 //   POST /tutor          {fen, uci}                       → valoración de la jugada y dos líneas para enseñar
@@ -471,7 +472,7 @@ export async function lesson(input, env) {
   const { system, user, allowed } = lessonPrompt(fen, played, best, info);
   if (!env.ANTHROPIC_API_KEY) throw Object.assign(new Error("falta la clave en el servidor"), { status: 500 });
   const base = { model: env.MODEL_TUTOR || "claude-sonnet-5-5", max_tokens: Number(env.MAX_TOKENS_TUTOR || 1200), system, messages: [{ role: "user", content: user }] };
-  const ask = (body) => fetch("https://api.anthropic.com/v1/messages", {
+  const ask = (body) => paid(env, body, {
     method: "POST",
     headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": env.ANTHROPIC_API_KEY },
     body: JSON.stringify(body),
@@ -851,7 +852,7 @@ export async function answerQuestion(input, env) {
   const rating = Math.max(0, Math.min(3500, Math.round(Number(input?.rating) || 0)));
   const { system, user } = askPrompt(ctx, question, rating, input?.previous);
   if (!env.ANTHROPIC_API_KEY) throw Object.assign(new Error("falta la clave en el servidor"), { status: 500 });
-  const call = (body) => fetch("https://api.anthropic.com/v1/messages", {
+  const call = (body) => paid(env, body, {
     method: "POST",
     headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": env.ANTHROPIC_API_KEY },
     body: JSON.stringify(body),

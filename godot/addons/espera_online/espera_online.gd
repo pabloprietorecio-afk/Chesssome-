@@ -24,6 +24,9 @@ class AndroidExport extends EditorExportPlugin:
 	func _supports_platform(platform: EditorExportPlatform) -> bool:
 		return platform is EditorExportPlatformAndroid
 
+	func _get_android_dependencies(_platform: EditorExportPlatform, _debug: bool) -> PackedStringArray:
+		return PackedStringArray(["com.google.firebase:firebase-messaging:24.1.2"])
+
 	# El permiso de avisos (POST_NOTIFICATIONS) ya lo declara el complemento de notificaciones del mismo APK.
 	func _get_android_manifest_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
 		return "\n".join([
@@ -37,6 +40,9 @@ class AndroidExport extends EditorExportPlugin:
 
 	func _get_android_manifest_application_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
 		return "\n".join([
+			'<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />',
+			'<service android:name="com.pabloprieto.espera.RivalService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>',
+			'<activity android:name="com.pabloprieto.espera.RivalService$Open" android:exported="false" android:theme="@android:style/Theme.NoDisplay" />',
 			'<meta-data android:name="org.godotengine.plugin.v2.EsperaOnline" android:value="com.pabloprieto.espera.EsperaOnline" />',
 			'<service android:name="com.pabloprieto.espera.EsperaService" android:exported="false" android:foregroundServiceType="dataSync" />',
 			# Copia de seguridad: entrega el archivo a la app que se elige en el menú de compartir (BackupProvider.java).

@@ -1,3 +1,5 @@
+import { announce } from "./rivals.js";
+import { paid, limited } from "./limits.js";
 // Profesor IA de A Chess Way (docs/profesor-ia.md).
 // POST /profesor  {"facts": {...}}  →  {"content": [{"type": "text", "text": "..."}]}
 // La app manda solo los hechos comprobados de un error; el prompt se construye aquí, así nadie puede usar este
@@ -82,7 +84,7 @@ const json = (obj, status = 200) =>
 
 // Rutas: /profesor (redactar un error ya comprobado por la app), /tutor (Stockfish valora la jugada) y
 // /tutor/leccion (Claude la explica jugada a jugada) y /tutor/pregunta (preguntas libres del alumno). Cada una con su límite por IP.
-const ROUTES = { "/profesor": "PER_IP", "/tutor": "TUTOR_IP", "/tutor/leccion": "PER_IP", "/tutor/pregunta": "PER_IP", "/asistente": "ASSIST_IP", "/voz": "ASSIST_IP", "/premium/estado": "ASSIST_IP", "/premium/alta": "ASSIST_IP", "/premium/recarga": "ASSIST_IP" };
+const ROUTES = { "/rival": "PER_IP", "/profesor": "PER_IP", "/tutor": "TUTOR_IP", "/tutor/leccion": "PER_IP", "/tutor/pregunta": "PER_IP", "/asistente": "ASSIST_IP", "/voz": "ASSIST_IP", "/premium/estado": "ASSIST_IP", "/premium/alta": "ASSIST_IP", "/premium/recarga": "ASSIST_IP" };
 
 export default {
   async fetch(request, env, ctx) {
@@ -110,10 +112,12 @@ export default {
     } catch {
       return json({ error: "json no válido" }, 400);
     }
+    if (new TextEncoder().encode(JSON.stringify(body)).length > maxBytes) return json({error:"demasiado grande"},413);
     if (url.pathname !== "/profesor") {
       try {
-        if (url.pathname === "/asistente") return json(await assist(body, env));
-        if (url.pathname === "/voz") return json(await transcribe(body, env));
+        if (url.pathname === "/rival") return json(await announce(body,env));
+        if (url.pathname === "/asistente") return json(await limited(env, body, request.headers.get("cf-connecting-ip") || "?", "assistant", () => assist(body, env)));
+        if (url.pathname === "/voz") return json(await limited(env, body, request.headers.get("cf-connecting-ip") || "?", "voice", () => transcribe(body, env)));
         if (url.pathname === "/tutor") return json(await judge(body, env, url.searchParams.get("debug") === "1"));
         if (url.pathname.startsWith("/premium/")) return json(await premiumRoute(url.pathname, body, env));
         // Las explicaciones gastan cupo (cuentas.js); si fallan, se devuelve.
@@ -128,18 +132,20 @@ export default {
     // Sin razonamiento previo (cuesta tokens y tiempo, y aquí solo hay que redactar). Si el modelo no admite
     // desactivarlo, se repite con margen para que piense y aun así escriba.
     const base = buildBody(facts, env.MODEL || "claude-haiku-5-5", Number(env.MAX_TOKENS || 220));
-    const ask = (body) => fetch("https://api.anthropic.com/v1/messages", {
+    const ask = (body) => paid(env, body, {
       method: "POST",
       headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": env.ANTHROPIC_API_KEY },
       body: JSON.stringify(body),
     });
-    let r = await ask({ ...base, thinking: { type: "disabled" } });
-    if (r.status === 400 && !(await noCredit(r))) r = await ask({ ...base, max_tokens: Number(env.MAX_TOKENS_THINKING || 1500) });
-    if (!r.ok) return (await noCredit(r)) ? json({ error: "tutor no disponible (sin saldo)" }, 503) : json({ error: `api ${r.status}` }, 502);
-    const data = await r.json();
-    const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
-    // Sin texto: datos para diagnosticar (sin la clave ni el prompt).
-    if (!text) return json({ content: [{ type: "text", text: "" }], stop_reason: data.stop_reason ?? null, model: data.model ?? null, types: (data.content || []).map((c) => c.type), usage: data.usage ?? null });
-    return json({ content: [{ type: "text", text }] });
+    try {
+      let r = await ask({ ...base, thinking: { type: "disabled" } });
+      if (r.status === 400 && !(await noCredit(r))) r = await ask({ ...base, max_tokens: Number(env.MAX_TOKENS_THINKING || 1500) });
+      if (!r.ok) return (await noCredit(r)) ? json({ error: "tutor no disponible (sin saldo)" }, 503) : json({ error: `api ${r.status}` }, 502);
+      const data = await r.json();
+      const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
+      // Sin texto: datos para diagnosticar (sin la clave ni el prompt).
+      if (!text) return json({ content: [{ type: "text", text: "" }], stop_reason: data.stop_reason ?? null, model: data.model ?? null, types: (data.content || []).map((c) => c.type), usage: data.usage ?? null });
+      return json({ content: [{ type: "text", text }] });
+    } catch (e) { return json({error:"IA no disponible"}, e.status || 502); }
   },
 };

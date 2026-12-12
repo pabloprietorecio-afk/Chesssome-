@@ -97,6 +97,12 @@ jobs:
           echo "$SA" | jq -e '.client_email and .private_key' > /dev/null || { echo "GOOGLE_PLAY_SA no parece una clave de cuenta de servicio (JSON)"; exit 1; }
           npm ci --silent
           printf '%s' "$SA" | npx --yes wrangler@4 secret put GOOGLE_PLAY_SA
+      - name: Validar FCM sin entregar mensajes
+        if: steps.secrets.outputs.ok == 'true'
+        continue-on-error: true
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+        run: node worker/check-fcm.mjs
       - name: Probar las cuentas (cupo) en el servidor desplegado
         if: steps.secrets.outputs.ok == 'true'
         run: |

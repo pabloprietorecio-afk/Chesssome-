@@ -1,3 +1,4 @@
+import { meter } from "./limits.js";
 // Cuentas y cupo de las explicaciones (lecciones «Explícamelo» y preguntas al tutor), 22 nov (Pablo: «hazlo como has
 // propuesto»). Desde el 2 dic, la monetización va en dos productos (Pablo):
 //   - «Juego completo» («juego_completo», compra única): campeonatos, gran hotel y rival Experto. Es contenido del
@@ -144,6 +145,19 @@ export class Cuentas {
     const { op, now = Date.now(), ...arg } = await request.json();
     const rec = { ...emptyRecord(), ...((await this.storage.get("rec")) || {}) };
     const reply = (o) => new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
+    if (op === "announce") {
+      const last = await this.storage.get("last");
+      if (last && (last.id === arg.id || now-last.at < 60000)) return reply({ok:false});
+      await this.storage.put("last",{id:arg.id,at:now});
+      return reply({ok:true});
+    }
+    if (op === "meter") {
+      const env = this.env || {};
+      const limit = arg.key === "usd" ? Number(env.AI_USD_DAY ?? 5)*1e6 :
+        arg.global ? Number((arg.key === "voice" ? env.VOICE_GLOBAL : env.ASSIST_GLOBAL) ?? 500) :
+        status(rec, now, env).premium ? Number(env.ASSIST_PAID ?? 20) : Number(env.ASSIST_FREE ?? 5);
+      return reply(await meter(this.storage, "meter:"+arg.key, arg.day, arg.delta, limit));
+    }
     if (op === "estado") return reply({ rec, status: status(rec, now, this.env) });
     if (op === "reward_question") {
       // La fecha viene de la impresión firmada. Las entregas tardías o duplicadas no suman otro crédito.
@@ -192,9 +206,9 @@ const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 const b64urlText = (s) => b64url(new TextEncoder().encode(s));
 let cachedToken = null;
 
-async function googleToken(env) {
+export async function googleToken(env, scope="https://www.googleapis.com/auth/androidpublisher") {
   if (!env.GOOGLE_PLAY_SA) throw Object.assign(new Error("compras no configuradas en el servidor"), { status: 503 });
-  if (cachedToken && cachedToken.until > Date.now() && cachedToken.sa === env.GOOGLE_PLAY_SA) return cachedToken.value;
+  if (cachedToken && cachedToken.scope === scope && cachedToken.until > Date.now() && cachedToken.sa === env.GOOGLE_PLAY_SA) return cachedToken.value;
   let sa;
   try {
     sa = JSON.parse(env.GOOGLE_PLAY_SA || "");
@@ -204,7 +218,7 @@ async function googleToken(env) {
   const now = Math.floor(Date.now() / 1000);
   const aud = sa.token_uri || "https://oauth2.googleapis.com/token";
   const head = b64urlText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64urlText(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/androidpublisher", aud, iat: now, exp: now + 3600 }));
+  const claims = b64urlText(JSON.stringify({ iss: sa.client_email, scope, aud, iat: now, exp: now + 3600 }));
   const pem = String(sa.private_key || "").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
@@ -216,7 +230,7 @@ async function googleToken(env) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) throw Object.assign(new Error("Google no acepta la cuenta de servicio"), { status: 503 });
-  cachedToken = { value: j.access_token, until: Date.now() + 50 * 60 * 1000, sa: env.GOOGLE_PLAY_SA };
+  cachedToken = { scope, value: j.access_token, until: Date.now() + 50 * 60 * 1000, sa: env.GOOGLE_PLAY_SA };
   return j.access_token;
 }
 

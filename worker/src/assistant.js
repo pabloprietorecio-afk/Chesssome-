@@ -1,3 +1,4 @@
+import { paid } from "./limits.js";
 // Asistente de A Chess Way (/asistente): el jugador pide cosas con sus palabras («empieza una partida en nivel
 // medio», «pon el tablero de mármol», «peón de rey dos pasos») y Claude elige acciones de una lista fija. La app
 // las ejecuta (y las comprueba); aquí solo se validan su forma y sus valores. Petición de Pablo (21 nov).
@@ -5,14 +6,32 @@ import { noCredit, noCreditError } from "./credit.js";
 
 const LEVELS = ["muy fácil", "fácil", "medio", "difícil", "muy difícil", "experto"];
 const RHYTHMS = ["sin reloj", "3+2", "5+0", "10+0", "15+10", "30+0", "90+30"];
-const SCREENS = ["inicio", "opciones", "jugar", "online", "mis_partidas", "entrenar", "aprender", "mi_nivel", "finales_campeones", "como_se_usa", "licencias", "reto_del_dia", "test_nivel", "repasar_fallos", "mi_icono", "idioma"];
+const SCREENS = ["inicio", "opciones", "jugar", "online", "mis_partidas", "entrenar", "aprender", "mi_nivel", "finales_campeones", "como_se_usa", "licencias", "reto_del_dia", "test_nivel", "repasar_fallos", "mi_icono", "idioma", "avisos", "campeonatos", "premium", "bloqueados", "normas", "copia", "importar", "otro_ritmo", "ultima"];
 const THEMES = ["mi_nivel", "doble", "linea", "defensor", "mate", "peon", "caza", "otros"];
-const SWITCHES = ["sonido", "contorno", "seguir_movil", "fijar_giro", "pista_gestos", "tutor", "pulsar_reloj"];
+const SWITCHES = ["sonido", "contorno", "seguir_movil", "fijar_giro", "pista_gestos", "tutor", "pulsar_reloj", "aviso_reloj", "voz_tutor"];
 const UCI = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
 
 const tool = (name, description, properties, required = []) => ({ name, description, input_schema: { type: "object", properties, required } });
 
+const hour = {type:"integer", minimum:0, maximum:23};
+const rhythm = {type:"string", description:"Minutos+incremento, p.ej. 0+0 sin reloj, 5+3, 10+5, 15+10, 20+0, 30+0."};
+const extra = [
+  tool("avisos_online","Activar, ajustar o desactivar las alertas de rivales. Solo por petición explícita. Conserva campos omitidos. start y end son horas locales de recepción (iguales: todo el día).",{
+    activo:{type:"boolean"},mode:{type:"integer",enum:[0,1,2],description:"0 ambas, 1 clásica, 2 War Chess"},
+    rhythm:{...rhythm,description:rhythm.description+" Vacío para cualquiera."},start:hour,end:hour,
+    hours:{type:"integer",enum:[0,1,24],description:"Duración en horas, 0 siempre."},gap:{type:"integer",enum:[0,5,15,60],description:"Minutos entre avisos."}
+  },["activo"]),
+  tool("estado_avisos","Consulta el estado de los avisos de rivales",{}),
+  tool("buscar_online","Buscar una partida con una persona ahora, solo si pide jugar, nunca para consultar disponibilidad.",{ritmo:rhythm,war_chess:{type:"boolean"}},["ritmo"]),
+  tool("recordatorio","Recordatorio diario del reto, hora local.",{activo:{type:"boolean"},hora:hour,minuto:{type:"integer",minimum:0,maximum:59}},["activo"]),
+  tool("presentacion","Pantalla de inicio e introducción.",{inicio:{type:"string",enum:["lista","rejilla"]},intro:{type:"string",enum:["always","once","never"]}}),
+  tool("historial","Estadísticas e historial por resultado.",{resultado:{type:"string",enum:["","ganadas","perdidas","tablas"]}},["resultado"]),
+  tool("campeonato","Abrir la sala de un torneo.",{sala:{type:"string",enum:["escuela","centro_civico","club","casino","palacio","hotel"]}},["sala"]),
+  tool("rendirse","Abrir la confirmación de rendición, solo a petición explícita.",{}),
+];
+
 export const TOOLS = [
+  ...extra,
   tool("empezar_partida", "Empieza una partida contra la app.", {
     nivel: { type: "string", enum: LEVELS, description: "Nivel del rival. «Intermedio» = medio; «principiante» = muy fácil; «experto» = Stockfish (subniveles 1–3 con Elo 2100, 2400 y 2700; el 4, sin límite)." },
     subnivel: { type: "integer", description: "Escalón dentro del nivel (1 = el más fácil). Opcional." },
@@ -57,13 +76,19 @@ export function cleanAction(name, input, state) {
     if (spec.enum && !spec.enum.includes(v)) return null;
     if (spec.type === "number" || spec.type === "integer") {
       v = Number(v);
-      if (!Number.isFinite(v)) return null;
+      if (!Number.isFinite(v) || (spec.type === "integer" && !Number.isInteger(v)) || v < spec.minimum || v > spec.maximum) return null;
     }
     if (spec.type === "boolean" && typeof v !== "boolean") return null;
     if (spec.type === "string" && typeof v !== "string") return null;
     out[k] = v;
   }
   for (const r of t.input_schema.required || []) if (!(r in out)) return null;
+  if (name === "avisos_online" || name === "buscar_online") {
+    const r = out.rhythm ?? out.ritmo;
+    if (r && !/^(?:0\+0|(?:[1-9]\d?|1[0-7]\d|180)\+(?:[0-9]|[1-5]\d|60))$/.test(r)) return null;
+    if (name === "buscar_online" && !r) return null;
+  }
+  if (state?.partida?.online && ["mover","accion_partida","preguntar_tutor"].includes(name)) return null;
   if (name === "mover") {
     const legal = Array.isArray(state?.legal) ? state.legal.map(String) : [];
     if (!UCI.test(out.uci) || !legal.some((l) => l.endsWith("=" + out.uci))) return null;
@@ -77,6 +102,7 @@ export function assistantPrompt(text, state, language) {
   const system = [
     "Eres el asistente de A Chess Way, una app de ajedrez para móvil. El jugador te pide cosas con sus palabras (escritas o dictadas por voz, con posibles faltas) y tú las haces usando las herramientas, que son acciones de la app.",
     "Reglas:",
+    "- Si la app tiene acciones_v2 puedes usar todas las herramientas. En clientes antiguos no ofrezcas avisos, torneos, presentación, recordatorios ni gestión del historial. Nunca simules que has realizado una acción. Si pide ver rivales usa ver_partidas_online. Las horas de silencio se expresan como ventana de recepción inversa. Una petición de rendición solo abre la confirmación.",
     "- Responde siempre con herramientas. Si lo que pide se puede hacer, usa las acciones directamente (varias si hace falta, en orden) y nada más: la app ya enseña el cambio.",
     "- Para decirle algo al jugador usa «responder» (nunca texto suelto, que no le llega). No le cuentes tu razonamiento ni cómo has decidido. Si la petición es ambigua pero hay una opción razonable, hazla sin explicar.",
     "- Si no se puede, dilo con «responder», con amabilidad, en una o dos frases, y sugiere lo más parecido que sí se puede y cómo hacerlo (qué tocar en la app).",
@@ -96,7 +122,7 @@ export function assistantPrompt(text, state, language) {
     "- aprender: el curso «Aprende desde cero» (cómo se mueve cada pieza, jaque, enroque…), lección a lección.",
     "- jugar: partidas contra la app: niveles muy fácil (1–3), fácil (1–3), medio (1–3), difícil (1–2), muy difícil (único): 12 niveles propios, con su Elo; y «experto» (Stockfish dentro del móvil, Elo 2100, 2400, 2700 o sin límite; no en War Chess). Con o sin reloj, blancas, negras o al azar, y la variante War Chess (piezas con blindaje). Sin reloj hay deshacer, pista y el tutor IA; con reloj, no. Mejor usar «empezar_partida» si ya sabe qué quiere.",
     "- El antiguo Fácil 4 se ha unificado con Medio 1. Si lo pide para una partida nueva, usa «empezar_partida» con nivel «medio» y subnivel 1. Las partidas antiguas conservan el nombre Fácil 4 en el historial.",
-    "- online: partidas contra personas por ritmos (3+2, 5+0, 10+0, 15+10…); se espera rival en un ritmo. Sin tutor ni pistas.",
+    "- online: partidas contra personas por ritmos (sin reloj, 5+3, 10+5, 15+10, 20+0, 30+0…); se espera rival en un ritmo. Sin tutor ni pistas.",
     "- mis_partidas: el historial, con el análisis jugada a jugada de cada partida (con Stockfish si está en el móvil) y el nivel de juego.",
     "- mi_nivel: «Mi nivel y mi plan»: nivel de táctica, en qué falla por temas y qué le toca practicar; también su Elo de juego.",
     "- mi_icono: elegir el icono o foto del avatar.",
@@ -125,8 +151,15 @@ export async function assist(input, env) {
   const language = String(input?.language ?? "es").slice(0, 5);
   const state = input?.state && typeof input.state === "object" ? input.state : {};
   const { system, user } = assistantPrompt(text, state, language);
-  const base = { model: env.MODEL_ASSISTANT || "claude-haiku-5-5", max_tokens: 1024, system, tools: [...TOOLS, REPLY], messages: [{ role: "user", content: user }] };
-  const call = (body) => fetch("https://api.anthropic.com/v1/messages", {
+  const available = state.acciones_v2 ? TOOLS : TOOLS.filter(t=>!extra.includes(t)).map(t=>{
+    if (!["abrir","ajuste"].includes(t.name)) return t;
+    const old = structuredClone(t);
+    const field = t.name === "abrir" ? "pantalla" : "nombre";
+    old.input_schema.properties[field].enum = old.input_schema.properties[field].enum.slice(0,field === "pantalla" ? 16 : 7);
+    return old;
+  });
+  const base = { model: env.MODEL_ASSISTANT || "claude-haiku-5-5", max_tokens: 1024, system, tools: [...available, REPLY], messages: [{ role: "user", content: user }] };
+  const call = (body) => paid(env, body, {
     method: "POST",
     headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": env.ANTHROPIC_API_KEY },
     body: JSON.stringify(body),

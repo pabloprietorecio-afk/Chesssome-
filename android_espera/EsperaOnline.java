@@ -47,6 +47,26 @@ public class EsperaOnline extends GodotPlugin {
 		return "EsperaOnline";
 	}
 
+	@UsedByGodot
+	public void rivalAlerts(String json) {
+		if (getActivity() != null) RivalService.configure(getActivity(), json);
+	}
+
+	@UsedByGodot
+	public boolean rivalHere(String id, String rhythm) {
+		return getActivity()!=null && RivalService.here(getActivity(),id,rhythm);
+	}
+
+	@UsedByGodot
+	public String rivalStatus() {
+		return getActivity() == null ? "" : RivalService.status(getActivity());
+	}
+
+	@UsedByGodot
+	public String rivalTap() {
+		return getActivity() == null ? "" : RivalService.consume(getActivity());
+	}
+
 	private static final int RC_SAVE = 7741;
 	private static final int RC_OPEN = 7742;
 	/** Una copia más grande que esto no es nuestra (core/backup.gd tiene el mismo tope en caracteres). */

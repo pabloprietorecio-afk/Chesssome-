@@ -5,6 +5,11 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 
 [vars]
+AI_USD_DAY = "5"
+ASSIST_FREE = "5"
+ASSIST_PAID = "20"
+ASSIST_GLOBAL = "500"
+VOICE_GLOBAL = "500"
 MODEL = "claude-haiku-5-5"
 MAX_TOKENS = "220"
 # La lección paso a paso la escribe un modelo más capaz.

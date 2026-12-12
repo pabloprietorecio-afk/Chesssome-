@@ -755,8 +755,8 @@ func assist_remote(text: String, state: Dictionary, language: String, gen: int) 
 	calls += 1
 	if hold_questions:
 		return
-	var data := await _post(url, {"text": text.strip_edges().left(400), "state": state, "language": language}, float(cfg.get("ask_timeout_s", 60)))
+	var data := await _post(url, {"cuenta": Premium.account_id(), "text": text.strip_edges().left(400), "state": state, "language": language}, float(cfg.get("ask_timeout_s", 60)))
 	if data.has("_error") or not (data.get("actions") is Array):
-		assisted.emit(gen, {"_error": int(data.get("_error", 502))})
+		assisted.emit(gen, {"_error": int(data.get("_error", 502)), "_motivo": str(data.get("_motivo",""))})
 		return
 	assisted.emit(gen, data)

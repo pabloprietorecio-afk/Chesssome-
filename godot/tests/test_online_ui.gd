@@ -48,6 +48,27 @@ func _initialize() -> void:
 	demo.online_war = false
 	demo._open_online()
 	await _frames(3)
+	var btn := _find_button(demo.progress, "Avísame")
+	_ok(btn != null and btn.get_index() % 2 == 1, "Avísame está en la columna derecha")
+	if btn != null:
+		btn.pressed.emit()
+		await _frames(3)
+		_ok(demo.progress_kind == "online_alerts", "abre los filtros de aviso")
+		demo._alert_hour(-1, "start")
+		_ok(demo.alert_edit.start == 23 and not demo.rival_alert.on, "editar y volver no activa avisos")
+		demo._open_online()
+		await _frames(3)
+	var local := preload("res://core/local_actions.gd")
+	for q in ["Avísame", "Avísame cuando haya un rival", "Pon el tablero de mármol", "Empieza una partida en Medio 2", "Activa el sonido", "Muéstrame mis estadísticas", "Juega e4", "No me avises más"]:
+		_ok(local.parse(q, {"legal":["e4=e2e4"]}).size() == 1, "orden local: " + q)
+	_ok(local.parse("activa el sonido y pon el tema oscuro", {}).size() == 2, "orden múltiple sin IA")
+	_ok(local.parse("activa el sonido y recomienda un plan", {}).is_empty(), "sin ejecución parcial")
+	_ok(local.parse("juega e4", {}).is_empty(), "no inventa jugadas")
+	var before: int = demo.coach.calls
+	demo._open_assistant()
+	demo.ask_text = "activa el sonido"
+	demo._send_to_assistant()
+	_ok(demo.sound_on and demo.coach.calls == before, "sin llamada remota")
 	var modes := _buttons_named(demo.progress, ["Clásica", "War Chess"])
 	_ok(modes.size() == 2, "«Clásica» y «War Chess» en «Partida online»")
 	_ok(_space_labels(demo.progress).has("5+3") and not _space_labels(demo.progress).has("w5+3"), "en Clásica, los espacios de siempre")
