@@ -4,6 +4,13 @@ extends RefCounted
 ## instalar el plugin en res://addons/admob. Fuera de ahí no existe, porque usa las clases del plugin
 ## (MobileAds, InterstitialAdLoader…) y no compilaría sin él. API consultada en el código fuente del plugin v5.1.0.
 
+const TTL_MS := 50 * 60 * 1000
+var _generation := 0
+var _retry_at := 0
+var _loaded_at := 0
+var _initialized := false
+var _initializing := false
+var _privacy_open := false
 var _unit := ""
 var _ad: InterstitialAd = null
 var _loading := false
@@ -15,11 +22,13 @@ var _interstitial_showing := false
 
 func start(cfg: Dictionary) -> void:
 	_unit = str(cfg.get("interstitial", ""))
+	if OS.is_debug_build():
+		_unit = "ca-app-pub-3940256099942544/1033173712"
 	for placement: String in ["rewarded", "rewarded_tutor"]:
 		var unit := str(cfg.get(placement, ""))
 		if OS.is_debug_build():
 			unit = "ca-app-pub-3940256099942544/5224354917"
-		_slots[placement] = {"unit": unit, "ad": null, "loading": false, "retry_at": 0}
+		_slots[placement] = {"unit": unit, "ad": null, "loading": false, "retry_at": 0, "loaded_at": 0}
 	# Sin marca infantil y con anuncios hasta contenido T (adolescentes): ver core/ads.gd.
 	var rc := RequestConfiguration.new()
 	rc.tag_for_child_directed_treatment = RequestConfiguration.TagForChildDirectedTreatment.FALSE
@@ -32,10 +41,11 @@ func start(cfg: Dictionary) -> void:
 
 func _on_consent_updated() -> void:
 	var info := UserMessagingPlatform.consent_information
-	if info.get_is_consent_form_available() and info.get_consent_status() == ConsentInformation.ConsentStatus.REQUIRED:
-		UserMessagingPlatform.load_consent_form(_on_form_loaded, _on_form_failed)
+	if info.get_consent_status() == ConsentInformation.ConsentStatus.REQUIRED:
+		if info.get_is_consent_form_available():
+			UserMessagingPlatform.load_consent_form(_on_form_loaded, _on_form_failed)
 	else:
-		_init_ads()
+		_apply_status()
 
 
 func _on_consent_failed(_error: FormError) -> void:
@@ -52,33 +62,77 @@ func _on_form_failed(_error: FormError) -> void:
 
 
 func _on_form_dismissed(_error: FormError) -> void:
+	_apply_status()
+
+
+func _apply_status() -> void:
 	var status := UserMessagingPlatform.consent_information.get_consent_status()
 	if status == ConsentInformation.ConsentStatus.OBTAINED or status == ConsentInformation.ConsentStatus.NOT_REQUIRED:
 		_init_ads()
 
 
 func _init_ads() -> void:
-	_can_request = true
+	if _initialized:
+		_can_request = true
+		return
+	if _initializing:
+		return
+	# Solo en Android y tras UMP. No inicializar anuncios si falta el puente.
+	if OS.get_name() == "Android":
+		var privacy = JavaClassWrapper.wrap("com.pabloprieto.ads.AdPrivacy")
+		if privacy == null or not privacy.applyRestrictions():
+			_can_request = false
+			push_error("No se pudieron aplicar los ajustes de privacidad de los anuncios")
+			return
+	_initializing = true
 	var listener := OnInitializationCompleteListener.new()
-	listener.on_initialization_complete = func(_status: InitializationStatus) -> void:
-		_load()
-		for slot: Dictionary in _slots.values():
-			_load_reward(slot)
+	listener.on_initialization_complete = func(status: InitializationStatus) -> void:
+		_initializing = false
+		_initialized = true
+		if _privacy_open:
+			return
+		for key in status.adapter_status_map:
+			print("AdMob adapter ", key, " state=", status.adapter_status_map[key].initialization_state)
+		var consent := UserMessagingPlatform.consent_information.get_consent_status()
+		_can_request = consent in [ConsentInformation.ConsentStatus.OBTAINED, ConsentInformation.ConsentStatus.NOT_REQUIRED]
+	# UMP comunica el consentimiento a AppLovin. Evitar la venta de datos por defecto.
+	AppLovin.set_do_not_sell(true)
 	MobileAds.initialize(listener)
 
 
+func prepare(interstitial_due: bool) -> void:
+	if not _can_request or _reward_showing or _interstitial_showing:
+		return
+	if interstitial_due:
+		if _ad != null and Time.get_ticks_msec() - _loaded_at >= TTL_MS:
+			_ad.destroy()
+			_ad = null
+		_load()
+	for slot: Dictionary in _slots.values():
+		_load_reward(slot)
+
+
 func _load() -> void:
-	if _loading or _ad != null or not _can_request or _unit == "":
+	if _loading or _ad != null or not _can_request or _unit == "" or Time.get_ticks_msec() < _retry_at:
 		return
 	_loading = true
 	var callback := InterstitialAdLoadCallback.new()
-	callback.on_ad_loaded = _on_loaded
-	callback.on_ad_failed_to_load = func(_error: LoadAdError) -> void: _loading = false
+	var generation := _generation
+	callback.on_ad_loaded = func(ad: InterstitialAd) -> void:
+		if generation != _generation:
+			ad.destroy()
+			return
+		_on_loaded(ad)
+	callback.on_ad_failed_to_load = func(_error: LoadAdError) -> void:
+		if generation == _generation:
+			_loading = false
+			_retry_at = Time.get_ticks_msec() + 60000
 	InterstitialAdLoader.new().load(_unit, AdRequest.new(), callback)
 
 
 func _on_loaded(ad: InterstitialAd) -> void:
 	_loading = false
+	_loaded_at = Time.get_ticks_msec()
 	_ad = ad
 	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = _after_ad
 	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = func(_error: AdError) -> void: _after_ad()
@@ -89,11 +143,10 @@ func _after_ad() -> void:
 	if _ad != null:
 		_ad.destroy()
 	_ad = null
-	_load()
 
 
 func is_ready() -> bool:
-	return _ad != null and not _reward_showing and not _interstitial_showing
+	return _can_request and _ad != null and Time.get_ticks_msec() - _loaded_at < TTL_MS and not _reward_showing and not _interstitial_showing
 
 
 func show() -> bool:
@@ -105,25 +158,37 @@ func show() -> bool:
 
 
 func _load_reward(slot: Dictionary) -> void:
+	if _reward_showing or _interstitial_showing:
+		return
+	if slot.ad != null and Time.get_ticks_msec() - int(slot.loaded_at) >= TTL_MS:
+		slot.ad.destroy()
+		slot.ad = null
 	if not _can_request or slot.unit == "" or slot.ad != null or slot.loading:
 		return
 	if Time.get_ticks_msec() < int(slot.retry_at):
 		return
 	slot.loading = true
+	var generation := _generation
 	var callbacks := RewardedAdLoadCallback.new()
 	callbacks.on_ad_loaded = func(ad: RewardedAd) -> void:
+		if generation != _generation:
+			ad.destroy()
+			return
+		slot.loaded_at = Time.get_ticks_msec()
 		slot.loading = false
 		slot.ad = ad
 	callbacks.on_ad_failed_to_load = func(_error: LoadAdError) -> void:
+		if generation != _generation:
+			return
 		slot.loading = false
-		slot.retry_at = Time.get_ticks_msec() + 5000
+		slot.retry_at = Time.get_ticks_msec() + 60000
 	RewardedAdLoader.new().load(str(slot.unit), AdRequest.new(), callbacks)
 
 
 func reward_ready(kind: String) -> bool:
 	var slot: Dictionary = _slots["rewarded_tutor" if kind == "pregunta" else "rewarded"]
 	_load_reward(slot)
-	return slot.ad != null and not _reward_showing and not _interstitial_showing
+	return _can_request and slot.ad != null and not _reward_showing and not _interstitial_showing
 
 
 func show_reward(kind: String, account: String, earned: Callable, finished: Callable) -> bool:
@@ -168,12 +233,23 @@ func privacy_required() -> bool:
 
 
 func show_privacy() -> void:
+	if _reward_showing or _interstitial_showing:
+		return
+	_can_request = false
+	_privacy_open = true
+	_generation += 1
+	_loading = false
+	if _ad != null:
+		_ad.destroy()
+		_ad = null
+	for slot: Dictionary in _slots.values():
+		slot.loading = false
+		if slot.ad != null:
+			slot.ad.destroy()
+			slot.ad = null
 	UserMessagingPlatform.show_privacy_options_form(_on_privacy_dismissed)
 
 
 func _on_privacy_dismissed(_error: FormError) -> void:
-	# El SDK aplica solo la nueva elección (TCF) a las próximas peticiones; aquí solo se arranca si aún no lo estaba.
-	var status := UserMessagingPlatform.consent_information.get_consent_status()
-	if not _can_request and (status == ConsentInformation.ConsentStatus.OBTAINED
-			or status == ConsentInformation.ConsentStatus.NOT_REQUIRED):
-		_init_ads()
+	_privacy_open = false
+	_apply_status()

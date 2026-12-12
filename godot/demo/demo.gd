@@ -9715,7 +9715,7 @@ func _process(delta: float) -> void:
 			_show_clocks()
 		_blocked_bot_ms = 0.0
 	_alert_tick()
-	ads.tick(delta)
+	ads.tick(delta, kids)
 	_sync_keep_screen(delta)
 	if not film.is_empty():
 		_film_tick()
