@@ -67,8 +67,10 @@ const LEVELS := [
 	{"name": "Muy fácil", "sub": 2, "depth": 1, "noise": 250, "random": 0.47, "think": 0.6, "elo": 150.0, "rd": 187.9, "elo0": 276.0, "rd0": 40.0},
 	{"name": "Fácil", "sub": 1, "depth": 1, "noise": 130, "random": 0.22, "think": 0.8, "elo": 538.0, "rd": 145.2, "elo0": 672.0, "rd0": 44.5},
 	{"name": "Fácil", "sub": 2, "depth": 2, "noise": 100, "random": 0.18, "think": 1.0, "elo": 801.0, "rd": 113.6, "elo0": 867.0, "rd0": 48.0},
+	# Fácil 3 mantiene su profundidad. Ruido y frecuencia de despiste ajustados
+	# frente a Medio 1 con Stockfish 19 (docs/calibracion-transicion.md).
 	# Los despistes de «Fácil 3» y «Fácil 4» ya no regalan cualquier cosa: como mucho una torre y una pieza menor.
-	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 75, "random": 0.1, "guard": 550, "think": 1.0, "elo": 1042.0, "rd": 73.2, "elo0": 1009.0, "rd0": 41.0},
+	{"name": "Fácil", "sub": 3, "depth": 2, "noise": 55, "random": 0.035, "guard": 550, "think": 1.0, "elo": 1042.0, "rd": 73.2, "elo0": 1009.0, "rd0": 41.0},
 	# «Medio» (3 dic, Pablo: «son errores demasiado básicos para un nivel intermedio»; antes, 1 dic: «que Medio 1 no
 	# se deje comer piezas grandes ni deje de comer piezas por error»): ninguna jugada regala a la vista más de medio
 	# peón (`blunder`) y ya no hay jugadas al azar. Lo que hace a un escalón más fácil que el siguiente es que calcula

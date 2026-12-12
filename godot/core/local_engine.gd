@@ -160,10 +160,11 @@ static func position(pos: Chess, history: Array, moves: Array) -> String:
 	return initial + " moves " + " ".join(line)
 
 
-## Perfiles provisionales en orden de dificultad. No representan Elo medidos.
+## Ajuste de la transición desde Fácil 3 en docs/calibracion-transicion.md.
+## Los perfiles están ordenados por dificultad y no representan Elo medidos.
 ## [variantes, nodos totales, % de explorar otra opción, pérdida máxima en cp].
 const PROFILES := {
-	10: [8, 1100, 52, 110], 11: [7, 1050, 43, 85], 2: [6, 1000, 35, 65],
+	10: [15, 1500, 84, 180], 11: [7, 1050, 43, 85], 2: [6, 1000, 35, 65],
 	12: [5, 950, 26, 48], 3: [4, 900, 18, 32], 4: [3, 850, 10, 20],
 }
 
@@ -178,6 +179,9 @@ func play_level(command: String, pos: Chess, ms: int, level: int, seen: Dictiona
 	if legal.is_empty():
 		return ""
 	var width := mini(int(profile[0]), legal.size())
+	# En la salida, variar entre líneas principales sin recurrir a salidas marginales.
+	if level == 10 and pos.full == 1:
+		width = mini(width, 5)
 	last_finished = false
 	var raw := await _bounded(command, maxi(100, ms), int(profile[1]), width)
 	var lines := raw.split("|", false)
@@ -199,7 +203,12 @@ func play_level(command: String, pos: Chess, ms: int, level: int, seen: Dictiona
 		return best
 	# Desde Medio, una línea secundaria de poca profundidad puede dejar una
 	# pieza en el aire. Solo se filtran alternativas, nunca la principal.
-	var floor_cp := mini(100, Bot._immediate_material(pos, int(legal[best]))) - 50
+	# Medio 1 admite una diferencia de un peón en la alternativa. Mantener el
+	# límite por debajo del valor de una pieza menor incluso al cambiarla por peón.
+	var gain := Bot._immediate_material(pos, int(legal[best]))
+	# Si se puede ganar material a la vista, preservar esa oportunidad.
+	var margin := 115 if level == 10 and gain <= 0 else 50
+	var floor_cp := mini(100, gain) - margin
 	var choices := []
 	var top := maxi(cp, score_of(lines[1]))
 	for i in range(1, lines.size()):

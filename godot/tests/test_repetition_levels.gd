@@ -83,6 +83,13 @@ func _initialize() -> void:
 	for i in 12:
 		var saved := await engine.play_level(knight.fen(), knight, 800, 10, {}, rng)
 		check(saved == "g5f3", "defender caballo en Medio 1")
+	# Si la principal gana un peón limpio, la variedad de Medio 1 no debe
+	# sustituir esa ganancia por una jugada de espera.
+	var pawn := Chess.from_fen("r1bqkbnr/pppp1ppp/2n5/4p3/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 3")
+	engine.fake = func(_f, _t): return "move=c6d4;cp=80|move=c6d4;cp=80|move=a7a5;cp=30"
+	for i in 12:
+		var capture := await engine.play_level(pawn.fen(), pawn, 800, 10, {}, rng)
+		check(capture == "c6d4", "conservar el peón gratis en Medio 1")
 	engine.fake = Callable()
 	if real:
 		var start := Chess.from_fen(Board3D.START_FEN)
