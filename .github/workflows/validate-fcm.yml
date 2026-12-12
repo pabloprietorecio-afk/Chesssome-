@@ -1,0 +1,43 @@
+name: Validar permiso de avisos de A Chess Way
+
+# Prueba aislada del mismo emisor que usa el servidor. No despliega ni entrega mensajes.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comprobar emisor y validar sin enviar
+        env:
+          GOOGLE_PLAY_SA: ${{ secrets.GOOGLE_PLAY_SA }}
+        run: |
+          node --input-type=module <<'JS'
+          import { publish } from "./worker/src/rivals.js";
+          if (!process.env.GOOGLE_PLAY_SA) throw new Error("Falta la cuenta de servicio");
+          const {client_email,project_id} = JSON.parse(process.env.GOOGLE_PLAY_SA);
+          // No imprimir correos, credenciales ni respuestas completas en registros públicos.
+          console.log("Proyecto local:", project_id === "a-chess-way");
+          console.log("Emisor de pagos del proyecto:", client_email === `pagos-${project_id.replaceAll("-","")}@${project_id}.iam.gserviceaccount.com`);
+          const r = await publish(process.env,{id:"test"},true);
+          console.log("FCM validate_only", r.status);
+          if (!r.ok) {
+            const error = (await r.json()).error;
+            for (const d of error?.details ?? []) {
+              if (/^[A-Z_]+$/.test(d.reason)) console.log("Motivo:",d.reason);
+              if (d.metadata?.permission === "cloudmessaging.messages.create") console.log("Falta cloudmessaging.messages.create");
+            }
+            throw new Error("Firebase no ha validado el envío");
+          }
+          JS
