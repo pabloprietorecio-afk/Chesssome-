@@ -161,11 +161,12 @@ static func position(pos: Chess, history: Array, moves: Array) -> String:
 
 
 ## Ajuste de la transición desde Fácil 3 en docs/calibracion-transicion.md.
-## Los perfiles están ordenados por dificultad y no representan Elo medidos.
+## Medio 2 a Muy difícil calibrados el 12 dic 2026 contra el rival interno de su nivel
+## (docs/calibracion-perfiles.md): cada perfil juega cerca del Elo declarado en Bot.LEVELS.
 ## [variantes, nodos totales, % de explorar otra opción, pérdida máxima en cp].
 const PROFILES := {
-	10: [15, 1500, 84, 180], 11: [7, 1050, 43, 85], 2: [6, 1000, 35, 65],
-	12: [5, 950, 26, 48], 3: [4, 900, 18, 32], 4: [3, 850, 10, 20],
+	10: [15, 1500, 84, 180], 11: [10, 1200, 58, 120], 2: [8, 1100, 50, 100],
+	12: [6, 1000, 46, 88], 3: [5, 950, 30, 55], 4: [4, 900, 28, 52],
 }
 
 
