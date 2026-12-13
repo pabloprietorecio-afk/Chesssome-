@@ -1511,6 +1511,9 @@ func _load_settings() -> void:
 	var saved_alert: Variant = cfg.get_value("online", "alert", {})
 	if saved_alert is Dictionary:
 		rival_alert.merge(saved_alert, true)
+		# La versión anterior guardaba 15 incluso antes de activar los avisos.
+		if not rival_alert.on and int(rival_alert.gap) == 15 and not saved_alert.has("frequency_set"):
+			rival_alert.gap = ALERT_SMART
 	online_rules_ok = int(cfg.get_value("online", "normas", 0))
 	var ob: Variant = cfg.get_value("online", "bloqueados", {})
 	if ob is Dictionary:
@@ -6183,7 +6186,7 @@ func _home_items() -> Array:
 	items.append(["piece_knight", "mint", "Jugar una partida", Loc.f("Contra el ordenador, %d niveles.", _app_level_count()), _open_game_setup.bind(true)])
 	if not kids:
 		items.append(["crown", "butter", "Campeonato", "Copa, liga, suizo…: de la escuela al gran hotel.", _open_campeonato])
-		items.append(["piece_queen", "sky", "Partida online", _alert_label() if _alerts_enabled() else "Contra otra persona, en directo.", _open_online_home])
+		items.insert(2, ["users", "sky", "Jugar online", _alert_label() if _alerts_enabled() else "Contra otra persona, en directo.", _open_online_home])
 	if not kids and not _has_player():
 		items.append(["cap", "lilac", "Test de nivel", "Unos problemas para saber por dónde empezar.", _open_experience])
 	if not kids and _has_player():
@@ -7332,7 +7335,7 @@ func _open_online() -> void:
 		tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		body.add_child(tile)
 		body.add_child(_spacer(24.0))
-	body.add_child(_centered(_para("Buscando rival" if online_busy else "Partida online", F_LARGE, _c("ink"), font_display)))
+	body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
 	var about := "Elige un ritmo. Si alguien espera en ese espacio, jugáis ya; si no, esperas tú a que entre un rival." if online_name != "" else ""
 	if online_busy:
 		about = Loc.f("Espacio %s. La partida empieza en cuanto entre otro jugador.", Online.space_label(online_space))
@@ -7445,7 +7448,10 @@ func _rhythm_kind(r: String) -> Array:
 
 ## Un espacio: el ritmo en grande, su tipo y si hay alguien esperando (en verde: juegas ya). "" = otro ritmo.
 const ALERT_GREEN := Color("#077451")
-var rival_alert := {"on": false, "mode": 0, "rhythm": "", "start": 0, "end": 0, "gap": 15, "until": 0}
+const ALERT_SMART := -1
+var alert_playing := false
+var alert_seen := {}
+var rival_alert := {"on": false, "mode": 0, "rhythm": "", "start": 0, "end": 0, "gap": ALERT_SMART, "until": 0}
 var alert_edit := {}
 var alert_permission := false
 var alert_tick := 0
@@ -7588,11 +7594,24 @@ func _draw_alerts() -> void:
 	body.add_child(_stepper("Hasta", int(alert_edit.end), _alert_hour.bind("end")))
 	body.add_child(_para("Todo el día" if alert_edit.start == alert_edit.end else "%02d:00 – %02d:00" % [alert_edit.start, alert_edit.end], F_SUB, _c("quiet"), font_medium))
 	body.add_child(_caption("Tiempo entre avisos"))
-	body.add_child(_segments(["0 min", "5 min", "15 min", "60 min"], [0,5,15,60].find(int(alert_edit.gap)), _alert_choice.bind("gap", [0,5,15,60])))
+	var gap := int(alert_edit.gap)
+	body.add_child(_segments(["Inteligente", "Todas"], [ALERT_SMART, 0].find(gap), _alert_choice.bind("gap", [ALERT_SMART, 0])))
+	body.add_child(_segments(["5 min", "15 min", "60 min"], [5,15,60].find(gap), _alert_choice.bind("gap", [5,15,60])))
+	if gap == ALERT_SMART:
+		body.add_child(_para("Agrupa solicitudes durante 5 min. Si llegan 5, pausa los avisos 15 min.", F_SUB, _c("quiet"), font_medium))
 	body.add_child(_caption("Duración"))
 	var hours := [0,1,24]
 	var idx := hours.find(int(alert_edit.get("hours", 0)))
 	body.add_child(_segments(["Siempre", "1 h", "24 h"], idx, _alert_choice.bind("hours", hours)))
+	var native := _aviso_own()
+	if native != null and _alerts_enabled():
+		var info := str(native.call("rivalDiagnostics")).split("|")
+		if info.size() == 3:
+			var bg := _date_text(int(info[2]))
+			body.add_child(_para(Loc.t("Última recepción en segundo plano") + " · " + bg, F_SUB, _c("quiet"), font_medium))
+			if int(info[1]) > 0:
+				var source := "Firebase" if info[0] == "FCM" else Loc.t("Sala online")
+				body.add_child(_para(Loc.t("Último aviso") + " · " + source + " · " + _date_text(int(info[1])), F_SUB, _c("quiet"), font_medium))
 	if _alerts_status() == "denied":
 		body.add_child(_para("Permite las notificaciones en Android para recibir avisos.", F_SUB, _c("bad"), font_medium))
 	footer.add_child(_card_button("Guardar" if _alerts_enabled() else "Avísame", _save_alert_edit, ALERT_GREEN, Color.WHITE, F_BODY, "bell"))
@@ -7616,6 +7635,9 @@ func _configure_alerts(on: bool, changes: Dictionary) -> String:
 		if kids or OS.get_name() == "Android":
 			return Loc.t("Avisos desactivados") + " · " + Loc.t("Reintentar")
 		return Loc.t("Los avisos requieren la app de Android.")
+	if changes.has("gap"):
+		rival_alert["frequency_set"] = true
+	alert_seen.clear()
 	alert_gen += 1
 	alert_connecting = false
 	alert_last_status = "refresh"
@@ -7657,11 +7679,18 @@ func _sync_alerts() -> void:
 	if not ready or not _alerts_enabled() or _alerts_status() == "denied":
 		return
 	var data := rival_alert.duplicate()
+	data.merge({"summary": Loc.t("Solicitudes en 5 min: %d"), "latest": Loc.t("Última partida"), "view": Loc.t("Ver partidas")})
 	data.merge({"uid": online.uid, "blocked": ",".join(online_blocked.keys()), "title": Loc.t("Rival disponible"), "play": Loc.t("Jugar ahora"), "classic": Loc.t("Clásica"), "untimed": Loc.t("Sin reloj")})
 	native.call("rivalAlerts", JSON.stringify(data))
 
 
 func _alert_tick() -> void:
+	var playing := _game_live()
+	if playing != alert_playing:
+		alert_playing = playing
+		var bridge := _aviso_own()
+		if bridge != null:
+			bridge.call("rivalPlaying", playing)
 	if Time.get_ticks_msec() < alert_tick:
 		return
 	alert_tick = Time.get_ticks_msec() + 1500
@@ -7690,6 +7719,10 @@ func _alert_tick() -> void:
 		return
 	var parts := alert_tap.split("|")
 	alert_tap = ""
+	if parts.size() == 2 and parts[0] == "lobby" and Online.rhythm_ok(parts[1]):
+		online_war = Online.is_war(parts[1])
+		_open_online_home()
+		return
 	if parts.size() != 2 or not Online.rhythm_ok(parts[0]):
 		return
 	online_war = Online.is_war(parts[0])
@@ -7713,18 +7746,28 @@ func _check_alert_lobby() -> void:
 	alert_busy = false
 	if not _alerts_enabled() or progress_kind != "home" or not lobby.ok:
 		return
-	_notify_waiting(lobby.spaces)
+	_notify_waiting(lobby.spaces, lobby.get("players", {}))
 
 
 # Reutiliza la consulta de la sala abierta, incluso con rivales de versiones sin push.
-func _notify_waiting(spaces: Dictionary) -> void:
+func _notify_waiting(spaces: Dictionary, players: Dictionary = {}) -> void:
 	if not _alerts_enabled() or _alerts_status() != "ok" or online_busy or _game_live():
 		return
 	var native := _aviso_own()
+	if native == null:
+		return
+	# No volver a procesar toda la sala en Android en cada sondeo.
+	var current := {}
+	var smart := int(rival_alert.gap) == ALERT_SMART
 	for r: String in spaces:
 		for id: String in spaces[r]:
-			if native != null and bool(native.call("rivalHere", id, r)):
+			current[id] = true
+			if smart and alert_seen.has(id):
+				continue
+			var posted := bool(native.call("rivalHere", id, r, players.get(id, "")))
+			if posted and not smart:
 				return
+	alert_seen = current
 
 
 func _join_alert(space: String, id: String) -> void:
@@ -7807,7 +7850,7 @@ func _poll_lobby() -> void:
 		var counts := {}
 		var spaces: Dictionary = l.get("spaces", {})
 		if not spaces.is_empty() and l.get("ok", false):
-			_notify_waiting(spaces)
+			_notify_waiting(spaces, l.get("players", {}))
 		for r in spaces.keys():
 			counts[str(r)] = (spaces[r] as Array).size()
 		var was_ok := online_spaces_ok
@@ -11268,7 +11311,7 @@ func _assistant_state() -> Dictionary:
 		"pantalla": screen, "idioma": Loc.language, "piezas": str(SET_NAMES[maxi(0, SETS.find(piece_set))]),
 		"material": str(STYLE_NAMES[maxi(0, STYLES.find(board_style))]), "tema": "oscuro" if dark else "claro",
 		"inclinacion": roundi(view.board.cam_pitch), "sonido": sound_on, "tutor": Premium.coach_on,
-		"perfil": _assistant_profile(), "acciones_v2": true, "avisos_online": rival_alert,
+		"perfil": _assistant_profile(), "acciones_v2": true, "smart_alerts": true, "avisos_online": rival_alert,
 		"inicio": home_style, "intro": intro_mode, "voz_tutor": tutor_speech_on,
 		"recordatorio": _aviso_settings() if _has_player() else {}, "animaciones": view.board.anim_mode,
 		"pulsar_reloj": press_clock, "aviso_reloj": press_reminder, "contorno": board_outline,

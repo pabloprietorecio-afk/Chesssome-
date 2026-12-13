@@ -33,18 +33,21 @@ func _initialize() -> void:
 	await _frames(3)
 	var names := _labels(demo.progress)
 	_ok(demo.progress_kind == "home", "la lista es la pantalla de inicio")
-	for want: String in ["Mi nivel", "Reto del día", "Entrenar", "Jugar una partida", "Partida online", "Mi nivel y mi plan", "Aprende desde cero", "Opciones"]:
+	for want: String in ["Mi nivel", "Reto del día", "Entrenar", "Jugar una partida", "Jugar online", "Mi nivel y mi plan", "Aprende desde cero", "Opciones"]:
 		_ok(names.has(want), "lista: está «%s»" % want)
 	_ok(_has_text(demo.progress, Loc.f("Contra el ordenador, %d niveles.", 12)), "la lista muestra el número de niveles activos")
 	_ok(names.has("Modo Kids") == demo.KIDS_ENABLED, "lista: «Modo Kids» solo si está activado")
 	_ok(_all_wired(demo.progress), "lista: todo lo que se pulsa lleva a algún sitio")
+
+	_ok(demo._home_items()[2][2] == "Jugar online", "lista: jugar online en tercer lugar")
+	_ok(HomeScreens._grid_items(demo)[2][2] == "Jugar online", "rejilla: jugar online en tercer lugar")
 
 	# A la rejilla, como lo hace Opciones.
 	demo._set_home_style(1)
 	await _frames(3)
 	names = _labels(demo.progress)
 	_ok(demo.home_style == "rejilla" and demo.progress_kind == "home", "al elegir «Rejilla» se ve la rejilla")
-	for want: String in ["Mi nivel", "Racha", "Avisos", "Portada", "Reto del día", "Entrenar", "Jugar una partida", "Partida online", "Aprende desde cero", "Reto de la semana", "Progreso", "Mis partidas", "Opciones"]:
+	for want: String in ["Mi nivel", "Racha", "Avisos", "Portada", "Reto del día", "Entrenar", "Jugar una partida", "Jugar online", "Aprende desde cero", "Reto de la semana", "Progreso", "Mis partidas", "Opciones"]:
 		_ok(names.has(want), "rejilla: está «%s»" % want)
 	_ok(_has_text(demo.progress, Loc.f("%d niveles de dificultad.", 12)), "la rejilla muestra el número de niveles activos")
 	_ok(names.has("Modo Kids") == demo.KIDS_ENABLED, "rejilla: «Modo Kids» solo si está activado")
@@ -91,6 +94,9 @@ func _initialize() -> void:
 		_ok(names.has("Test de nivel"), "%s sin jugador: está «Test de nivel»" % style)
 		_ok(not names.has("Reto del día"), "%s sin jugador: sin reto del día todavía" % style)
 		_ok(_all_wired(demo.progress), "%s sin jugador: todo lleva a algún sitio" % style)
+
+	_ok(demo._home_items()[2][2] == "Jugar online", "lista: jugar online en tercer lugar")
+	_ok(HomeScreens._grid_items(demo)[2][2] == "Jugar online", "rejilla: jugar online en tercer lugar")
 
 	# En oscuro y en otro idioma se montan igual.
 	demo.player = p

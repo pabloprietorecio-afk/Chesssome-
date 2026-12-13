@@ -17,10 +17,18 @@ class AlertBridge extends Object:
 		config = data
 		status = "pending" if data != "" else ""
 
+	func rivalDiagnostics() -> String:
+		return "FCM|1700000000|1700000000"
+
 	func rivalStatus() -> String:
 		return status
 
-	func rivalHere(id: String, rhythm: String) -> bool:
+	var playing := false
+
+	func rivalPlaying(value: bool) -> void:
+		playing = value
+
+	func rivalHere(id: String, rhythm: String, _player: String) -> bool:
 		here = id + "|" + rhythm
 		return true
 
@@ -42,6 +50,7 @@ func _test_alerts(demo: Control) -> void:
 	demo.online._id_token = "prueba"
 	demo.online._expires_at = Time.get_unix_time_from_system() + 3600
 	_ok(demo._configure_alerts(true, {}) == "" and bridge.config != "", "se pide la suscripción al activar")
+	_ok(int(JSON.parse_string(bridge.config).gap) == -1, "modo inteligente predeterminado")
 	demo._notify_waiting({"20+0": ["partida"]})
 	_ok(bridge.here == "", "no avisar mientras se activa")
 	for pair in [["pending", "Activando…"], ["ok", "Avisos activos"], ["denied", "Sin permiso"], ["error", "Reintentar"]]:
@@ -52,10 +61,32 @@ func _test_alerts(demo: Control) -> void:
 	bridge.status = "ok"
 	demo._notify_waiting({"20+0": ["partida"]})
 	_ok(bridge.here == "partida|20+0", "se anuncia el rival de 20 minutos")
+	bridge.here = ""
+	demo._notify_waiting({"20+0": ["partida"]})
+	_ok(bridge.here == "", "no repetir la misma sala en cada sondeo")
+	demo._open_alerts()
+	_ok(_find_button(demo.progress, "Inteligente") != null, "selector inteligente en la pantalla de avisos")
+	var diagnostics := false
+	for label in demo.progress.find_children("*", "Label", true, false):
+		if label.text.contains("Firebase"):
+			diagnostics = true
+	_ok(diagnostics, "mostrar origen de la última notificación")
 	demo.alert_tick = 0
 	demo.alert_check = Time.get_ticks_msec() + 20000
 	demo._alert_tick()
 	_ok(bridge.taps == 1, "se consulta el toque en la notificación")
+	var old := [demo.mode, demo.game_state]
+	demo.mode = "game"
+	demo.game_state = "play"
+	demo._alert_tick()
+	_ok(bridge.playing, "silenciar durante la partida")
+	demo.mode = old[0]
+	demo.game_state = old[1]
+	demo._alert_tick()
+	_ok(not bridge.playing, "reanudar tras la partida")
+	demo._configure_alerts(true, {"gap": 15})
+	_ok(int(JSON.parse_string(bridge.config).gap) == 15, "intervalo fijo opcional")
+	demo._configure_alerts(true, {"gap": -1})
 	demo._configure_alerts(false, {})
 	_ok(bridge.config == "" and not demo._alerts_enabled(), "se cancela la suscripción")
 	demo.online.uid = previous[0]

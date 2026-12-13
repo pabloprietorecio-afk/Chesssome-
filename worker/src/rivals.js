@@ -13,6 +13,11 @@ async function fingerprint(id,uid) {
   return Array.from(new Uint8Array(digest,0,12),x=>x.toString(16).padStart(2,"0")).join("");
 }
 
+// Caduca cada cinco minutos y coincide con la consulta local de la sala.
+export function playerTag(uid, now) {
+  return fingerprint("rival-"+Math.floor(now/300000),uid);
+}
+
 export async function publish(env, data, validate_only=false) {
   const token = await googleToken(env,"https://www.googleapis.com/auth/firebase.messaging");
   return fetch(endpoint,{method:"POST",headers:{...json,Authorization:"Bearer "+token},
@@ -38,7 +43,7 @@ export async function announce(input,env) {
   if (!allowed.ok) return {ok:false};
   const excluded=Object.keys(row.no || {});
   if (excluded.length>50) return {ok:false};
-  const data={id, rhythm:row.ritmo, at:String(row.latido), owner:await fingerprint(id,who),
+  const data={id, player:await playerTag(who,Date.now()), rhythm:row.ritmo, at:String(row.latido), owner:await fingerprint(id,who),
     excluded:(await Promise.all(excluded.map(uid=>fingerprint(id,uid)))).join(",")};
   const res=await publish(env,data);
   if (!res.ok) console.warn("FCM",res.status);

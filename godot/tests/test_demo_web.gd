@@ -27,7 +27,7 @@ func _run() -> void:
 	var titles: Array = []
 	for it: Array in demo._home_items():
 		titles.append(str(it[2]))
-	_ok(titles.has("Campeonato") and titles.has("Partida online") and titles.back() == "La app completa", "se ven todas las opciones y, al final, la app completa (%s)" % str(titles))
+	_ok(titles.has("Campeonato") and titles[2] == "Jugar online" and titles.back() == "La app completa", "se ven todas las opciones y, al final, la app completa (%s)" % str(titles))
 	# Lo de la app completa se puede mirar, pero al empezarlo sale la ventana de Google Play.
 	demo._open_campeonato()
 	await process_frame

@@ -53,8 +53,18 @@ public class EsperaOnline extends GodotPlugin {
 	}
 
 	@UsedByGodot
-	public boolean rivalHere(String id, String rhythm) {
-		return getActivity()!=null && RivalService.here(getActivity(),id,rhythm);
+	public void rivalPlaying(boolean playing) {
+		RivalService.playing = playing;
+	}
+
+	@UsedByGodot
+	public boolean rivalHere(String id, String rhythm, String player) {
+		return getActivity()!=null && RivalService.here(getActivity(),id,rhythm,player);
+	}
+
+	@UsedByGodot
+	public String rivalDiagnostics() {
+		return getActivity() == null ? "" : RivalService.diagnostics(getActivity());
 	}
 
 	@UsedByGodot
@@ -238,11 +248,13 @@ public class EsperaOnline extends GodotPlugin {
 	@Override
 	public void onMainPause() {
 		EsperaService.appVisible = false;
+		RivalService.foreground = false;
 	}
 
 	@Override
 	public void onMainResume() {
 		EsperaService.appVisible = true;
+		RivalService.foreground = true;
 		Activity activity = getActivity();
 		if (activity != null) {
 			EsperaService.cancelFound(activity);

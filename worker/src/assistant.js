@@ -19,7 +19,7 @@ const extra = [
   tool("avisos_online","Activar, ajustar o desactivar las alertas de rivales. Solo por petición explícita. Conserva campos omitidos. start y end son horas locales de recepción (iguales: todo el día).",{
     activo:{type:"boolean"},mode:{type:"integer",enum:[0,1,2],description:"0 ambas, 1 clásica, 2 War Chess"},
     rhythm:{...rhythm,description:rhythm.description+" Vacío para cualquiera."},start:hour,end:hour,
-    hours:{type:"integer",enum:[0,1,24],description:"Duración en horas, 0 siempre."},gap:{type:"integer",enum:[0,5,15,60],description:"Minutos entre avisos."}
+    hours:{type:"integer",enum:[0,1,24],description:"Duración en horas, 0 siempre."},gap:{type:"integer",enum:[-1,0,5,15,60],description:"-1 inteligente, 0 todas, o minutos entre avisos. Omite si no se solicita cambiar la frecuencia."}
   },["activo"]),
   tool("estado_avisos","Consulta el estado de los avisos de rivales",{}),
   tool("buscar_online","Buscar una partida con una persona ahora, solo si pide jugar, nunca para consultar disponibilidad.",{ritmo:rhythm,war_chess:{type:"boolean"}},["ritmo"]),
@@ -84,6 +84,7 @@ export function cleanAction(name, input, state) {
   }
   for (const r of t.input_schema.required || []) if (!(r in out)) return null;
   if (name === "avisos_online" || name === "buscar_online") {
+    if (out.gap === -1 && !state?.smart_alerts) return null;
     const r = out.rhythm ?? out.ritmo;
     if (r && !/^(?:0\+0|(?:[1-9]\d?|1[0-7]\d|180)\+(?:[0-9]|[1-5]\d|60))$/.test(r)) return null;
     if (name === "buscar_online" && !r) return null;

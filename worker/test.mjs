@@ -898,7 +898,17 @@ test("Stockfish propio (MOTOR): se usa antes que chess-api.com y, si falla, se p
 });
 
 import { limited, meter, paid } from "./src/limits.js";
-import { announce } from "./src/rivals.js";
+import { announce, playerTag } from "./src/rivals.js";
+
+test("los avisos agrupan al mismo rival con una huella temporal",async()=>{
+  const tag = await playerTag("alice",300001);
+  assert.match(tag,/^[0-9a-f]{24}$/);
+  assert.equal(tag,await playerTag("alice",599999));
+  assert.notEqual(tag,await playerTag("alice",600000));
+  assert.notEqual(tag,await playerTag("bob",300001));
+  assert.equal(cleanAction("avisos_online",{activo:true,gap:-1},{}),null);
+  assert.ok(cleanAction("avisos_online",{activo:true,gap:-1},{smart_alerts:true}));
+});
 
 test("avisos y asistente: filtros, duración, permisos y juego limpio",async()=>{
   for (const bad of [{mode:3},{start:24},{end:2.5},{rhythm:"-1+2"},{gap:1}]) {

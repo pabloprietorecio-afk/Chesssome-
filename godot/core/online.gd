@@ -507,7 +507,14 @@ func lobby() -> Dictionary:
 	var r := await request(HTTPClient.METHOD_GET, "espera", null, "orderBy=%22%24key%22&limitToLast=100")
 	if int(r["status"]) != 200:
 		return {"ok": false, "status": int(r["status"]), "spaces": {}}
-	return {"ok": true, "status": 200, "spaces": spaces_of(r["json"], uid, float(r["now"]), blocked)}
+	var spaces := spaces_of(r["json"], uid, float(r["now"]), blocked)
+	# Misma huella temporal que el aviso de Firebase. No guardar el UID del rival.
+	var players := {}
+	var bucket := "rival-%d:" % floori(float(r["now"]) / 300000.0)
+	for ids: Array in spaces.values():
+		for id: String in ids:
+			players[id] = (bucket + str(r["json"][id]["creador"])).sha256_text().left(24)
+	return {"ok": true, "status": 200, "spaces": spaces, "players": players}
 
 
 ## Busca rival en el espacio `space` (ritmo): se une a una partida que espera o abre la suya. Las señales avisan
