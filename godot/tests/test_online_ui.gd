@@ -79,12 +79,34 @@ func _initialize() -> void:
 	await _frames(3)
 	_ok(demo.progress_kind == "online", "la pantalla de búsqueda se abre")
 	# Entra un rival y nos tocan las negras: mueve primero él.
+	demo.game_log = {"partidas": [], "rivales": {}}
+	demo.online_rival = {"nombre": "Prueba", "juego": {"r": 1500, "rd": 80, "n": 20}}
+	demo.sound_on = true
 	demo._online_started(1)
 	await _frames(3)
 	_ok(demo.mode == "game" and bool(demo.game.get("online", false)), "empieza la partida online")
 	_ok(demo.game_state == "think" and not demo.view.interactive, "con negras, espera al rival")
+	demo.game_clocked = true
+	demo.online.base_ms = 300000.0
+	demo.online._clock = {"presses": 0}
+	demo.view.tapped.emit("locked")
+	_ok(not is_instance_valid(demo._rival_clock_notice), "sin aviso mientras el rival piensa")
+	demo.online._applied = 1
 	demo._online_move("e2e4")
+	_ok(not demo.view.interactive and not is_instance_valid(demo._rival_clock_notice), "espera sin aviso hasta intentar jugar")
+	demo.view.tapped.emit("locked")
+	var notice: PanelContainer = demo._rival_clock_notice
+	_ok(is_instance_valid(notice) and not demo.view.interactive, "avisa sin permitir mover antes de la pulsación")
+	demo.view.tapped.emit("locked")
+	_ok(demo._rival_clock_notice == notice, "los toques repetidos no apilan avisos")
+	demo.online._clock = {"presses": 1, "left": [300000.0, 300000.0], "since": demo.online._server_now(), "side": 1}
+	demo._online_clock_changed()
 	await _frames(3)
+	_ok(not is_instance_valid(notice), "al cambiar el turno desaparece el aviso")
+	demo.game_clocked = false
+	demo.online._clock = {}
+	demo.online.base_ms = 0.0
+	demo.online._applied = 0
 	_ok(demo.game_state == "play" and demo.view.interactive, "llega la jugada del rival y nos toca")
 	_ok(str(demo.view.board.chess.fen()).begins_with("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b"), "el tablero muestra e4")
 	demo._online_move("a7a5")
@@ -98,6 +120,15 @@ func _initialize() -> void:
 	demo._online_ended("abandoned", 1)
 	await _frames(3)
 	_ok(demo.game_state == "over" and demo.game_won == 1, "si el rival abandona, ganamos")
+	_ok(demo._game_rated and demo._rating_before == 1500 and demo._rating_after > 1500, "victoria online: sube la puntuación")
+	_ok(demo.sfx_player.stream == load("res://sounds/ui/online_win.ogg"), "melodía de victoria")
+	await create_timer(1.3).timeout
+	var result: Node = demo.card_body.find_child("GameScore", true, false)
+	_ok(result != null and result.get_node("RatingValue").text == str(demo._rating_after), "el contador llega a la puntuación del historial")
+	_ok(result != null and _first_label(result.get_node("RatingDelta")).begins_with("+"), "ganancia con signo positivo")
+	demo.sfx_player.stop()
+	demo._refresh()
+	_ok(not demo.sfx_player.playing and demo.game_log.partidas.size() == 1, "redibujar no repite ni sonido ni registro")
 	demo._leave_game()
 	await _frames(3)
 
@@ -165,6 +196,7 @@ func _initialize() -> void:
 	demo._online_ended("abandoned", 1)
 	await _frames(3)
 	_ok(demo.game_state == "over", "la partida de War Chess online termina")
+	_ok(not demo._game_rated and demo.card_body.find_child("RatingDelta", true, false) == null, "War Chess no muestra puntos ficticios")
 	demo._leave_game()
 	demo.online_busy = false
 	demo.online_war = false
@@ -197,10 +229,38 @@ func _initialize() -> void:
 	demo._game_move("e7e5")
 	await _frames(2)
 	_ok(demo.game_state == "press", "con pulsado a mano, tras mover toca pulsar el reloj")
+	demo.online_rival = {"nombre": "Prueba", "juego": {"r": 1500, "rd": 80, "n": 20}}
 	on.phase = "ended" # que no intente escribir en la red
 	on._clock = Online.clock_state({"unidoEn": t0 - 400000.0, "pulsos": {"0": t0 - 399000.0}}, 300000.0, 3000.0)
 	await _frames(3)
 	_ok(demo.game_state == "over" and demo.game_won == -1, "si se me acaba el tiempo, pierdo (%s, %d)" % [demo.game_state, demo.game_won])
+	_ok(demo._game_rated and demo._rating_after < demo._rating_before, "derrota por tiempo: baja la puntuación")
+	_ok(demo.sfx_player.stream == load("res://sounds/ui/online_loss.ogg"), "melodía de derrota")
+	_ok(demo._rating_after == roundi(GameLog.game_rating(demo.game_log).r), "el nivel final coincide con Mis partidas")
+	demo._leave_game()
+	await _frames(2)
+
+	demo.online.rhythm = "0+0"
+	demo.online.base_ms = 0.0
+	demo._online_started(1)
+	demo._online_move("e2e4")
+	demo.game_state = "over"
+	demo.game_won = 0
+	demo.game_result = "Tablas"
+	demo._refresh()
+	_ok(demo.sfx_player.stream == load("res://sounds/ui/online_draw.ogg"), "melodía neutra de tablas")
+	demo._leave_game()
+	await _frames(2)
+
+	demo.sfx_player.stop()
+	demo.sound_on = false
+	demo.online_rival = {"nombre": "Sin nivel"}
+	demo._online_started(1)
+	demo._online_move("e2e4")
+	demo._game_resign()
+	_ok(not demo._game_rated and demo.card_body.find_child("RatingDelta", true, false) == null, "sin nivel del rival no se inventan puntos")
+	_ok(not demo.sfx_player.playing, "la derrota respeta el silencio")
+	demo.sound_on = true
 	demo._leave_game()
 	await _frames(2)
 

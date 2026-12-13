@@ -161,6 +161,7 @@ var test_skipped := false
 var _try := {}
 ## Nivel antes y después del intento anotado en este problema (para enseñar el cambio al terminar).
 var _rating_shown: Array = []
+var _attempt_presented := false
 ## Repaso de errores: en el entrenamiento, cada pocos problemas vuelve uno que se falló (los del test, los
 ## primeros), ahora con todas las ayudas y la explicación completa. No mueve el nivel. `reviewed` guarda los
 ## que ya se han repasado; `is_review`, si el problema en pantalla es un repaso.
@@ -325,6 +326,10 @@ var practice_queue: Array = []
 const GAMES_PATH := "user://chessome_partidas.json"
 var game_state := ""
 var game_won := 0
+var _rating_before := 0
+var _rating_after := 0
+var _game_rated := false
+var _result_presented := false
 var game_result := ""
 var game_note := ""
 ## Profesor IA (premium, core/coach_ai.gd): la corrección de la última jugada del jugador, aparte de game_note
@@ -2698,6 +2703,12 @@ func _build_card() -> void:
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title_row.add_child(_train_ask_button())
 
+	if mode in ["train", "test"] and _rating_shown.size() == 2 and not whatif:
+		var previous := roundi(float(_rating_shown[0]))
+		var current := roundi(float(_rating_shown[1]))
+		card_body.add_child(_score_row(previous, current, signi(current - previous), not _attempt_presented, true))
+		_attempt_presented = true
+
 	if whatif:
 		_add_whatif(e)
 	elif not e.is_empty():
@@ -2741,7 +2752,6 @@ func _build_card() -> void:
 				var lv1 := Assessment.level_of(float(_rating_shown[1]))
 				if lv1 > lv0:
 					chips.add_child(_chip((Loc.t("¡Subes al nivel %d!") if kids else Loc.t("¡Táctica: nivel %d!")) % lv1, chip_tint[0], chip_tint[1], "trend"))
-				chips.add_child(_chip(Loc.f("Puntuación %d → %d", [int(round(float(_rating_shown[0]))), int(round(float(_rating_shown[1])))]), chip_tint[0], chip_tint[1]))
 			chips.add_child(_chip(Loc.f("Nivel %d · %d", [Assessment.level_of(float(rating)), rating]), _c("field"), _c("ink")))
 			chips.add_child(_chip("Problema real de Lichess", _c("field"), _c("quiet"), "open"))
 		var chips_pad := _pad(0, 8, 0, 0)
@@ -4906,6 +4916,7 @@ func _start(i: int, review: bool = false) -> void:
 	step = 0
 	ask_step = 0
 	_rating_shown = []
+	_attempt_presented = false
 	_try = {}
 	view.board.only_square = -1
 	view.board.set_goals([])
@@ -5107,7 +5118,8 @@ func _on_move_played(uci: String) -> void:
 	if uci != str(moves[step]) and not mate:
 		# Fallo: se cuenta qué hace la jugada y qué permite, y se deja reintentar.
 		view.interactive = false
-		_sfx("error")
+		if _try.is_empty() or bool(_try.get("recorded", true)):
+			_sfx("error")
 		var k := _point()
 		last_wrong = {"point": k, "uci": uci}
 		_clear_explanation()
@@ -5149,8 +5161,9 @@ func _on_move_played(uci: String) -> void:
 		if explain != null and explain.ok:
 			expl = explain.solved()
 		# Resuelto sin fallos ni ayudas: acierto. (Si antes hubo un fallo o una ayuda, ya está anotado.)
+		if _try.is_empty() or bool(_try.get("recorded", true)):
+			_sfx("leccion")
 		_record(true)
-		_sfx("leccion")
 		_set_phase(Phase.SOLVED)
 		_say([BRAVO, _kid_explain(expl, false)])
 		return
@@ -5297,6 +5310,9 @@ func _finish_test() -> void:
 	mode = "train"
 	_save_player()
 	_open_progress("result")
+	if _test_count() > 0:
+		var initial := roundi(float(Assessment.start_test(experience).rating.r))
+		_score_sound(signi(roundi(float(player.rating.r)) - initial))
 
 
 ## Siguiente problema del entrenamiento: según el nivel y los puntos flojos; agotados los nuevos, un repaso.
@@ -5384,6 +5400,7 @@ func _record(correct: bool) -> void:
 	var before := float(player["rating"]["r"])
 	player = Assessment.record_try(player, _try["item"], outcome, mode)
 	_rating_shown = [before, float(player["rating"]["r"])]
+	_score_sound(1 if correct else -1)
 	_save_player()
 	_prog_problem(correct)
 	if mode == "train":
@@ -8045,20 +8062,17 @@ func _online_ended(reason: String, winner: int) -> void:
 	if reason == "tiempo":
 		# Se le acabó el tiempo a uno (lo calculan los dos con las horas del servidor).
 		_game_flag(1 - winner)
-		_sfx("leccion" if winner == game_color else "error")
 		return
 	game_state = "over"
 	if reason == "ausencia" and winner != game_color:
 		game_won = -1
 		game_result = "No contestabas y tu rival ha ganado por abandono."
 		view.interactive = false
-		_sfx("error")
 		_refresh()
 		return
 	game_won = 1
 	game_result = "Tu rival no contestaba: has ganado por abandono." if reason == "ausencia" else "Tu rival ha abandonado la partida: ¡has ganado!"
 	view.interactive = false
-	_sfx("leccion")
 	_refresh()
 
 
@@ -8364,6 +8378,9 @@ func _record_game() -> void:
 			g["rival_elo"] = float(lcfg["elo"])
 			g["rival_rd"] = float(lcfg.get("rd", 60.0))
 	GameLog.add(_log(), g, rival_info)
+	_game_rated = GameLog.rated_online(g) if is_online else (not game_helped and g.has("rival_elo"))
+	if _game_rated:
+		_rating_after = roundi(float(GameLog.game_rating(_log()).r))
 	GameLog.save_log(_log())
 	# Una partida que abandonas no cuenta para el reto del día (si abandona el rival, sí: tú la has jugado).
 	if not (game_won < 0 and GameLog.reason(g) == "abandono"):
@@ -9285,9 +9302,9 @@ func _online_gesture(mine: bool, kind: String) -> void:
 
 
 ## Globo encima del tablero (arriba o abajo): aparece, se queda `stay` segundos y se desvanece subiendo.
-func _board_bubble(icon_name: String, text: String, tint_name: String, top: bool, stay: float = 2.0) -> void:
+func _board_bubble(icon_name: String, text: String, tint_name: String, top: bool, stay: float = 2.0) -> PanelContainer:
 	if board_slot == null or not is_instance_valid(board_slot):
-		return
+		return null
 	var tint := _tint(tint_name)
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -9330,7 +9347,7 @@ func _board_bubble(icon_name: String, text: String, tint_name: String, top: bool
 	place.call_deferred()
 	panel.scale = Vector2(0.6, 0.6)
 	panel.modulate.a = 0.0
-	var tw := create_tween()
+	var tw := panel.create_tween()
 	tw.tween_property(panel, "scale", Vector2(1.06, 1.06), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(panel, "modulate:a", 1.0, 0.15)
 	tw.tween_property(panel, "scale", Vector2.ONE, 0.1)
@@ -9338,6 +9355,16 @@ func _board_bubble(icon_name: String, text: String, tint_name: String, top: bool
 	tw.tween_property(panel, "modulate:a", 0.0, 0.6)
 	tw.parallel().tween_property(panel, "position:y", -40.0, 0.6).as_relative()
 	tw.tween_callback(panel.queue_free)
+	return panel
+
+
+var _rival_clock_notice: PanelContainer
+
+
+func _waiting_for_rival_clock() -> bool:
+	return mode == "game" and game_clocked and game_state == "think" and game_back == 0 \
+			and bool(game.get("online", false)) and view.board.chess.turn == game_color \
+			and not online.my_turn_open()
 
 
 ## Partida online: mirar jugadas anteriores sin perder la partida. delta −99 vuelve al directo.
@@ -9345,6 +9372,9 @@ func _board_bubble(icon_name: String, text: String, tint_name: String, top: bool
 func _on_view_tapped(kind: String) -> void:
 	if kind == "locked" and mode == "game" and game_back > 0 and game_state in ["play", "think", "press"]:
 		_game_browse(-99)
+	elif kind == "locked" and _waiting_for_rival_clock():
+		if not is_instance_valid(_rival_clock_notice):
+			_rival_clock_notice = _board_bubble("clock", "Tu rival aún no ha pulsado su reloj.", "peach", true, 2.5)
 	elif kind == "illegal" and mode == "game" and game_state == "play" and view.board.chess is WarChess \
 			and (view.board.chess as WarChess).repetition_filters():
 		# Puede que el jugador intentara justo la jugada que repetiría la posición: se le dice por qué no vale.
@@ -9444,6 +9474,10 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	var gr := GameLog.game_rating(_log())
 	coach.player_elo = float(gr["r"]) if int(gr["n"]) > 0 else CoachAI.DEFAULT_ELO
 	game_serial += 1
+	_rating_before = roundi(float(gr.r))
+	_rating_after = _rating_before
+	_game_rated = false
+	_result_presented = false
 	game_helped = false
 	_retry = {}
 	_retry_target = {}
@@ -9749,6 +9783,10 @@ func _sync_keep_screen(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_rival_clock_notice) and not _waiting_for_rival_clock():
+		_rival_clock_notice.hide()
+		_rival_clock_notice.queue_free()
+		_rival_clock_notice = null
 	if _blocked_ms > 0.0:
 		delta = maxf(0.0, delta - _blocked_ms / 1000.0)
 		_blocked_ms = 0.0
@@ -9812,7 +9850,6 @@ func _online_clock_tick(delta: float) -> void:
 	if float(left[side]) <= 0.0 and side == game_color:
 		online.claim_time(game_color)
 		_game_flag(game_color)
-		_sfx("error")
 		return
 	if float(left[side]) <= -Online.FLAG_GRACE_MS and side != game_color and not _flag_claimed:
 		_flag_claimed = true
@@ -12776,7 +12813,7 @@ func _game_check_end(before: Chess, m: int) -> bool:
 		"repite": ["Al rival solo le quedaban jugadas que repetían la posición por tercera vez: ¡has ganado!", "Solo te quedaban jugadas que repetían la posición por tercera vez: gana el rival."],
 	}
 	var draws := {"ahogado": "Ahogado: el rey no está en jaque y no puede mover. Tablas.", "50": "Cincuenta jugadas sin capturas ni movimientos de peón: tablas.", "repeticion": "La misma posición tres veces: tablas.", "material": "No queda material para dar mate: tablas."}
-	if game_won != 0:
+	if game_won != 0 and not _shows_game_score():
 		_sfx("leccion" if game_won > 0 else "error")
 	if game_won == 0:
 		game_result = str(draws.get(why, "Tablas."))
@@ -13158,6 +13195,75 @@ func _game_next_lesson() -> void:
 		_leave_game()
 
 
+## El historial ya contiene el resultado al pintar la tarjeta. El marcador es
+## informativo: nunca vuelve a aplicar el resultado al abrir o cerrar el análisis.
+func _shows_game_score() -> bool:
+	return not kids and not bool(game.get("saved", false)) and str(game.get("unit", "")) == "" \
+			and (bool(game.get("online", false)) or str(game.get("variant", "")) == "")
+
+
+func _game_score_row() -> Control:
+	var first := not _result_presented
+	_result_presented = true
+	return _score_row(_rating_before, _rating_after, game_won, first, false, _game_rated)
+
+
+func _score_sound(result: int) -> void:
+	_sfx("online_win" if result > 0 else ("online_loss" if result < 0 else "online_draw"))
+
+
+func _score_row(previous: int, current: int, result: int, first: bool, tactics: bool, rated: bool = true) -> Control:
+	if first and not tactics:
+		_score_sound(result)
+	var animate := first and view.board.anim_mode != Board3D.Anim.NONE
+	var row := HBoxContainer.new()
+	row.name = "TacticsScore" if tactics else "GameScore"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 18)
+	var change := current - previous
+	var tint := _tint("mint" if change > 0 else ("rose" if change < 0 else "sky"))
+	var slot := Control.new()
+	slot.custom_minimum_size = Vector2(56, 56)
+	slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var knight := _icon("target" if tactics else "piece_knight", 56, tint[1])
+	slot.add_child(knight)
+	row.add_child(slot)
+	var caption := _text("Táctica" if tactics else ("Nivel de juego" if rated else "Partida sin puntuación"), F_SUB, _c("quiet"), font_semibold)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(caption)
+	if rated:
+		var old := _text(str(previous), F_BODY, _c("quiet"), font_medium)
+		old.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		row.add_child(old)
+		row.add_child(_icon("next", 38, _c("quiet")))
+		var value := _text(str(current), F_TITLE2, _c("ink"), font_display)
+		value.name = "RatingValue"
+		value.custom_minimum_size.x = 158
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		row.add_child(value)
+		var delta_text := ("+" if change > 0 else "") + str(change)
+		var badge := _chip(delta_text, tint[0], tint[1])
+		badge.name = "RatingDelta"
+		row.add_child(badge)
+		if animate:
+			value.text = str(previous)
+			badge.modulate.a = 0.0
+			var count := value.create_tween()
+			count.tween_method(func(v: float) -> void: value.text = str(roundi(v)), float(previous), float(current), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			count.tween_property(badge, "modulate:a", 1.0, 0.18)
+			count.parallel().tween_property(badge, "scale", Vector2.ONE, 0.32).from(Vector2(0.82, 0.82)).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if animate:
+		# La victoria asciende y la derrota desciende. En tablas solo cambia la opacidad.
+		var intro := row.create_tween()
+		row.modulate.a = 0.0
+		intro.tween_property(row, "modulate:a", 1.0, 0.24)
+		if result != 0:
+			knight.position.y = 32.0 * result
+			intro.parallel().tween_property(knight, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	return row
+
+
 func _build_game_card() -> void:
 	if lesson_open:
 		_build_lesson_card()
@@ -13221,6 +13327,9 @@ func _build_game_card() -> void:
 		card_body.add_child(top)
 	else:
 		card_body.add_child(title)
+	if game_state == "over" and _shows_game_score():
+		_record_game()
+		card_body.add_child(_game_score_row())
 	var chips := HFlowContainer.new()
 	chips.add_theme_constant_override("h_separation", 12)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -14345,7 +14454,7 @@ const LEVEL_CHEERS := ["Cada problema te hace más fuerte. ¡A por el siguiente 
 func _celebrate(before: float, now: float) -> void:
 	var lv0 := Assessment.level_of(before)
 	var lv1 := Assessment.level_of(now)
-	var gained := int(round(now - before))
+	var gained := roundi(now) - roundi(before)
 	if lv1 > lv0:
 		_level_up(lv1, before, now)
 		return
@@ -14453,7 +14562,9 @@ func _level_up(level_now: int, before: float, now: float) -> void:
 	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(badge)
 	column.add_child(_centered(_para(Loc.f("Rango: %s", str(_rank(level_now)[1])), F_SUB, _c("quiet"), font_semibold)))
-	column.add_child(_centered(_para(Loc.f("%d → %d puntos", [int(round(before)), int(round(now))]), F_SUB, _c("quiet"), font_medium)))
+	var score_pad := _pad(80, 0, 80, 0)
+	score_pad.add_child(_score_row(roundi(before), roundi(now), 1, true, true))
+	column.add_child(score_pad)
 	column.add_child(_spacer(10.0))
 	var pad := _pad(80, 0, 80, 0)
 	pad.add_child(_centered(_para(str(LEVEL_CHEERS[_rng.randi() % LEVEL_CHEERS.size()]), F_HEAD, _c("ink"), font_medium)))
@@ -14471,7 +14582,6 @@ func _level_up(level_now: int, before: float, now: float) -> void:
 	layer.add_child(bits)
 	bits.burst(Vector2(size.x * 0.25, size.y * 0.42), 70, _confetti_colors(), 2100.0)
 	bits.burst(Vector2(size.x * 0.75, size.y * 0.42), 70, _confetti_colors(), 2100.0)
-	_sfx("leccion")
 	layer.modulate.a = 0.0
 	trophy.scale = Vector2(0.3, 0.3)
 	var tw := create_tween()
@@ -15797,6 +15907,10 @@ func _open_progress(kind: String = "progress") -> void:
 	var number := _centered(_para(level_text, F_LARGE + 44, _c("ink"), font_display))
 	number.add_theme_constant_override("line_spacing", -8)
 	body.add_child(number)
+	if kind == "result" and _test_count() > 0:
+		var initial := roundi(float(Assessment.start_test(experience).rating.r))
+		var final_score := roundi(r)
+		body.add_child(_score_row(initial, final_score, signi(final_score - initial), true, true))
 	# De cuántos niveles, y a qué tramo de la escala de problemas de Lichess corresponde.
 	body.add_child(_centered(_para(Loc.f("de %d · problemas de Lichess de %s", [Assessment.LEVEL_FLOORS.size() - 1, Assessment.level_span(level)]), F_SUB, _c("quiet"), font_medium)))
 	body.add_child(_spacer(6.0))

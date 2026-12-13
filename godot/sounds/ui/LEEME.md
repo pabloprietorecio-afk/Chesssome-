@@ -13,3 +13,9 @@ sonido suelto (aquí va dentro de la app). Ver https://pixabay.com/service/licen
 
 Procesado: silencios recortados (salvo la música), volumen normalizado, OGG Vorbis 44,1 kHz. La música dura 18,6 s;
 no se ha comprobado de oído que el bucle no tenga salto.
+
+## Resultados online
+
+Tres melodías originales sintetizadas para A Chess Way, sin muestras externas. La victoria
+(`online_win.ogg`) sube en arpegio mayor, la derrota (`online_loss.ogg`) baja en tono menor
+y las tablas (`online_draw.ogg`) cierran con dos pulsos suaves. Duran 1,35 s y respetan el ajuste de sonido.

@@ -68,6 +68,21 @@ func _initialize() -> void:
 	_ok(demo.mode == "game" and str(demo.game.get("variant", "")) == "war", "la partida es de War Chess")
 	demo._stop_game_thread()
 
+	demo.game_log = {"partidas": [], "rivales": {}}
+	var cfg := {"variant": "", "unit": "", "level": 2, "clock": [], "title": "Partida"}
+	for helped in [false, true]:
+		demo._start_game(cfg, 0)
+		demo.game_moves = ["e2e4", "e7e5"]
+		if helped:
+			demo._mark_helped()
+		demo.game_state = "over"
+		demo.game_won = 1
+		demo._refresh()
+		_ok(demo._game_rated == (not helped), "partida contra el ordenador, ayudas: " + str(helped))
+		_ok((demo._rating_after > demo._rating_before) == (not helped), "solo la victoria sin ayudas suma puntos")
+		_ok((demo.card_body.find_child("RatingDelta", true, false) != null) == (not helped), "variación solo en partidas puntuables")
+	_ok(GameLog.game_rating(demo.game_log).n == 1, "una partida puntuable en el historial")
+
 	# Kids: sin modalidad ni ritmo; con piezas y mundo.
 	demo._leave_game()
 	await _frames(3)

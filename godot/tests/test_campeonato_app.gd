@@ -74,6 +74,7 @@ func _initialize() -> void:
 		w2.queue_free()
 	var t2: Dictionary = demo.campeonato_state()["torneos"]["escuela"]
 	var m := Campeonato.current_match(t2, "escuela")
+	demo.game_log = {"partidas": [], "rivales": {}}
 	demo._campeonato_start_game("escuela", int(m["level"]))
 	await _frames(3)
 	# Durante la partida, el rival va encima del tablero: su cara, su nombre y que es un bot (si hay sitio: en
@@ -107,6 +108,8 @@ func _initialize() -> void:
 	_ok(int(t2["ronda"]) == 1, "la victoria se apunta al acabar (semifinal)")
 	demo._refresh()
 	_ok(int(t2["ronda"]) == 1, "y solo una vez")
+	_ok(demo._game_rated and demo._rating_after > demo._rating_before, "ganar la ronda mejora el nivel de juego")
+	_ok(demo.game_log.partidas.size() == 1 and demo.card_body.find_child("RatingDelta", true, false) != null, "un único resultado puntuable con su indicador")
 	demo._campeonato_after_game()
 	await _frames(2)
 	_ok(demo.progress_kind == "campeonato_sala" and _has_text(demo.progress, "SEMIFINAL"), "vuelta al cuadro, con la semifinal")

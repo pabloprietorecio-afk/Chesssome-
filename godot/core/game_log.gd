@@ -55,6 +55,12 @@ static func add(log: Dictionary, game: Dictionary, rival: Dictionary) -> Diction
 const RATED_MIN := 10
 
 
+## La tarjeta final y el historial aplican el mismo criterio incluso con el historial lleno.
+static func rated_online(g: Dictionary) -> bool:
+	var opponent: Variant = g.get("rival_juego")
+	return not bool(g.get("ayudas", false)) and opponent is Dictionary and opponent.has("r") and opponent.has("rd")
+
+
 ## Nivel de juego: Glicko-2 con las partidas, de la más antigua a la más reciente. Contra el ordenador, cada nivel
 ## cuenta con su fuerza medida (Bot.LEVELS: «elo» y «rd»; tools/calibrar), y los que no la tienen no cuentan; online,
 ## con el nivel de juego que enseñó el rival (su desviación, como poco 60, para que un número dudoso pese menos). Las partidas con ayudas no cuentan. `levels` es para las pruebas. Devuelve {r, rd, n (partidas que cuentan), provisional}.
@@ -84,7 +90,7 @@ static func game_rating(log: Dictionary, levels: Array = []) -> Dictionary:
 		else:
 			# Online: el nivel de juego que enseñó el rival (lo calcula su app; no se puede comprobar).
 			var rj: Variant = g.get("rival_juego", {})
-			if rj is Dictionary and (rj as Dictionary).has("r") and (rj as Dictionary).has("rd"):
+			if rated_online(g):
 				opp = {"r": clampf(float(rj["r"]), 100.0, 3500.0), "rd": clampf(float(rj["rd"]), 60.0, 350.0)}
 		if opp.is_empty():
 			continue
