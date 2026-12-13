@@ -7436,6 +7436,7 @@ var alert_gen := 0
 var alert_offer := false
 var alert_tap := ""
 var alert_last_status := ""
+var alert_connecting := false
 var alert_check := 0
 var alert_busy := false
 
@@ -7444,11 +7445,15 @@ func _alerts_enabled() -> bool:
 	return not kids and bool(rival_alert.on) and (int(rival_alert.until) == 0 or int(rival_alert.until) > Time.get_unix_time_from_system())
 
 
+# Los métodos @UsedByGodot se resuelven al llamar. has_method no los enumera.
 func _alerts_status() -> String:
 	var native := _aviso_own()
-	if native == null or not native.has_method("rivalStatus"):
+	if native == null:
 		return "unsupported"
-	return str(native.call("rivalStatus"))
+	var status := str(native.call("rivalStatus"))
+	if alert_connecting and status != "denied":
+		return "pending"
+	return status
 
 
 func _alert_label() -> String:
@@ -7484,6 +7489,24 @@ func _alert_tile() -> Button:
 	row.add_theme_constant_override("separation", 14)
 	var bell := _icon("bell", 60.0, Color.WHITE)
 	row.add_child(bell)
+	if active:
+		var status := _alerts_status()
+		var symbol := "check" if status == "ok" else ("clock" if status == "pending" else "info")
+		var badge := Panel.new()
+		badge.name = "AlertStatus"
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.position = Vector2(30, 30)
+		badge.size = Vector2(40, 40)
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(20)
+		style.set_border_width_all(3)
+		style.border_color = ALERT_GREEN
+		style.bg_color = Color("#A2FFD3") if status == "ok" else Color("#FFE29A")
+		badge.add_theme_stylebox_override("panel", style)
+		var mark := _icon(symbol, 28.0, Color("#063D30"))
+		mark.position = Vector2(6, 6)
+		badge.add_child(mark)
+		bell.add_child(badge)
 	var title := _para(_alert_label(), F_HEAD if active else F_TITLE2, Color.WHITE, font_display)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -7573,8 +7596,12 @@ func _disable_alerts() -> void:
 
 func _configure_alerts(on: bool, changes: Dictionary) -> String:
 	if on and (kids or _alerts_status() == "unsupported"):
+		if kids or OS.get_name() == "Android":
+			return Loc.t("Avisos desactivados") + " · " + Loc.t("Reintentar")
 		return Loc.t("Los avisos requieren la app de Android.")
 	alert_gen += 1
+	alert_connecting = false
+	alert_last_status = "refresh"
 	for key in ["mode", "rhythm", "start", "end", "gap"]:
 		if changes.has(key):
 			rival_alert[key] = changes[key]
@@ -7597,13 +7624,20 @@ func _configure_alerts(on: bool, changes: Dictionary) -> String:
 
 func _sync_alerts() -> void:
 	var native := _aviso_own()
-	if native == null or not native.has_method("rivalAlerts"):
+	if native == null:
 		return
 	if not _alerts_enabled():
 		native.call("rivalAlerts", "")
 		return
+	if _alerts_status() == "denied" or alert_connecting:
+		return
 	var gen := alert_gen
-	if _alerts_status() == "denied" or not await online._ensure_session() or gen != alert_gen or not _alerts_enabled():
+	alert_connecting = true
+	var ready := await online._ensure_session()
+	if gen != alert_gen:
+		return
+	alert_connecting = false
+	if not ready or not _alerts_enabled() or _alerts_status() == "denied":
 		return
 	var data := rival_alert.duplicate()
 	data.merge({"uid": online.uid, "blocked": ",".join(online_blocked.keys()), "title": Loc.t("Rival disponible"), "play": Loc.t("Jugar ahora"), "classic": Loc.t("Clásica"), "untimed": Loc.t("Sin reloj")})
@@ -7620,7 +7654,7 @@ func _alert_tick() -> void:
 		_configure_alerts(false, {})
 		return
 	var native := _aviso_own()
-	if native == null or not native.has_method("rivalTap"):
+	if native == null:
 		return
 	var status := _alerts_status()
 	if status != alert_last_status:
@@ -7662,10 +7696,17 @@ func _check_alert_lobby() -> void:
 	alert_busy = false
 	if not _alerts_enabled() or progress_kind != "home" or not lobby.ok:
 		return
+	_notify_waiting(lobby.spaces)
+
+
+# Reutiliza la consulta de la sala abierta, incluso con rivales de versiones sin push.
+func _notify_waiting(spaces: Dictionary) -> void:
+	if not _alerts_enabled() or _alerts_status() != "ok" or online_busy or _game_live():
+		return
 	var native := _aviso_own()
-	for r: String in lobby.spaces:
-		for id: String in lobby.spaces[r]:
-			if native != null and native.has_method("rivalHere") and bool(native.call("rivalHere", id, r)):
+	for r: String in spaces:
+		for id: String in spaces[r]:
+			if native != null and bool(native.call("rivalHere", id, r)):
 				return
 
 
@@ -7748,6 +7789,8 @@ func _poll_lobby() -> void:
 			break
 		var counts := {}
 		var spaces: Dictionary = l.get("spaces", {})
+		if not spaces.is_empty() and l.get("ok", false):
+			_notify_waiting(spaces)
 		for r in spaces.keys():
 			counts[str(r)] = (spaces[r] as Array).size()
 		var was_ok := online_spaces_ok

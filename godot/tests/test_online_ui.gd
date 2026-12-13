@@ -7,11 +7,70 @@ var fallos := 0
 var hechos := 0
 
 
+class AlertBridge extends Object:
+	var status := ""
+	var config := ""
+	var here := ""
+	var taps := 0
+
+	func rivalAlerts(data: String) -> void:
+		config = data
+		status = "pending" if data != "" else ""
+
+	func rivalStatus() -> String:
+		return status
+
+	func rivalHere(id: String, rhythm: String) -> bool:
+		here = id + "|" + rhythm
+		return true
+
+	func rivalTap() -> String:
+		taps += 1
+		return ""
+
+
+func _test_alerts(demo: Control) -> void:
+	# La simulación sí enumera sus métodos, a diferencia del puente Java.
+	var source := FileAccess.get_file_as_string("res://demo/demo.gd")
+	_ok(not source.is_empty() and not source.contains('has_method("rival'), "no usar introspección para @UsedByGodot")
+	if Engine.has_singleton("EsperaOnline"):
+		return
+	var bridge := AlertBridge.new()
+	Engine.register_singleton("EsperaOnline", bridge)
+	var previous := [demo.online.uid, demo.online._id_token, demo.online._expires_at]
+	demo.online.uid = "local"
+	demo.online._id_token = "prueba"
+	demo.online._expires_at = Time.get_unix_time_from_system() + 3600
+	_ok(demo._configure_alerts(true, {}) == "" and bridge.config != "", "se pide la suscripción al activar")
+	demo._notify_waiting({"20+0": ["partida"]})
+	_ok(bridge.here == "", "no avisar mientras se activa")
+	for pair in [["pending", "Activando…"], ["ok", "Avisos activos"], ["denied", "Sin permiso"], ["error", "Reintentar"]]:
+		bridge.status = pair[0]
+		var tile: Button = demo._alert_tile()
+		_ok(_first_label(tile) == Loc.t(pair[1]) and tile.find_child("AlertStatus", true, false) != null, "insignia y texto: " + pair[1])
+		tile.free()
+	bridge.status = "ok"
+	demo._notify_waiting({"20+0": ["partida"]})
+	_ok(bridge.here == "partida|20+0", "se anuncia el rival de 20 minutos")
+	demo.alert_tick = 0
+	demo.alert_check = Time.get_ticks_msec() + 20000
+	demo._alert_tick()
+	_ok(bridge.taps == 1, "se consulta el toque en la notificación")
+	demo._configure_alerts(false, {})
+	_ok(bridge.config == "" and not demo._alerts_enabled(), "se cancela la suscripción")
+	demo.online.uid = previous[0]
+	demo.online._id_token = previous[1]
+	demo.online._expires_at = previous[2]
+	Engine.unregister_singleton("EsperaOnline")
+	bridge.free()
+
+
 func _initialize() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
 	root.add_child(demo)
 	await _frames(5)
+	_test_alerts(demo)
 	demo._open_online_home()
 	await _frames(3)
 	_ok(demo.progress_kind == "online", "la pantalla «Partida online» se abre")
