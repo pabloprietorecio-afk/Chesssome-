@@ -49,7 +49,8 @@ func _init() -> void:
 	_ok(float(gr["r"]) > 1500.0, "ganar siempre a un 1400 sube el nivel de juego")
 	GameLog.add(glog, {"fecha": 3000, "tipo": "online", "rival_id": "u9", "rival_nombre": "Eva", "color": 1, "resultado": 0, "motivo": "", "inicio": "", "jugadas": ["e2e4"], "rival_juego": {"r": 1700, "rd": 90, "n": 12}}, {})
 	GameLog.add(glog, {"fecha": 3100, "tipo": "online", "rival_id": "u8", "rival_nombre": "Leo", "color": 1, "resultado": 1, "motivo": "", "inicio": "", "jugadas": ["e2e4"]}, {})
-	_ok(int(GameLog.game_rating(glog, levels)["n"]) == 7, "online cuenta si el rival enseñó su nivel de juego")
+	_ok(int(GameLog.game_rating(glog, levels)["n"]) == 8, "online cuenta con y sin nivel publicado")
+	_online_provisional()
 	# Volver a medir (o cambiar) un nivel no mueve lo ya jugado: las partidas de antes cuentan por la fuerza medida de
 	# entonces («elo0») y las nuevas llevan guardada la del día («rival_elo»).
 	var old_game := {"fecha": 10, "tipo": "ordenador", "rival_id": "bot:1", "rival_nombre": "B", "color": 0, "resultado": 1, "motivo": "", "inicio": "", "jugadas": ["e2e4"]}
@@ -75,6 +76,32 @@ func _init() -> void:
 	if fallos == 0:
 		print("TODO OK")
 	quit(1 if fallos > 0 else 0)
+
+
+func _online_provisional() -> void:
+	var g := {"tipo": "online", "rival_id": "u1", "resultado": 1, "motivo": "abandono", "jugadas": ["e2e4", "e7e5"], "rival_juego": {}}
+	var log := {"partidas": [g]}
+	var original := log.duplicate(true)
+	var win := GameLog.game_rating(log)
+	_ok(GameLog.rated_online(g) and win.n == 1 and win.r > 1500 and win.provisional, "victoria por abandono contra un debutante")
+	_ok(GameLog.game_rating(log) == win and log == original, "recalcular no duplica ni modifica la partida")
+	_ok(GameLog.game_rating(JSON.parse_string(JSON.stringify(log))) == win, "se recupera al cargar el historial")
+	g.rival_juego = {"r": 1500, "rd": 350, "n": 0}
+	g.motivo = "mate"
+	_ok(GameLog.game_rating(log) == win, "mismo resultado por mate y con nivel inicial explícito")
+	g.rival_juego = {"r": 2000, "rd": 80}
+	_ok(GameLog.game_rating(log).r > win.r, "respeta la fuerza conocida")
+	g.rival_juego = {"r": 2000}
+	_ok(GameLog.game_rating(log) == win, "perfil incompleto")
+	g.resultado = -1
+	_ok(GameLog.game_rating(log).r < 1500, "derrota provisional")
+	g.resultado = 0
+	_ok(GameLog.game_rating(log).n == 1 and GameLog.game_rating(log).r == 1500, "tablas provisionales")
+	g.ayudas = true
+	_ok(not GameLog.rated_online(g) and GameLog.game_rating(log).n == 0, "las ayudas siguen excluidas")
+	g.ayudas = false
+	g.jugadas = []
+	_ok(not GameLog.rated_online(g) and GameLog.game_rating(log).n == 0, "no puntúa una sala sin jugadas")
 
 
 func _history_survives_recalibration() -> void:

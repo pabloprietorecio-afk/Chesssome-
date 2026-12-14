@@ -53,12 +53,28 @@ static func add(log: Dictionary, game: Dictionary, rival: Dictionary) -> Diction
 
 ## Partidas para que el nivel de juego deje de ser provisional.
 const RATED_MIN := 10
+const INITIAL_RATING := 1500.0
+const INITIAL_RD := 350.0
 
 
 ## La tarjeta final y el historial aplican el mismo criterio incluso con el historial lleno.
 static func rated_online(g: Dictionary) -> bool:
-	var opponent: Variant = g.get("rival_juego")
-	return not bool(g.get("ayudas", false)) and opponent is Dictionary and opponent.has("r") and opponent.has("rd")
+	if g.get("tipo") != "online" or bool(g.get("ayudas", false)):
+		return false
+	# JSON recupera los enteros como float.
+	var result: Variant = g.get("resultado")
+	if not (result is int or result is float) or not float(result) in [-1.0, 0.0, 1.0]:
+		return false
+	return g.get("jugadas") is Array and not g["jugadas"].is_empty()
+
+
+## Un perfil antiguo, incompleto o que aún no ha llegado equivale a un rival provisional.
+## También se aplica al releer el historial, sin modificarlo ni duplicar resultados.
+static func _online_opponent(g: Dictionary) -> Dictionary:
+	var rj: Variant = g.get("rival_juego")
+	if rj is Dictionary and (rj.get("r") is int or rj.get("r") is float) and (rj.get("rd") is int or rj.get("rd") is float):
+		return {"r": clampf(float(rj["r"]), 100.0, 3500.0), "rd": clampf(float(rj["rd"]), 60.0, INITIAL_RD)}
+	return {"r": INITIAL_RATING, "rd": INITIAL_RD}
 
 
 ## Nivel de juego: Glicko-2 con las partidas, de la más antigua a la más reciente. Contra el ordenador, cada nivel
@@ -67,7 +83,7 @@ static func rated_online(g: Dictionary) -> bool:
 static func game_rating(log: Dictionary, levels: Array = []) -> Dictionary:
 	if levels.is_empty():
 		levels = Bot.LEVELS
-	var rating := {"r": 1500.0, "rd": 350.0, "vol": 0.06}
+	var rating := {"r": INITIAL_RATING, "rd": INITIAL_RD, "vol": 0.06}
 	var n := 0
 	var games: Array = log.get("partidas", [])
 	for i in range(games.size() - 1, -1, -1):
@@ -87,11 +103,8 @@ static func game_rating(log: Dictionary, levels: Array = []) -> Dictionary:
 				# («elo0»), no la de ahora. Así, volver a medir un nivel no mueve el nivel de juego ya ganado.
 				var cfg: Dictionary = levels[lv]
 				opp = {"r": float(cfg.get("elo0", cfg["elo"])), "rd": float(cfg.get("rd0", cfg.get("rd", 60.0)))}
-		else:
-			# Online: el nivel de juego que enseñó el rival (lo calcula su app; no se puede comprobar).
-			var rj: Variant = g.get("rival_juego", {})
-			if rated_online(g):
-				opp = {"r": clampf(float(rj["r"]), 100.0, 3500.0), "rd": clampf(float(rj["rd"]), 60.0, 350.0)}
+		elif rated_online(g):
+			opp = _online_opponent(g)
 		if opp.is_empty():
 			continue
 		var res := int(g.get("resultado", 0))

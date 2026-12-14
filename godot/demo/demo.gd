@@ -7998,7 +7998,7 @@ func _online_search(space: String = "", target: String = "") -> void:
 	online.my_profile = _online_profile()
 	online.blocked = online_blocked
 	var gr := GameLog.game_rating(_log())
-	online.my_game_rating = {} if kids or int(gr["n"]) == 0 else {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
+	online.my_game_rating = {} if kids else {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
 	_open_online()
 	online.start(online_space, target)
 
@@ -13251,6 +13251,14 @@ func _game_score_row() -> Control:
 	return _score_row(_rating_before, _rating_after, game_won, first, false, _game_rated)
 
 
+func _unrated_reason() -> String:
+	if game_moves.is_empty():
+		return Loc.t("Partida sin puntuación") + " · " + Loc.t("0 jugadas")
+	if game_helped:
+		return Loc.t("Con ayudas, esta partida no cuenta para tu nivel.")
+	return Loc.t("Partida sin puntuación") + " · " + Loc.t("Sin medir")
+
+
 func _score_sound(result: int) -> void:
 	_sfx("online_win" if result > 0 else ("online_loss" if result < 0 else "online_draw"))
 
@@ -13272,7 +13280,7 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 	var knight := _icon("target" if tactics else "piece_knight", 56, tint[1])
 	slot.add_child(knight)
 	row.add_child(slot)
-	var caption := _text("Táctica" if tactics else ("Nivel de juego" if rated else "Partida sin puntuación"), F_SUB, _c("quiet"), font_semibold)
+	var caption := _text("Táctica" if tactics else "Nivel de juego", F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(caption)
 	if rated:
