@@ -289,9 +289,22 @@ func _initialize() -> void:
 	demo._online_started(1)
 	demo._online_move("e2e4")
 	demo._game_resign()
-	_ok(not demo._game_rated and demo.card_body.find_child("RatingDelta", true, false) == null, "sin nivel del rival no se inventan puntos")
+	_ok(demo._game_rated and demo._rating_after < demo._rating_before and demo.card_body.find_child("RatingDelta", true, false) != null, "rendirse ante un debutante descuenta puntos")
 	_ok(not demo.sfx_player.playing, "la derrota respeta el silencio")
 	demo.sound_on = true
+	demo._leave_game()
+	await _frames(2)
+
+	demo.online_rival = {"nombre": "Debutante"}
+	demo._online_started(1)
+	demo._online_move("e2e4")
+	demo.view.show_move("e7e5")
+	demo._game_move("e7e5")
+	await _frames(3)
+	demo._online_ended("abandoned", 1)
+	await _frames(3)
+	_ok(demo._game_rated and demo._rating_after > demo._rating_before, "el abandono de un rival sin nivel suma puntos")
+	_ok(demo.card_body.find_child("RatingDelta", true, false) != null and demo._rating_after == roundi(GameLog.game_rating(demo.game_log).r), "la tarjeta muestra el cambio del historial")
 	demo._leave_game()
 	await _frames(2)
 
