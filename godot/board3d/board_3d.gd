@@ -238,6 +238,12 @@ var _theme_name := "light"
 var _backdrop := Color("eaf1fb")
 var _drag_sq := -1
 var _built := false
+## Construcción diferida: la app la activa para que el primer fotograma (inicio/sello) se pinte antes de
+## cargar meshes y shaders; el tablero se construye solo unos fotogramas después, o al instante si
+## alguien lo necesita antes (ensure_built). Sin esto, en gama baja el arranque era pantalla muda.
+var defer_build := false
+## Gama baja (DeviceProfile): sin sombras direccionales, que son de lo más caro por fotograma.
+var low_end := false
 ## Datos del último encuadre, para ampliar y desplazar: tangentes del medio campo de visión y distancia.
 var _fit_th := 0.1
 var _fit_tv := 0.1
@@ -245,13 +251,39 @@ var _fit_dist := 30.0
 
 
 func _ready() -> void:
+	# El encuadre depende de la forma de la vista: se rehace cada vez que cambia de tamaño.
+	get_viewport().size_changed.connect(apply_camera)
+	if defer_build:
+		_build_later()
+	else:
+		ensure_built()
+
+
+## Construye el tablero si aún no está (idempotente). Quien vaya a enseñarlo o a jugar puede llamarla
+## para no esperar a la construcción diferida.
+func ensure_built() -> void:
+	if _built:
+		return
 	_build()
 	_apply_style()
 	set_theme(_theme_name)
 	set_fen(chess.fen())
 	set_orientation(orientation)
-	# El encuadre depende de la forma de la vista: se rehace cada vez que cambia de tamaño.
-	get_viewport().size_changed.connect(apply_camera)
+
+
+func _build_later() -> void:
+	# Dos fotogramas: el primero pinta el inicio/sello y el segundo confirma que ya se ve.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_inside_tree():
+		ensure_built()
+
+
+## Activa o desactiva el modo gama baja. Se puede llamar antes o después de construir.
+func set_low_end(on: bool) -> void:
+	low_end = on
+	if _key != null:
+		_key.shadow_enabled = not on
 
 
 # ---------------------------------------------------------------- construcción
@@ -276,7 +308,7 @@ func _build() -> void:
 	_key = DirectionalLight3D.new()
 	# Luz alta: sombras cortas, que no ensucian las casillas vecinas.
 	_key.rotation = Vector3(deg_to_rad(-66.0), deg_to_rad(-34.0), 0.0)
-	_key.shadow_enabled = true
+	_key.shadow_enabled = not low_end
 	_key.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	_key.directional_shadow_max_distance = 42.0
 	_key.shadow_blur = 1.8
@@ -1364,6 +1396,8 @@ func set_badge(sq: int, glyph: String, color: Color = Color.WHITE, icon: Texture
 
 
 func set_arrows(arrows: Array) -> void:
+	if not _built:
+		return
 	for n in _arrows_root.get_children():
 		_arrows_root.remove_child(n)
 		n.queue_free()
@@ -1697,6 +1731,8 @@ func _focus_pulse(v: float) -> void:
 
 ## Pone una estrella dorada, flotando, en cada casilla de la lista (las de antes se quitan).
 func set_goals(squares: Array) -> void:
+	if not _built:
+		return
 	for n in _goals_root.get_children():
 		_goals_root.remove_child(n)
 		n.queue_free()
