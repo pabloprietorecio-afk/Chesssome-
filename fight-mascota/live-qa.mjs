@@ -1,0 +1,11 @@
+import {generateKeyPairSync,sign,randomBytes} from 'node:crypto';
+import {writeFile,readFile} from 'node:fs/promises';
+const prod=JSON.parse(await readFile('wrangler.json','utf8')),name='fight-mascota-qa-'+process.env.GITHUB_RUN_ID;
+const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'P-256'});
+prod.name=name;prod.preview_urls=false;
+prod.vars.SITE_PUBLIC_JWK=JSON.stringify(publicKey.export({format:'jwk'}));
+prod.vars.INVITE_PUBLIC_JWK=prod.vars.SITE_PUBLIC_JWK;
+await writeFile('wrangler.qa.json',JSON.stringify(prod));
+const exp=Date.now()+3600000,id=randomBytes(16).toString('hex');
+const signature=sign('sha256',Buffer.from('beta.'+exp+'.'+id),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');
+await writeFile(process.env.RUNNER_TEMP+'/fm-invite',[exp,id,signature].join('.'),{mode:0o600});

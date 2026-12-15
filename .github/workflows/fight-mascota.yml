@@ -46,3 +46,27 @@ jobs:
 
       - name: Validar el acceso de la edición Android
         run: node fight-mascota/paint-smoke.mjs
+      - name: Probar el juego con los modelos y almacenamiento reales
+        working-directory: fight-mascota
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/qa" wrangler@4 playwright-core@1.56.1
+          wrangler="$RUNNER_TEMP/qa/node_modules/.bin/wrangler"
+          node live-qa.mjs
+          trap '"$wrangler" delete --config wrangler.qa.json --force; rm -f "$RUNNER_TEMP/fm-invite"' EXIT
+          "$wrangler" deploy --config wrangler.qa.json
+          printf '%s' "$ANTHROPIC_API_KEY" | "$wrangler" secret put ANTHROPIC_API_KEY --config wrangler.qa.json
+          NODE_PATH="$RUNNER_TEMP/qa/node_modules" node live-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Ilustraciones-Fight-Mascota
+          path: |
+            /tmp/fight-generated.webp
+            /tmp/fight-grown.webp
+            /tmp/fight-painted-arena.png
