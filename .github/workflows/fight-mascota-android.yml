@@ -1,0 +1,57 @@
+name: Fight Mascota Android
+on:
+  push:
+    branches: [fight-mascota-prototipo]
+    paths: ['fight-mascota-app/**','.github/workflows/fight-mascota-android.yml']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Compilar y firmar
+        working-directory: fight-mascota-app/android
+        env:
+          STORE_B64: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          export FM_UPLOAD_PATH="$RUNNER_TEMP/fight-upload.keystore"
+          trap 'rm -f "$FM_UPLOAD_PATH"' EXIT
+          printf '%s' "$STORE_B64" | base64 -d > "$FM_UPLOAD_PATH"
+          gradle --no-daemon :app:bundleRelease :app:assembleRelease :app:assembleDebug
+          mkdir -p "$RUNNER_TEMP/entrega"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/entrega/FightMascota-0.1.0.aab"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/entrega/FightMascota-0.1.0.apk"
+          jarsigner -verify "$RUNNER_TEMP/entrega/FightMascota-0.1.0.aab" | grep -q 'jar verified'
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/entrega/FightMascota-0.1.0.apk"
+          unzip -Z1 "$RUNNER_TEMP/entrega/FightMascota-0.1.0.aab" | grep -Fx 'base/assets/luma.webp'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FightMascota-0.1.0
+          path: ${{ runner.temp }}/entrega/
+          if-no-files-found: error
+      - name: Habilitar KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instalar y arrancar la versión firmada
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash fight-mascota-app/qa/android-smoke.sh

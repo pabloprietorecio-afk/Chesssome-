@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.osostudiogames.fightmascota'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.osostudiogames.fightmascota'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+    signingConfigs {
+        if (System.getenv('FM_UPLOAD_PATH')) {
+            upload {
+                storeFile file(System.getenv('FM_UPLOAD_PATH'))
+                storePassword System.getenv('UPLOAD_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('UPLOAD_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release { if (signingConfigs.findByName('upload')) signingConfig signingConfigs.upload }
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.assets.srcDir '../../web'
+}
+dependencies { implementation 'androidx.webkit:webkit:1.13.0' }
