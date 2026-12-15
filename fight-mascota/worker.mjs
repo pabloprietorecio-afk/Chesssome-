@@ -25,10 +25,85 @@ export async function illustrate(input,env){
  return json({personality,paths:parsed.paths.map(({d,fill})=>({d,fill}))});
 }
 export default {async fetch(req,env){
+ if(new URL(req.url).pathname==='/beta'){
+  const headers={'access-control-allow-origin':nativeOrigin,'access-control-allow-headers':'content-type,authorization','access-control-allow-methods':'POST, OPTIONS','vary':'Origin'};
+  if(req.headers.get('origin')!==nativeOrigin)return new Response('',{status:403});
+  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
+  const id=await checkedTicket(req,env);if(!id||req.method!=='POST')return Response.json({error:'Activa una invitación de prueba válida.'},{status:403,headers});
+  try{const raw=await req.text();if(raw.length>900000)return new Response('',{status:413,headers});const r=await betaAction(JSON.parse(raw),env,id);return new Response(r.body,{status:r.status,headers:{...headers,'content-type':'application/json','cache-control':'no-store'}})}catch{return Response.json({error:'Servicio temporalmente no disponible.'},{status:503,headers})}
+ }
  if(req.method!=='POST'||new URL(req.url).pathname!=='/illustrate')return new Response('',{status:404});
  const time=req.headers.get('x-issued'),signature=req.headers.get('x-signature');
  if(!signature||!time||Math.abs(Date.now()-Number(time))>90000||!Number.isFinite(Number(time)))return new Response('',{status:403});
  const raw=await req.text();if(raw.length>900000)return new Response('',{status:413});
  try{const key=await crypto.subtle.importKey('jwk',JSON.parse(env.SITE_PUBLIC_JWK),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,Uint8Array.from(atob(signature),c=>c.charCodeAt(0)),encoder.encode(time+'\n'+raw));if(!ok)return new Response('',{status:403})}catch{return new Response('',{status:403})}
- try{return await illustrate(JSON.parse(raw),env)}catch{return json({error:'La ilustración no se completó.'},502)}
+ try{return await betaAction(JSON.parse(raw),env,null)}catch{return json({error:'La ilustración no se completó.'},502)}
 }};
+
+
+export class BetaStore {
+ constructor(ctx){this.db=ctx.storage}
+ async fetch(req){
+  const u=new URL(req.url);
+  if(u.pathname==='/quota'){
+   const key=new Date().toISOString().slice(0,10);
+   const ok=await this.db.transaction(async tx=>{const n=await tx.get('today');const used=n?.key===key?n.used:0;if(used>=12)return false;await tx.put('today',{key,used:used+1});return true});return json({ok},ok?200:429);
+  }
+  if(u.pathname==='/save'){
+   await this.db.put('ghost',await req.json());await this.db.setAlarm(Date.now()+7*86400000);return json({ok:true});
+  }
+  return json({ghost:(await this.db.get('ghost'))||null});
+ }
+ async alarm(){await this.db.deleteAll()}
+}
+const nativeOrigin='https://appassets.androidplatform.net';
+const imagePrefix='data:image/';
+async function checkedTicket(req,env){
+ const auth=req.headers.get('authorization')||'';
+ try{
+  const [exp,id,sig]=auth.replace(/^Bearer /,'').split('.');
+  if(!/^[a-f0-9]{32}$/.test(id)||!/^\d{13}$/.test(exp)||+exp<Date.now()||+exp>Date.now()+31*86400000)return;
+  const key=await crypto.subtle.importKey('jwk',JSON.parse(env.SITE_PUBLIC_JWK),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  if(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,Uint8Array.from(atob(sig.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),encoder.encode('beta.'+exp+'.'+id)))return id;
+ }catch{}
+}
+async function paintedPet(input,env){
+ if(typeof input.prompt!=='string'||!input.prompt.trim()||input.prompt.length>1200||input.form&&!forms.includes(input.form))return json({error:'Descripción no válida.'},400);
+ const details=await illustrate({prompt:input.prompt,task:'personality'},env);
+ if(!details.ok)return details;
+ const {personality}=await details.json();
+ const fd=new FormData();
+ let directive='Invent a baby creature following the full player description: '+input.prompt;
+ if(input.form||input.repaint){
+  const ref=input.reference?.raster;
+  if(typeof ref!=='string'||ref.length>630000||!/^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(ref))return json({error:'Falta la imagen de referencia.'},400);
+  const bytes=Uint8Array.from(atob(ref.split(',')[1]),c=>c.charCodeAt(0));
+  fd.append('input_image_0',new Blob([bytes],{type:ref.slice(5,ref.indexOf(';'))}),'original.png');
+  directive+='. The reference is the SAME individual. Keep facial markings, palette, species, limb count, ears and tail. '+(input.repaint?'Redraw its anatomy expressively, with a larger appealing face and clear eyes.':'Evolve it into a proud juvenile with '+({Centella:'swept-back lightning crests and luminous paw markings',Bastión:'rounded protective armor along the shoulders',Espejismo:'translucent iridescent fins and shimmering ear tips'}[input.form])+'.');
+ }
+ fd.set('prompt',directive+' One single full-body original Japanese fantasy monster game sprite, 3/4 facing right, head large and expressive, two bright catchlights, strong tapered dark-violet ink contours, carefully layered colorful cel shading, tactile fur or materials, clean readable silhouette, polished collectible illustration. All extremities visible, margins 8%. Perfectly flat solid chroma green (#00FF00) background to remove in game. No ground, text, gradients in background, shadows behind subject, green spill, props or frame.');
+ fd.set('width','512');fd.set('height','512');
+ const part=new Response(fd);
+ const output=await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b',{multipart:{body:part.body,contentType:part.headers.get('content-type')}});
+ if(typeof output?.image!=='string')return json({error:'La ilustración no se completó.'},502);
+ const mime=output.image.startsWith('iVBOR')?'png':output.image.startsWith('UklGR')?'webp':'jpeg';
+ return json({personality,image:imagePrefix+mime+';base64,'+output.image});
+}
+async function betaAction(input,env,id){
+ const db=(key)=>env.BETA.get(env.BETA.idFromName(key));
+ if(input.task==='duel-read'){
+  if(!/^[A-F0-9]{12}$/.test(input.code))return json({error:'Código no válido.'},400);
+  const res=await db('ghost:'+input.code).fetch('https://store/read');const {ghost}=await res.json();return ghost?json({ghost}):json({error:'El reto no existe o ha caducado.'},404)
+ }
+ if(input.task==='duel-share'){
+  const v=input.ghost;
+  if(!v||typeof v.name!=='string'||v.name.length>22||!Array.isArray(v.moves)||v.moves.length<3||v.moves.length>6||!v.moves.every(x=>Number.isInteger(x)&&x>=0&&x<=2)||typeof v.sprite!=='string'||v.sprite.length>90000||!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(v.sprite))return json({error:'No se pudo preparar el reto.'},400);
+  const code=crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
+  await db('ghost:'+code).fetch('https://store/save',{method:'POST',body:JSON.stringify({name:v.name,sprite:v.sprite,moves:v.moves})});return json({code})
+ }
+ if(input.task==='paint'||input.task==='personality'){
+  if(id&&!(await db('quota:'+id).fetch('https://store/quota')).ok)return json({error:'Has alcanzado el cupo de ilustraciones de hoy.'},429);
+  return input.task==='paint'?paintedPet(input,env):illustrate(input,env);
+ }
+ return id?json({error:'Operación desconocida.'},400):illustrate(input,env);
+}

@@ -6,5 +6,24 @@
   "vars": {
     "SITE_PUBLIC_JWK": "{\"kty\":\"EC\",\"x\":\"A5Oy5t7QH8Ot6GSn-sHzaZUfLwqL-QJdgi-XrlHxYtU\",\"y\":\"6Kd4E4Gus54__W19gZyjvVh8ZmLx2R7664SodbMoTSQ\",\"crv\":\"P-256\"}",
     "MODEL": "claude-haiku-5-5"
-  }
+  },
+  "ai": {
+    "binding": "AI"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "BETA",
+        "class_name": "BetaStore"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "beta-v1",
+      "new_sqlite_classes": [
+        "BetaStore"
+      ]
+    }
+  ]
 }
