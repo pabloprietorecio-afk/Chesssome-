@@ -1,0 +1,43 @@
+name: Fight Mascota - ilustrador privado
+on:
+  push:
+    branches: [fight-mascota-prototipo]
+    paths: ['fight-mascota/**', '.github/workflows/fight-mascota.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check fight-mascota/worker.mjs
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: fight-mascota
+          wranglerVersion: '4'
+          secrets: |
+            ANTHROPIC_API_KEY
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Comprobar generación de cría y evolución con Claude
+        working-directory: fight-mascota
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {illustrate} from './worker.mjs';
+          const prompt='Una brújula de coral con tres patas de bronce y una estrella en el cristal';
+          const baby=await illustrate({prompt},process.env);
+          assert.equal(baby.status,200);
+          const reference=await baby.json();
+          const grown=await illustrate({prompt,form:'Centella',reference},process.env);
+          assert.equal(grown.status,200);
+          console.log('Cría y evolución verificadas con Claude.');
+          JS
