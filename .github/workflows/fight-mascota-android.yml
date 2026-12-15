@@ -15,11 +15,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - name: Compilar y firmar
         working-directory: fight-mascota-app/android
         env:
@@ -55,3 +54,19 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: bash fight-mascota-app/qa/android-smoke.sh
+
+  mobile-playthrough:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --prefix "$RUNNER_TEMP/qa" playwright-core@1.56.1
+      - working-directory: fight-mascota-app
+        run: NODE_PATH="$RUNNER_TEMP/qa/node_modules" node qa/playthrough.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Capturas-Fight-Mascota
+          path: /tmp/fm-*.png
