@@ -107,3 +107,5 @@ async function betaAction(input,env,id){
  }
  return id?json({error:'Operación desconocida.'},400):illustrate(input,env);
 }
+
+export {paintedPet as illustratePaintedForTest};
