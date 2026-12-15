@@ -39,6 +39,7 @@ function refugeFrame(ms,p){
    g.save();oval('#35524b',x,y,18,3);g.translate(x-37,y-67);g.scale(.29,.29);
    for(const [color,path] of scenePaths){g.fillStyle=color;g.fill(path)}g.restore()
   }else playerArt(p,x,y,1,ms/1000,false,state.form);
+  if(ms<affectionUntil){g.fillStyle='#ffcbcf';g.font='bold 16px sans-serif';g.fillText('♥',x+16,y-56+(affectionUntil-ms)*.004)}
   if(active){g.fillStyle='#ffe2a0';g.font='bold 14px sans-serif';g.fillText(furniture[active].symbol,x+15,y-49+Math.sin(ms*.004)*2)}
  }});
  layers.sort((a,b)=>a.y-b.y).forEach(item=>item.draw());
@@ -92,7 +93,7 @@ function refugePanel(){
  if((state.waitLessons||0)>0)add('small','Señal «espera» · '+(state.waitLessons>=2?'aprendida':'en práctica'));
  if(state.care>=3)primary(state.form?'Volver a la ficha':'Entrar en mi primer duelo',()=>advance(state.form?4:2))
 }
-let invitation=null;
+let invitation=null,affectionUntil=0;
 function offerObject(id){
  if(state.stage!==1||!state.personality||!furniture[id])return;
  const now=performance.now();
@@ -107,5 +108,11 @@ function offerObject(id){
 cv.addEventListener('pointerup',event=>{
  if(state.stage!==1)return;const box=cv.getBoundingClientRect(),x=(event.clientX-box.left)*360/box.width,y=(event.clientY-box.top)*270/box.height;
  let nearest=null,d=30;for(const [id,p] of Object.entries(furniture)){let n=Math.hypot(x-p.x,y-p.y+7);if(n<d){nearest=id;d=n}}
+ if(Math.hypot(x-walker.x,y-walker.y+32)<26){
+  affectionUntil=performance.now()+1600;tone(700);
+  const day=new Date().toLocaleDateString('sv-SE');
+  if(state.greeted!==day){state.greeted=day;state.heartDays=(state.heartDays||0)+1;addMemory('Respondió a tu caricia en el refugio.');save()}
+  $('status').textContent=state.name+' se apoya en tu mano.';return
+ }
  if(nearest)offerObject(nearest)
 });
