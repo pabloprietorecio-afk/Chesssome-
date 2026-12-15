@@ -45,7 +45,7 @@ function strike(i){
 }
 function arenaPanel(){
  const r=battle?.rival||opponent();$('land').textContent=r.title;
- if(!battle){add('h1',challenger?'Reto de '+r.name:'Duelo con '+r.name);add('p',challenger?'Te enfrentarás a su criatura y a las decisiones que guardó en su último duelo.':'Lee el gesto del rival y elige una respuesta. Acertar en la zona dorada del pulso añade daño.');primary('Entrar en la arena',beginDuel);panel.append(button('Volver al refugio',()=>{challenger=null;advance(1)},'secondary'));return}
+ if(!battle){add('h1',challenger?'Reto de '+r.name:'Duelo con '+r.name);add('p',challenger?'Te enfrentarás a su criatura y a las decisiones que guardó en su último duelo.':'Lee el gesto del rival y elige una respuesta. Acertar en la zona dorada del pulso añade daño.');primary('Entrar en la arena',beginDuel);if(!state.painted)panel.append(button('Reilustrar mi criatura',()=>paintPet('',true),'secondary'));panel.append(button('Volver al refugio',()=>{challenger=null;advance(1)},'secondary'));return}
  const b=battle;add('h1',b.done?b.result:r.name+' '+b.cue[0]);const bars=add('div','','vitals');
  for(const [name,value,max] of [[state.name,b.hp,b.max],[r.name,b.enemy,r.hp]]){
  const line=document.createElement('div'),label=document.createElement('b'),bar=document.createElement('progress');label.textContent=name+' · '+value+'/'+max;bar.max=max;bar.value=value;line.append(label,bar);bars.append(line)}

@@ -51,7 +51,11 @@ async function paintPet(form='',repaint=false){
   const data=await requestStudio({task:'paint',prompt:state.prompt,form,repaint,reference:raster?{raster}:null});
   const src=await cutSprite(data.image);
   if(form){storeChange({...state,drafts:{...state.drafts,[form]:src}})}
-  else if(repaint){storeChange({...state,baby:src,painted:true,vectorPaths:null,drafts:{},personality:state.personality||data.personality})}
+  else if(repaint){
+   let evolved=null;
+   if(state.form){const second=await requestStudio({task:'paint',prompt:state.prompt,form:state.form,reference:{raster:await smallImage(src,384,'image/png',true)}});evolved=await cutSprite(second.image)}
+   storeChange({...state,baby:src,evolved,painted:true,vectorPaths:null,drafts:{},personality:state.personality||data.personality})
+  }
   else{storeChange({...state,stage:1,name:state.name.trim()||'Mi criatura',pet:{type:'Criatura',element:'Original',color:'#b8a7dd'},painted:true,personality:data.personality,baby:src,vectorPaths:null});addMemory('Nació de tu idea.');save()}
   msg=form?'Su nueva forma está lista.':repaint?'Nueva ilustración guardada.':'Ha nacido tu compañera.';
  }catch(e){msg=e.name==='QuotaExceededError'?'No hay espacio para guardar la ilustración.':e.message}
@@ -61,9 +65,11 @@ function settingsPanel(){
  const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent=androidBeta?'Acceso de prueba y privacidad':'Invitaciones Android y privacidad';details.append(summary);panel.append(details);
  const sound=button(soundOn?'Sonido activado':'Sonido desactivado',()=>{soundOn=!soundOn;localStorage.setItem('fm-sound',soundOn?'on':'off');sound.textContent=soundOn?'Sonido activado':'Sonido desactivado';if(soundOn)tone()});details.append(sound);
  const info=document.createElement('p');info.textContent='El progreso se guarda en este dispositivo. Al generar, la descripción y, al evolucionar, el retrato se envían a Oso Studio, Anthropic y Cloudflare. Los retos compartidos incluyen apodo, ilustración y movimientos durante siete días.';details.append(info);
+ if(state.baby){const reason=document.createElement('select');reason.setAttribute('aria-label','Motivo del aviso');for(const text of ['Ilustración inadecuada','Contenido ofensivo','Otro problema']){const opt=document.createElement('option');opt.textContent=text;reason.append(opt)}details.append(reason,button('Avisar al estudio sobre esta imagen',async()=>{try{await requestStudio({task:'flag',reason:reason.value,sprite:await smallImage(currentSprite(),160,'image/webp')});info.textContent='Aviso enviado a Oso Studio.'}catch(e){info.textContent=e.message}}))}
  if(androidBeta){
  const field=document.createElement('textarea');field.placeholder='Pega la invitación de Oso Studio';field.setAttribute('aria-label','Invitación de prueba');details.append(field,button('Activar invitación',()=>{let code=field.value.trim();if(!/^\d{13}\.[a-f0-9]{32}\.[A-Za-z0-9_-]+$/.test(code)||Number(code.split('.')[0])<Date.now()){info.textContent='Esa invitación no es válida o ha caducado.';return}localStorage.setItem('fm-invitation',code);info.textContent='Invitación guardada. Ya puedes usar la IA y los retos.'}))
  }else{
+ details.append(button('Revisar avisos del estudio',async()=>{try{const {reports}=await requestStudio({task:'flags'});info.textContent=reports.length?'Avisos recibidos · '+reports.length:'No hay avisos pendientes.';for(const report of reports){const image=new Image(72,72);image.src=report.sprite;image.alt=report.reason;details.append(image,document.createTextNode(report.reason))}}catch(e){info.textContent=e.message}}));
  details.append(button('Crear invitación para un tester',async()=>{try{let r=await fetch('/api/invitar',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});if(!r.ok)throw Error();let v=await r.json();let field=document.createElement('textarea');field.readOnly=true;field.value=v.ticket;field.setAttribute('aria-label','Invitación personal de 30 días');details.append(field);field.select();info.textContent='Comparte este código solo con el tester. Dura 30 días.'}catch{info.textContent='No se pudo crear la invitación.'}}))
  }
 }

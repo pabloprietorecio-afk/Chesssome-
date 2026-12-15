@@ -49,6 +49,10 @@ export class BetaStore {
    const key=new Date().toISOString().slice(0,10);
    const ok=await this.db.transaction(async tx=>{const n=await tx.get('today');const used=n?.key===key?n.used:0;if(used>=12)return false;await tx.put('today',{key,used:used+1});return true});return json({ok},ok?200:429);
   }
+  if(u.pathname==='/report'){
+   const report=await req.json();await this.db.put('flag:'+crypto.randomUUID(),report);return json({ok:true});
+  }
+  if(u.pathname==='/reports')return json({reports:Array.from((await this.db.list({prefix:'flag:',limit:100})).values())});
   if(u.pathname==='/save'){
    await this.db.put('ghost',await req.json());await this.db.setAlarm(Date.now()+7*86400000);return json({ok:true});
   }
@@ -63,8 +67,8 @@ async function checkedTicket(req,env){
  try{
   const [exp,id,sig]=auth.replace(/^Bearer /,'').split('.');
   if(!/^[a-f0-9]{32}$/.test(id)||!/^\d{13}$/.test(exp)||+exp<Date.now()||+exp>Date.now()+31*86400000)return;
-  const key=await crypto.subtle.importKey('jwk',JSON.parse(env.SITE_PUBLIC_JWK),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
-  if(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,Uint8Array.from(atob(sig.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),encoder.encode('beta.'+exp+'.'+id)))return id;
+  for(const jwk of [env.INVITE_PUBLIC_JWK,env.SITE_PUBLIC_JWK].filter(Boolean)){const key=await crypto.subtle.importKey('jwk',JSON.parse(jwk),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+  if(await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,Uint8Array.from(atob(sig.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),encoder.encode('beta.'+exp+'.'+id)))return id;}
  }catch{}
 }
 async function paintedPet(input,env){
@@ -81,7 +85,7 @@ async function paintedPet(input,env){
   fd.append('input_image_0',new Blob([bytes],{type:ref.slice(5,ref.indexOf(';'))}),'original.png');
   directive+='. The reference is the SAME individual. Keep facial markings, palette, species, limb count, ears and tail. '+(input.repaint?'Redraw its anatomy expressively, with a larger appealing face and clear eyes.':'Evolve it into a proud juvenile with '+({Centella:'swept-back lightning crests and luminous paw markings',Bastión:'rounded protective armor along the shoulders',Espejismo:'translucent iridescent fins and shimmering ear tips'}[input.form])+'.');
  }
- fd.set('prompt',directive+' One single full-body original Japanese fantasy monster game sprite, 3/4 facing right, head large and expressive, two bright catchlights, strong tapered dark-violet ink contours, carefully layered colorful cel shading, tactile fur or materials, clean readable silhouette, polished collectible illustration. All extremities visible, margins 8%. Perfectly flat solid chroma green (#00FF00) background to remove in game. No ground, text, gradients in background, shadows behind subject, green spill, props or frame.');
+ fd.set('prompt',directive+' Interpret as a family-friendly, clothed or furred nonhuman creature for a gentle fantasy game. One single full-body original Japanese fantasy monster game sprite, 3/4 facing right, head large and expressive, two bright catchlights, strong tapered dark-violet ink contours, carefully layered colorful cel shading, tactile fur or materials, clean readable silhouette, polished collectible illustration. All extremities visible, margins 8%. Perfectly flat solid chroma green (#00FF00) background to remove in game. No ground, text, gradients in background, shadows behind subject, green spill, props or frame.');
  fd.set('width','512');fd.set('height','512');
  const part=new Response(fd);
  const output=await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b',{multipart:{body:part.body,contentType:part.headers.get('content-type')}});
@@ -91,6 +95,12 @@ async function paintedPet(input,env){
 }
 async function betaAction(input,env,id){
  const db=(key)=>env.BETA.get(env.BETA.idFromName(key));
+ if(input.task==='flag'){
+  if(!['Ilustración inadecuada','Contenido ofensivo','Otro problema'].includes(input.reason)||typeof input.sprite!=='string'||input.sprite.length>90000||!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(input.sprite))return json({error:'Aviso no válido.'},400);
+  if(id&&!(await db('reports-quota:'+id).fetch('https://store/quota')).ok)return json({error:'Límite diario alcanzado.'},429);
+  return db('studio-reports').fetch('https://store/report',{method:'POST',body:JSON.stringify({reason:input.reason,sprite:input.sprite,at:Date.now()})});
+ }
+ if(input.task==='flags'&&!id)return db('studio-reports').fetch('https://store/reports');
  if(input.task==='duel-read'){
   if(!/^[A-F0-9]{12}$/.test(input.code))return json({error:'Código no válido.'},400);
   const res=await db('ghost:'+input.code).fetch('https://store/read');const {ghost}=await res.json();return ghost?json({ghost}):json({error:'El reto no existe o ha caducado.'},404)
@@ -98,6 +108,7 @@ async function betaAction(input,env,id){
  if(input.task==='duel-share'){
   const v=input.ghost;
   if(!v||typeof v.name!=='string'||v.name.length>22||!Array.isArray(v.moves)||v.moves.length<3||v.moves.length>6||!v.moves.every(x=>Number.isInteger(x)&&x>=0&&x<=2)||typeof v.sprite!=='string'||v.sprite.length>90000||!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(v.sprite))return json({error:'No se pudo preparar el reto.'},400);
+  if(id&&!(await db('challenge-quota:'+id).fetch('https://store/quota')).ok)return json({error:'Límite diario de retos alcanzado.'},429);
   const code=crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
   await db('ghost:'+code).fetch('https://store/save',{method:'POST',body:JSON.stringify({name:v.name,sprite:v.sprite,moves:v.moves})});return json({code})
  }

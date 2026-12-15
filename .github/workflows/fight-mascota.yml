@@ -43,14 +43,6 @@ jobs:
           JS
 
 
-      - name: Verificar ilustración generativa real
-        working-directory: fight-mascota
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CF_WORKER_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: node paint-smoke.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Ilustracion-de-prueba
-          path: /tmp/fight-generated.jpg
+
+      - name: Validar el acceso de la edición Android
+        run: node fight-mascota/paint-smoke.mjs

@@ -5,7 +5,8 @@
   "workers_dev": true,
   "vars": {
     "SITE_PUBLIC_JWK": "{\"kty\":\"EC\",\"x\":\"A5Oy5t7QH8Ot6GSn-sHzaZUfLwqL-QJdgi-XrlHxYtU\",\"y\":\"6Kd4E4Gus54__W19gZyjvVh8ZmLx2R7664SodbMoTSQ\",\"crv\":\"P-256\"}",
-    "MODEL": "claude-haiku-5-5"
+    "MODEL": "claude-haiku-5-5",
+    "INVITE_PUBLIC_JWK": "{\"kty\":\"EC\",\"x\":\"exgtzJSAAn9uaJo04z7QZz1i_9mrO_tAEcbn-o8HSEQ\",\"y\":\"c1lRSWAwcVggklZmsSZJitExYlAAzqzdFliIszkkRiY\",\"crv\":\"P-256\"}"
   },
   "ai": {
     "binding": "AI"
