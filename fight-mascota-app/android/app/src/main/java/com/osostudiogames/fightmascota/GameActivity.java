@@ -37,7 +37,14 @@ public final class GameActivity extends Activity {
                 return assets.shouldInterceptRequest(req.getUrl());
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
-                return !HOME.equals(req.getUrl().toString());
+                String url=req.getUrl().toString();
+                if (req.isForMainFrame() && url.equals("https://fight-mascota-ilustrador.pablo-prieto-recio.workers.dev/privacidad")) {
+                    android.content.Intent open=new android.content.Intent(android.content.Intent.ACTION_VIEW,req.getUrl());
+                    try { startActivity(open); }
+                    catch (android.content.ActivityNotFoundException unavailable) {new AlertDialog.Builder(GameActivity.this).setTitle("Privacidad").setMessage("Contacto de Oso Studio Games: pablo.prieto.recio@gmail.com").setPositiveButton("Cerrar",null).show();}
+                    return true;
+                }
+                return !HOME.equals(url);
             }
         });
         game.setWebChromeClient(new WebChromeClient());
