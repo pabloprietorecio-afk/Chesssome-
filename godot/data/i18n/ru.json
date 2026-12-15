@@ -1,4 +1,7 @@
 {
+"Gráficos completos": "Полная графика",
+"Tu móvil parece de gama baja: con las piezas en 3D la partida puede ir lenta. Puedes probarlo y volver al tablero simple en Opciones cuando quieras.": "Похоже, у вас бюджетный телефон: с 3D-фигурами партия может идти медленно. Можно попробовать и в любой момент вернуться к простой доске в настройках.",
+"Usar 3D": "Использовать 3D",
 "Inteligente": "Умный режим",
 "Agrupa solicitudes durante 5 min. Si llegan 5, pausa los avisos 15 min.": "Объединяет заявки за 5 минут. После 5 заявок уведомления приостанавливаются на 15 минут.",
 "Solicitudes en 5 min: %d": "Заявок за 5 минут: %d",

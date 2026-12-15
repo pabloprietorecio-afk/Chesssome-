@@ -1,4 +1,7 @@
 {
+"Gráficos completos": "フルグラフィックス",
+"Tu móvil parece de gama baja: con las piezas en 3D la partida puede ir lenta. Puedes probarlo y volver al tablero simple en Opciones cuando quieras.": "お使いの端末は低スペックのようです。3Dの駒では対局が遅くなることがあります。試してみて、オプションからいつでもシンプルな盤に戻れます。",
+"Usar 3D": "3Dを使う",
 "Inteligente": "スマート",
 "Agrupa solicitudes durante 5 min. Si llegan 5, pausa los avisos 15 min.": "5分間の対局申請をまとめます。5件に達すると通知を15分間停止します。",
 "Solicitudes en 5 min: %d": "5分間の申請：%d件",

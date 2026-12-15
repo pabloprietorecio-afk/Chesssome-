@@ -95,6 +95,14 @@ var board_outline := true
 const SETS := ["clasico", "fichas", "simple"]
 const SET_NAMES := ["Figuras", "Fichas", "Simple"]
 var piece_set := "clasico"
+## Gama baja detectada (core/device_profile.gd): tablero simple, sin vídeo de intro, animaciones
+## mínimas y render reducido, salvo que el jugador fuerce el 3D tras el aviso (low_end_3d_ok).
+var device: Dictionary = {}
+var low_end := false
+var low_end_3d_ok := false
+## Tiempos de arranque por fase (ms desde _ready), para medir en dispositivo real: user://arranque.log.
+var _boot_t0 := 0
+var boot_times: Dictionary = {}
 ## Mundos de piezas del nivel Kids (Board3D.FLAT_ATLAS): se ven en las partidas; las lecciones siguen con las piezas
 ## normales, para que el niño aprenda las de verdad. "" = sin mundo.
 const WORLDS := ["", "aventura", "reino", "safari", "espacio", "piratas", "dino"]
@@ -1217,7 +1225,15 @@ class Switch extends Button:
 		draw_style_box(knob, Rect2(Vector2(x, 7.0), Vector2(d, d)))
 
 
+func _boot_mark(phase_name: String) -> void:
+	boot_times[phase_name] = Time.get_ticks_msec() - _boot_t0
+
+
 func _ready() -> void:
+	_boot_t0 = Time.get_ticks_msec()
+	device = DeviceProfile.detect()
+	low_end = bool(device.get("low", false))
+	_boot_mark("perfil")
 	font_regular = _load_font("Inter-Regular.woff2")
 	font_medium = _load_font("Inter-Medium.woff2")
 	font_semibold = _load_font("Inter-SemiBold.woff2")
@@ -1227,9 +1243,11 @@ func _ready() -> void:
 		_digits_font.base_font = font_display
 		_digits_font.opentype_features = {"tnum": 1}
 	Loc.add_fallbacks([font_regular, font_medium, font_semibold, font_display])
+	_boot_mark("fuentes")
 	_load_puzzles()
 	_load_course()
 	_load_version()
+	_boot_mark("datos")
 	online = Online.new()
 	add_child(online)
 	online.started.connect(_online_started)
@@ -1299,6 +1317,11 @@ func _ready() -> void:
 	view.move_played.connect(_on_move_played)
 	view.tapped.connect(_on_view_tapped)
 	view.view_gesture.connect(_on_view_gesture)
+	# El tablero se construye tras el primer fotograma (inicio/sello ya visibles), no bloqueando el
+	# arranque; si el jugador entra antes en una partida, ensure_built lo construye al momento.
+	view.board.defer_build = true
+	if low_end and not low_end_3d_ok:
+		view.set_low_end(true)
 	add_child(view)
 	view.armor_text = Loc.t("Blindar")
 	view.armor_font = font_semibold
@@ -1306,6 +1329,8 @@ func _ready() -> void:
 	view.set_sound_enabled(sound_on)
 	view.set_view_locked(_saved_lock)
 	view.board.anim_mode = _saved_anim as Board3D.Anim
+	if low_end and not low_end_3d_ok and not _anim_chosen:
+		view.board.anim_mode = Board3D.Anim.MINIMAL
 	if top_view and use_settings:
 		view.board.set_view(90.0, 0.0)
 	_apply_simple_view()
@@ -1315,6 +1340,7 @@ func _ready() -> void:
 	resized.connect(_layout)
 	if not use_settings:
 		# Sin jugador (las pruebas): los problemas en orden.
+		_boot_mark("inicio")
 		_start(0)
 		return
 	_load_player()
@@ -1334,6 +1360,20 @@ func _ready() -> void:
 	_play_intro()
 	if Edicion.demo():
 		_demo_tour()
+	_boot_mark("inicio")
+	_boot_log()
+
+
+## Una línea JSON por arranque en user://arranque.log (y en el log de Godot): perfil y ms por fase.
+func _boot_log() -> void:
+	var line := JSON.stringify({"device": device, "low_end": low_end, "times_ms": boot_times})
+	print("[arranque] ", line)
+	var f := FileAccess.open("user://arranque.log", FileAccess.READ_WRITE)
+	if f == null:
+		f = FileAccess.open("user://arranque.log", FileAccess.WRITE)
+	if f != null:
+		f.seek_end()
+		f.store_line(line)
 
 
 func _notification(what: int) -> void:
@@ -1530,6 +1570,7 @@ func _load_settings() -> void:
 	music_on = bool(cfg.get_value("sonido", "musica", true))
 	gesture_hint = bool(cfg.get_value("vista", "pista_de_gestos", gesture_hint))
 	_saved_lock = bool(cfg.get_value("vista", "giro_fijado", false))
+	low_end_3d_ok = bool(cfg.get_value("graficos", "3d_en_gama_baja", false))
 	_anim_chosen = bool(cfg.get_value("tablero", "animaciones_elegidas", false))
 	if _anim_chosen:
 		_saved_anim = clampi(int(cfg.get_value("tablero", "animaciones", _saved_anim)), 0, 3)
@@ -1547,6 +1588,7 @@ func _save_settings() -> void:
 	cfg.set_value("app", "contorno_por_defecto", true)
 	cfg.set_value("tablero", "animaciones", int(view.board.anim_mode) if view != null else _saved_anim)
 	cfg.set_value("tablero", "animaciones_elegidas", _anim_chosen)
+	cfg.set_value("graficos", "3d_en_gama_baja", low_end_3d_ok)
 	cfg.set_value("pantalla", "oscuro", dark)
 	cfg.set_value("app", "asistente_sitio", assistant_spot)
 	cfg.set_value("online", "foto", online_photo)
@@ -4300,7 +4342,23 @@ func _switch_row(icon_name: String, tint_name: String, label: String, hint: Stri
 
 
 func _set_pieces_index(i: int) -> void:
-	piece_set = SETS[clampi(i, 0, SETS.size() - 1)]
+	var wanted: String = SETS[clampi(i, 0, SETS.size() - 1)]
+	# En gama baja, pedir piezas con volumen avisa antes de cargar el 3D completo; la elección se
+	# respeta y se guarda, para no avisar en cada arranque.
+	if low_end and not low_end_3d_ok and wanted != "simple":
+		_confirm("Gráficos completos", "Tu móvil parece de gama baja: con las piezas en 3D la partida puede ir lenta. Puedes probarlo y volver al tablero simple en Opciones cuando quieras.",
+			"view", "Usar 3D", func() -> void:
+				low_end_3d_ok = true
+				piece_set = wanted
+				view.set_low_end(false)
+				if not _anim_chosen:
+					view.board.anim_mode = _saved_anim as Board3D.Anim
+				_sync_piece_set()
+				_save_settings()
+				_sync_sheet())
+		_sync_sheet()
+		return
+	piece_set = wanted
 	_sync_piece_set()
 	_save_settings()
 	_sync_sheet()
@@ -4308,6 +4366,9 @@ func _set_pieces_index(i: int) -> void:
 
 ## Juego de piezas que toca enseñar: en una partida Kids, el mundo elegido; si no, el del jugador.
 func _shown_set() -> String:
+	# Gama baja sin forzar: tablero simple siempre, aunque el ajuste guardado pida figuras o un mundo.
+	if low_end and not low_end_3d_ok:
+		return "simple"
 	if kids and kids_world != "" and mode == "game":
 		return kids_world
 	return piece_set
@@ -4902,6 +4963,7 @@ func _clear_explanation() -> void:
 
 
 func _start(i: int, review: bool = false) -> void:
+	view.board.ensure_built()
 	run_id += 1
 	var my_run := run_id
 	is_review = review
@@ -6243,6 +6305,9 @@ func _play_intro() -> void:
 	# terminar el fundido, durante ese rato se vería el inicio (Pablo, 3 dic).
 	var splash := OsoSplash.new()
 	add_child(splash)
+	# En gama baja, solo el sello: el vídeo Theora se decodifica por software y alarga el arranque.
+	if low_end and not low_end_3d_ok:
+		return
 	splash.leaving.connect(_horse_intro_under.bind(splash))
 	splash.finished.connect(_play_horse_intro)
 
@@ -9495,6 +9560,7 @@ func _new_game_config(cfg: Dictionary) -> Dictionary:
 
 ## Empieza una partida. color: 0 blancas, 1 negras, −1 lo elegido en la página (con «Al azar»).
 func _start_game(cfg: Dictionary, color: int) -> void:
+	view.board.ensure_built()
 	cfg = _new_game_config(cfg)
 	if Edicion.demo() and str(cfg.get("unit", "")) == "" and Bot.rank(clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)) > Bot.rank(Bot.group_levels(DEMO_MAX_GROUP)[DEMO_MAX_SUB - 1]):
 		_open_full_app("nivel")

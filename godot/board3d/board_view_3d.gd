@@ -68,6 +68,8 @@ var edge_fade := 0.0:
 		edge_fade = maxf(value, 0.0)
 		_sync_surface()
 
+## Gama baja (DeviceProfile): MSAA apagado y render 3D al 75 % de los píxeles reales.
+var low_end := false
 var _surface: SubViewportContainer
 var _viewport: SubViewport
 var _fade: ShaderMaterial
@@ -165,6 +167,8 @@ func _sync_surface() -> void:
 	var px := 1.0
 	if canvas.x > 0.0 and window.x > 0:
 		px = clampf(float(window.x) / canvas.x, 0.25, 4.0)
+	if low_end:
+		px *= 0.75
 	var want := Vector2i(maxi(int(round(size.x * px)), 8), maxi(int(round(size.y * px)), 8))
 	if _viewport.size != want:
 		_viewport.size = want
@@ -183,6 +187,14 @@ func local_to_view(p: Vector2) -> Vector2:
 
 func view_to_local(p: Vector2) -> Vector2:
 	return p / _ratio
+
+
+## Modo gama baja: sin MSAA, render reducido y tablero sin sombras. Idempotente.
+func set_low_end(on: bool) -> void:
+	low_end = on
+	_viewport.msaa_3d = Viewport.MSAA_DISABLED if on else Viewport.MSAA_4X
+	board.set_low_end(on)
+	_sync_surface()
 
 
 # ---------------------------------------------------------------- interfaz pública
