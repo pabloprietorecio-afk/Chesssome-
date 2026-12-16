@@ -1,6 +1,6 @@
 const instincts=[
  {name:'Impulso',text:'El primer ataque del duelo inflige +1.',type:0},
- {name:'Reflejos',text:'La primera esquiva del duelo devuelve +1.',type:1},
+ {name:'Reflejos',text:'Tu primer golpe fuerte suma +1 si conecta.',type:1},
  {name:'Guardián',text:'La primera protección del duelo devuelve +1.',type:2}
 ];
 function attributes(){

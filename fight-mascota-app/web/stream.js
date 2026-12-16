@@ -22,7 +22,7 @@ function guideLantern(action){
 function streamPanel(){
  $('land').textContent='Arroyo de los farolillos';$('zone').textContent='ENTRENAMIENTO';$('hud').textContent=stream.caught+' / 3';$('species').textContent='Guía del arroyo';
  add('h1',stream.caught===3?'Luz a salvo':'Sigue la corriente');add('p',stream.message);
- if(stream.caught===3){add('strong','Carta aprendida · Custodia del farol');add('p','Tu carta de protección devuelve un punto de daño adicional. Mejor marca: '+state.streamBest+' fallos.');primary('Volver al refugio',()=>{stream=null;advance(1)});return}
+ if(stream.caught===3){add('strong','Técnica aprendida · Custodia del farol');add('p','Tu contraataque al defender devuelve un punto de daño adicional. Mejor marca: '+state.streamBest+' fallos.');primary('Volver al refugio',()=>{stream=null;advance(1)});return}
  const bar=add('div','','river-track');bar.setAttribute('aria-label','Posición del farol');bar.innerHTML='<i></i><b>✧</b>';
  const actions=row();streamSignals.forEach((s,i)=>actions.append(button(s,()=>guideLantern(i),'move')));
  panel.append(button('Salir del arroyo',()=>{stream=null;advance(1)},'secondary'))

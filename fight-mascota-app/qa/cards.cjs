@@ -1,9 +1,16 @@
+const assert=require('node:assert/strict');
 module.exports=async function duel(page){
- let n=0;
- while(await page.locator('.battle-card').count()){
-  const title=await page.locator('h1').innerText(),type=title.includes('salto')?1:title.includes('aliento')?0:2,cards=page.locator('.battle-card');
-  const match=page.locator('.battle-card[data-type="'+type+'"]'),attack=page.locator('.battle-card[data-type="0"]');
-  await (await match.count()?match:await attack.count()?attack:cards).first().click();await page.waitForTimeout(520);if(++n>6)throw Error('El duelo no terminó')
+ const names=['Ataque rápido','Golpe fuerte','Defender'];let n=0;
+ const button=name=>page.getByRole('button',{name,exact:true});
+ while(await button('Resolver asalto').count()){
+  assert.ok(await button('Resolver asalto').isDisabled());
+  const before=await page.evaluate(()=>[battle.hp,battle.enemy,battle.enemyOrder]);
+  await button(names[before[2]]).click();
+  await button(names[(before[2]+2)%3]).click();
+  assert.deepEqual(await page.evaluate(()=>[battle.hp,battle.enemy,battle.enemyOrder]),before);
+  await button('Resolver asalto').click();n++;
+  if(await button('Siguiente asalto').count())await button('Siguiente asalto').click();
+  if(n>6)throw Error('El duelo no terminó')
  }
  return n
 }

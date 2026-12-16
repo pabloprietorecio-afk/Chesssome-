@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id),panel=$('controls'),key='fight-mascota-v1',initial=()=>({stage:0,prompt:'Un zorro de tormenta con una cola de nube',name:'',pet:null,v:0,care:0,speed:0,guard:0,form:'',duels:0});
 let state=initial();try{let s=JSON.parse(localStorage.getItem(key));if(s&&Number.isInteger(s.stage)&&s.stage>=0&&s.stage<=4&&typeof s.prompt==='string'&&(s.stage===0||s.pet?.color))state=s}catch{}
 let battle=null,previewForm='',anim='',animEnd=0,msg='',turnTimer=null,turnToken=0,selected=false,resetting=false;
-const foe=design('Dragón de lava con cuernos'),forms={Centella:'Al esquivar, responde con una descarga.',Bastión:'Al protegerse, devuelve parte del golpe.',Espejismo:'Al atacar, una copia añade un segundo impacto.'};
+const foe=design('Dragón de lava con cuernos'),forms={Centella:'Tu golpe fuerte añade una descarga.',Bastión:'Al protegerse, devuelve parte del golpe.',Espejismo:'Al atacar, una copia añade un segundo impacto.'};
 function activePet(){return state.pet||{type:'Tu criatura',element:'Por descubrir'}}
 function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{msg='El navegador permite jugar durante esta sesión, pero el guardado está desactivado.'}}
 function button(text,fn,cls=''){let b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;return b}

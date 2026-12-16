@@ -16,5 +16,5 @@ module.exports=async function training(page){
   const b=page.getByRole('button',{name,exact:true});await b.scrollIntoViewIfNeeded();
   await page.waitForFunction(()=>{const pos=parseFloat(document.querySelector('.river-track b').style.left);return pos>47&&pos<52});await b.click();
  }
- await page.getByText('Carta aprendida · Custodia del farol',{exact:true}).waitFor();await click('Volver al refugio')
+ await page.getByText('Técnica aprendida · Custodia del farol',{exact:true}).waitFor();await click('Volver al refugio')
 }

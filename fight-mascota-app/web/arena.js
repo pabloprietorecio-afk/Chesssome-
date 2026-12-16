@@ -15,88 +15,85 @@ function recordDuel(b){
  if(!challenger&&win)state.seals=Math.min(3,(state.seals||0)+1);
  addMemory((win?'Victoria ante ':b.enemy===b.hp?'Empate con ':'Duelo con ')+b.rival.name+' en '+b.rival.title+'.');
 }
-const intention=[
- ['prepara un salto','Sigue el salto con la mirada y esquiva.',1],
- ['toma aliento','Es la ocasión de atacar.',0],
- ['levanta una onda','Cúbrete antes de que llegue la onda.',2]
+const orders=[
+ {name:'Ataque rápido',rule:'Interrumpe el golpe fuerte.'},
+ {name:'Golpe fuerte',rule:'Rompe la defensa.'},
+ {name:'Defender',rule:'Bloquea el ataque rápido y contraataca.'}
 ];
-function cue(){
+function prepareRound(){
  const b=battle;
- const index=challenger?([0,1,2][challenger.moves[(b.round-1)%challenger.moves.length]]):((b.last+1+Math.floor(Math.random()*2))%3);
- b.last=index;b.cue=intention[index];b.beat=performance.now();
-}
-const deck=[
- {type:0,title:'Zarpazo',detail:'Golpe rápido'},
- {type:1,title:'Paso de bruma',detail:'Evita un salto'},
- {type:2,title:'Custodia',detail:'Gana una carga'},
- {type:0,title:'Estallido',detail:'Libera tus cargas'},
- {type:1,title:'Finta lunar',detail:'Esquiva y carga'},
- {type:2,title:'Coraza',detail:'Cubre y carga'}
-];
-function playCard(id){
- const b=battle;if(!b||b.done||!b.hand.includes(id)||performance.now()<b.locked)return;
- const slot=b.hand.indexOf(id);b.hand.splice(slot,1);b.hand.push(b.draw.shift());b.draw.push(id);
- strike(deck[id].type,id)
+ // Commit before the player selects. Shared rivals replay their saved orders.
+ const favorite=circuit.indexOf(b.rival)%3;
+ b.enemyOrder=challenger?challenger.moves[(b.round-1)%challenger.moves.length]:
+  Math.random()<.54?Math.max(0,favorite):Math.floor(Math.random()*3);
+ b.selection=null;b.phase='choose';msg='';render()
 }
 function beginDuel(){
- const rival=opponent();battle={hp:14,max:14,enemy:rival.hp,rival,round:1,last:Math.floor(Math.random()*3),done:false,charge:0,hand:[0,1,2],draw:[3,4,5],moves:[],locked:0};cue();tone();msg='';render()
+ const rival=opponent();battle={hp:14,max:14,enemy:rival.hp,rival,round:1,done:false,moves:[],skillUsed:false,enemySkillUsed:false};
+ tone();prepareRound()
 }
-function strike(i,id){
- const b=battle,now=performance.now();if(!b||b.done||now<b.locked)return;
- const good=i===b.cue[2],beat=(now-b.beat)%1500,perfect=good&&beat>=880&&beat<=1380;
- const form=good&&['Espejismo','Centella','Bastión'][i]===state.form;
- const taught=good&&i===2&&(state.waitLessons||0)>=2;
- const bonus=id===3?b.charge*2:id===2&&state.streamGuard?1:0;
- if(id===3)b.charge=0;else if(i===2||id===4)b.charge=Math.min(2,b.charge+1);
- const stats=attributes(),basic=!b.skillUsed&&i===stats.skill.type;
- if(basic)b.skillUsed=true;
- const rival=b.rival.fighter,enemyMove=b.last;
- const enemyPower=rival?(enemyMove===0?rival.attack:3):3+circuit.indexOf(b.rival);
- const enemyBasic=rival&&!b.enemySkillUsed&&enemyMove===rival.skill;
- if(enemyBasic)b.enemySkillUsed=true;
- const counter=i===2&&good?Math.max(0,stats.defense-2):0;
- const block=rival&&enemyMove===2&&!good?rival.defense:0;
- const hit=Math.max(0,counter-block+bonus+Number(basic)+(i===0?stats.attack-2:0)+(good?3+Number(perfect)+Number(form)+Number(taught):i===0?2:1));
- const incoming=Math.max(3,enemyPower)+Number(Boolean(enemyBasic));
- const damage=good?0:Math.max(0,incoming-(i===2?stats.defense:0));
- displayBurst={start:now,x:good?258:104,y:155,color:perfect?'#ffcd6a':good?'#fff5d4':'#ee926f'};b.moves.push(i);b.enemy=Math.max(0,b.enemy-hit);b.hp=Math.max(0,b.hp-damage);
- if(good&&i===1)state.speed++;if(good&&i===2)state.guard++;
- anim=i===1?'dodge':i===2?'shield':'attack';animEnd=now+420;b.locked=now+480;
- msg=(perfect?'¡Pulso perfecto! ':good?'¡Buena lectura! ':'El rival se adelantó. ')+(taught?'Reconoció tu palma. ':'')+(basic?stats.skill.name+' +1. ':'')+'Daño '+hit+' · Recibido '+damage+'.';tone(perfect?780:good?570:220);
- if(!b.enemy||!b.hp||b.round===6){
-  b.done=true;b.result=b.enemy===b.hp?'Empate en el valle':b.enemy<b.hp?'¡Victoria de '+state.name+'!':'Victoria de '+b.rival.name;
+function orderDamage(order,other,stats,bonus){
+ if(order===0)return other===2?Math.max(0,stats.attack+bonus-stats.block-2):stats.attack+bonus;
+ if(order===1)return other===0?0:stats.attack+1+bonus;
+ return other===0?1+Math.max(0,stats.defense-2)+bonus:0
+}
+function resolveRound(){
+ const b=battle;if(!b||b.phase!=='choose'||b.selection===null)return;
+ const i=b.selection,j=b.enemyOrder,stats=attributes(),r=b.rival;
+ const rival=r.fighter||{attack:2+Math.max(0,circuit.indexOf(r)),defense:2,skill:-1};
+ const basic=!b.skillUsed&&i===stats.skill.type,enemyBasic=!b.enemySkillUsed&&j===rival.skill;
+ const bonus=Number(basic)+Number(['Espejismo','Centella','Bastión'][i]===state.form)+Number(i===2&&!!state.streamGuard)+Number(i===2&&(state.waitLessons||0)>=2);
+ const hit=orderDamage(i,j,{...stats,block:rival.defense},bonus);
+ const damage=orderDamage(j,i,{...rival,block:stats.defense},Number(enemyBasic));
+ b.skillUsed||=basic;b.enemySkillUsed||=enemyBasic;b.moves.push(i);
+ b.hp=Math.max(0,b.hp-damage);b.enemy=Math.max(0,b.enemy-hit);b.phase='result';
+ if(i===1&&hit)state.speed++;if(i===2&&hit)state.guard++;
+ b.hit=hit;b.damage=damage;
+ anim=i===2?'shield':'attack';animEnd=performance.now()+360;tone(hit>=damage?560:310);
+ if(!b.hp||!b.enemy||b.round===6){
+  b.done=true;b.result=b.enemy===b.hp?'Empate en el valle':b.enemy<b.hp?'¡Victoria de '+state.name+'!':'Victoria de '+r.name;
   state.duels++;recordDuel(b);save()
- }else{b.round++;cue()}render()
+ }
+ render()
 }
 function arenaPanel(){
- const r=battle?.rival||opponent();$('land').textContent=r.title;
- if(!battle){add('h1',challenger?'Reto de '+r.name:'Duelo con '+r.name);add('p',challenger?'Te enfrentarás a su criatura y a las decisiones que guardó en su último duelo.':'Lee el gesto del rival y elige una respuesta. Acertar en la zona dorada del pulso añade daño.');if(!challenger&&(state.seals||0)>=3){const q=row();circuit.forEach((op,index)=>q.append(button(op.name,()=>{rematch=index;render()},index===rematch?'sel':'')))}
- add('small','Mazo de seis cartas. Juega una, conserva dos y roba otra. Carga al cubrirte y libera la energía con Estallido.');
- primary('Entrar en la arena',beginDuel);if(!state.painted)panel.append(button('Reilustrar mi criatura',()=>paintPet('',true),'secondary'));panel.append(button('Volver al refugio',()=>{challenger=null;advance(1)},'secondary'));return}
- const b=battle;add('h1',b.done?b.result:r.name+' '+b.cue[0]);const bars=add('div','','vitals');
- for(const [name,value,max] of [[state.name,b.hp,b.max],[r.name,b.enemy,r.hp]]){
- const line=document.createElement('div'),label=document.createElement('b'),bar=document.createElement('progress');label.textContent=name+' · '+value+'/'+max;bar.max=max;bar.value=value;line.append(label,bar);bars.append(line)}
- if(b.done){
- add('p','Sellos del valle · '+(state.seals||0)+'/3');
- primary(state.form?'Volver a mi criatura':'Descubrir la evolución',()=>{battle=null;challenger=null;advance(state.form?4:3)});return
+ const b=battle,r=b?.rival||opponent();$('land').textContent=r.title;
+ $('species').textContent='Tu mascota';$('petname').textContent=state.name;
+ if(!b){
+  add('h1',challenger?'Reto de '+r.name:'Duelo con '+r.name);
+  add('p',challenger?'Jugarás contra las órdenes que su cuidador guardó en un duelo anterior.':'Elige una orden y confirma. Los dos bandos actúan a la vez.');
+  add('small','Gana quien deje al rival sin vida o conserve más vida tras seis asaltos.');
+  if(!challenger&&(state.seals||0)>=3){const q=row();circuit.forEach((op,index)=>q.append(button(op.name,()=>{rematch=index;render()},index===rematch?'sel':'')))}
+  primary('Entrar en la arena',beginDuel);if(!state.painted)panel.append(button('Reilustrar mi criatura',()=>paintPet('',true),'secondary'));panel.append(button('Volver al refugio',()=>{challenger=null;advance(1)},'secondary'));return
  }
- add('p',b.cue[1]);const beat=add('div','','beat');beat.setAttribute('aria-label','Pulso de combate');beat.append(document.createElement('i'));
- add('small','Carga de '+state.name+' · '+b.charge+'/2');
- const hand=add('div','','card-hand');b.hand.forEach(id=>{
-  const c=deck[id],label=['Atacar','Esquivar','Proteger'][c.type],card=button('',()=>playCard(id),'battle-card');
-  card.dataset.type=c.type;card.setAttribute('aria-label',label+' · '+(id===2&&state.streamGuard?'Custodia del farol':c.title));
-  for(const [tag,value] of [['i',['✦','☾','⬡'][c.type]],['small',label],['strong',id===2&&state.streamGuard?'Custodia del farol':c.title],['span',c.type===0?'Daño '+(attributes().attack+(id===3?b.charge*2:0)):c.type===2?'Bloquea '+attributes().defense:c.detail]]){const el=document.createElement(tag);el.textContent=value;card.append(el)}
-  hand.append(card)
+ add('h1',b.done?b.result:'Asalto '+b.round+' de 6');
+ const teams=add('div','','duel-teams');
+ [[state.name,b.hp,b.max,b.selection],[r.name,b.enemy,r.hp,b.enemyOrder]].forEach(([name,hp,max,order],side)=>{
+  const team=document.createElement('section'),tag=document.createElement('small'),title=document.createElement('strong'),health=document.createElement('span'),bar=document.createElement('progress'),command=document.createElement('b');
+  tag.textContent=side?'Rival':'Tu mascota';title.textContent=name;health.textContent='Vida '+hp+' / '+max;bar.max=max;bar.value=hp;bar.setAttribute('aria-label','Vida de '+name);
+  command.textContent=b.phase==='result'?orders[order].name+' · −'+(side?b.hit:b.damage)+' vida':side?'Orden preparada':order===null?'Elige una orden':orders[order].name;
+  team.append(tag,title,health,bar,command);teams.append(team)
  });
-
+ if(b.phase==='result'){
+  if(b.selection===b.enemyOrder)add('p',b.selection===2?'Los dos se cubren. Ninguno recibe daño.':'Los dos atacan al mismo tiempo.');
+  else add('p',[orders[0].rule,orders[1].rule,orders[2].rule][(b.selection+1)%3===b.enemyOrder?b.selection:b.enemyOrder]);
+  if(b.done){add('small','Sellos del valle · '+(state.seals||0)+'/3');primary(state.form?'Volver a mi criatura':'Descubrir la evolución',()=>{battle=null;challenger=null;advance(state.form?4:3)})}
+  else primary('Siguiente asalto',()=>{b.round++;prepareRound()});
+  return
+ }
+ add('p',challenger?'El rival ya tiene su orden preparada.':r.name+' suele elegir «'+orders[Math.max(0,circuit.indexOf(r))].name+'».');
+ const group=add('div','','duel-orders');
+ orders.forEach((order,i)=>{const btn=button('',()=>{b.selection=i;render();groupFocus(i)},'duel-order');btn.setAttribute('aria-label',order.name);btn.setAttribute('aria-pressed',String(b.selection===i));
+ const title=document.createElement('strong'),hint=document.createElement('span');title.textContent=order.name;hint.textContent=order.rule;btn.append(title,hint);group.append(btn)});
+ const confirm=button('Resolver asalto',resolveRound,'primary');confirm.disabled=b.selection===null;panel.append(confirm)
 }
+function groupFocus(index){document.querySelectorAll('.duel-order')[index]?.focus({preventScroll:true})}
 function arenaScene(ms){
  const t=ms/1000,b=battle,r=b?.rival||opponent(),active=ms<animEnd;
  playerArt(activePet(),100,213,1.58,t,false,state.form);
  sprite(r.art,263,202,99,t+.5,true,active?'hit':'',r.tint);
  if(active&&anim==='shield'){g.save();g.strokeStyle='#adf8ee';g.lineWidth=3;g.beginPath();g.arc(104,163,49,-1.1,1.25);g.stroke();g.restore()}
  drawBurst(ms);
- if(b&&!b.done){const beat=document.querySelector('.beat i');if(beat)beat.style.left=(((ms-b.beat)%1500)/15)+'%'}
 }
 async function shareDuel(){
  try{

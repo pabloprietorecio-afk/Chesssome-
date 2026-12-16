@@ -56,9 +56,11 @@ tap('Animar')
 tap('Entrar en mi primer duelo')
 tap('Entrar en la arena')
 for turn in range(6):
- text,_=find('Ámbar (prepara un salto|toma aliento|levanta una onda)|¡Victoria de Luma!|Empate en el valle|Victoria de Ámbar')
- if not text.startswith('Ámbar '):break
- tap('(Atacar|Esquivar|Proteger) · .+')
+ tap('Defender' if turn%2==0 else 'Ataque rápido')
+ tap('Resolver asalto')
+ label,_=find('Siguiente asalto|Descubrir la evolución')
+ if label=='Descubrir la evolución':break
+ tap('Siguiente asalto')
 tap('Descubrir la evolución')
 tap('Espejismo.*')
 tap('Aceptar evolución Espejismo')
