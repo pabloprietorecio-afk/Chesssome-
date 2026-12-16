@@ -11,7 +11,7 @@ function tone(high=480){
 let rematch=2;
 function opponent(){return challenger||circuit[(state.seals||0)>=3?rematch:Math.min(2,state.seals||0)]}
 function recordDuel(b){
- state.lastMoves=b.moves.slice();const win=b.enemy<b.hp;
+ state.lastMoves=b.moves.slice();const a=attributes();state.lastFighter={attack:a.attack,defense:a.defense,skill:a.skill.type};const win=b.enemy<b.hp;
  if(!challenger&&win)state.seals=Math.min(3,(state.seals||0)+1);
  addMemory((win?'Victoria ante ':b.enemy===b.hp?'Empate con ':'Duelo con ')+b.rival.name+' en '+b.rival.title+'.');
 }
@@ -50,8 +50,15 @@ function strike(i,id){
  if(id===3)b.charge=0;else if(i===2||id===4)b.charge=Math.min(2,b.charge+1);
  const stats=attributes(),basic=!b.skillUsed&&i===stats.skill.type;
  if(basic)b.skillUsed=true;
- const hit=bonus+Number(basic)+(i===0?stats.attack-2:0)+(good?3+Number(perfect)+Number(form)+Number(taught):i===0?2:1);
- const damage=good?0:i===2?Math.max(0,3-stats.defense):3;
+ const rival=b.rival.fighter,enemyMove=b.last;
+ const enemyPower=rival?(enemyMove===0?rival.attack:3):3+circuit.indexOf(b.rival);
+ const enemyBasic=rival&&!b.enemySkillUsed&&enemyMove===rival.skill;
+ if(enemyBasic)b.enemySkillUsed=true;
+ const counter=i===2&&good?Math.max(0,stats.defense-2):0;
+ const block=rival&&enemyMove===2&&!good?rival.defense:0;
+ const hit=Math.max(0,counter-block+bonus+Number(basic)+(i===0?stats.attack-2:0)+(good?3+Number(perfect)+Number(form)+Number(taught):i===0?2:1));
+ const incoming=Math.max(3,enemyPower)+Number(Boolean(enemyBasic));
+ const damage=good?0:Math.max(0,incoming-(i===2?stats.defense:0));
  displayBurst={start:now,x:good?258:104,y:155,color:perfect?'#ffcd6a':good?'#fff5d4':'#ee926f'};b.moves.push(i);b.enemy=Math.max(0,b.enemy-hit);b.hp=Math.max(0,b.hp-damage);
  if(good&&i===1)state.speed++;if(good&&i===2)state.guard++;
  anim=i===1?'dodge':i===2?'shield':'attack';animEnd=now+420;b.locked=now+480;
@@ -94,7 +101,7 @@ function arenaScene(ms){
 async function shareDuel(){
  try{
  if(!state.lastMoves?.length)throw Error('Completa un duelo para grabar tus movimientos.');
- const v=await requestStudio({task:'duel-share',ghost:{name:state.name,moves:state.lastMoves,sprite:await smallImage(currentSprite(),160,'image/webp')}});
+ const v=await requestStudio({task:'duel-share',ghost:{name:state.name,moves:state.lastMoves,fighter:state.lastFighter,sprite:await smallImage(currentSprite(),160,'image/webp')}});
  state.challenge=v.code;save();msg='Tu código de reto es '+v.code+'. Válido durante siete días.';render()
  }catch(e){$('status').textContent=e.message}
 }
@@ -105,7 +112,7 @@ function challengePanel(){
  if(state.challenge){const code=document.createElement('strong');code.textContent='Tu reto · '+state.challenge;d.append(code)}
  const field=document.createElement('input');field.placeholder='Código de 12 caracteres';field.maxLength=12;field.setAttribute('aria-label','Código de reto');d.append(field);
  d.append(button('Jugar el reto',async()=>{try{const code=field.value.trim().toUpperCase();if(!/^[A-F0-9]{12}$/.test(code))throw Error('Introduce un código de 12 caracteres.');
- const {ghost}=await requestStudio({task:'duel-read',code});challenger={name:ghost.name,title:'Arena de cuidadores',art:ghost.sprite,moves:ghost.moves,hp:14,tint:0};battle=null;advance(2)
+ const {ghost}=await requestStudio({task:'duel-read',code});challenger={name:ghost.name,title:'Arena de cuidadores',art:ghost.sprite,moves:ghost.moves,fighter:ghost.fighter,hp:14,tint:0};battle=null;advance(2)
  }catch(e){desc.textContent=e.message}}))
 }
 function memoryPanel(){

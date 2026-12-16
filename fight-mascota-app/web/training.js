@@ -9,7 +9,7 @@ function attributes(){
 }
 function identityPanel(){
  const stats=attributes(),sheet=add('details','','pet-sheet'),summary=document.createElement('summary');summary.textContent='Ficha de '+state.name+' · ATQ '+stats.attack+' · DEF '+stats.defense;sheet.append(summary);
- for(const line of ['Ataque '+stats.attack+' · Daño base de tus ataques.','Defensa '+stats.defense+' · Daño que bloqueas al cubrirte.','Habilidad básica · '+stats.skill.name+'. '+stats.skill.text]){const p=document.createElement('p');p.textContent=line;sheet.append(p)}
+ for(const line of ['Ataque '+stats.attack+' · Daño base de tus ataques.','Defensa '+stats.defense+' · Daño que bloqueas. A partir de 3, cada punto también refuerza el contraataque de una protección acertada.','Habilidad básica · '+stats.skill.name+'. '+stats.skill.text]){const p=document.createElement('p');p.textContent=line;sheet.append(p)}
 }
 let chase=null,chaseFinger=null;
 function enterChase(){

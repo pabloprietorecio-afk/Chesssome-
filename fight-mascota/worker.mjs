@@ -108,10 +108,12 @@ async function betaAction(input,env,id){
  }
  if(input.task==='duel-share'){
   const v=input.ghost;
-  if(!v||typeof v.name!=='string'||v.name.length>22||!Array.isArray(v.moves)||v.moves.length<3||v.moves.length>6||!v.moves.every(x=>Number.isInteger(x)&&x>=0&&x<=2)||typeof v.sprite!=='string'||v.sprite.length>90000||!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(v.sprite))return json({error:'No se pudo preparar el reto.'},400);
+  if(!v||typeof v.name!=='string'||v.name.length>22||!Array.isArray(v.moves)||v.moves.length<1||v.moves.length>6||!v.moves.every(x=>Number.isInteger(x)&&x>=0&&x<=2)||typeof v.sprite!=='string'||v.sprite.length>90000||!/^data:image\/webp;base64,[a-z0-9+/=]+$/i.test(v.sprite))return json({error:'No se pudo preparar el reto.'},400);
+  const fighter=v.fighter;
+  if(fighter!=null&&(!Number.isInteger(fighter.attack)||fighter.attack<2||fighter.attack>6||!Number.isInteger(fighter.defense)||fighter.defense<1||fighter.defense>5||![0,1,2].includes(fighter.skill)))return json({error:'Ficha de combate no válida.'},400);
   if(id&&!(await db('challenge-quota:'+id).fetch('https://store/quota')).ok)return json({error:'Límite diario de retos alcanzado.'},429);
   const code=crypto.randomUUID().replaceAll('-','').slice(0,12).toUpperCase();
-  await db('ghost:'+code).fetch('https://store/save',{method:'POST',body:JSON.stringify({name:v.name,sprite:v.sprite,moves:v.moves})});return json({code})
+  await db('ghost:'+code).fetch('https://store/save',{method:'POST',body:JSON.stringify({name:v.name,sprite:v.sprite,moves:v.moves,fighter:fighter?{attack:fighter.attack,defense:fighter.defense,skill:fighter.skill}:null})});return json({code})
  }
  if(input.task==='paint'||input.task==='personality'){
   if(id&&!(await db('quota:'+id).fetch('https://store/quota')).ok)return json({error:'Has alcanzado el cupo de ilustraciones de hoy.'},429);
