@@ -1,9 +1,16 @@
 const {chromium}=require('playwright-core'),assert=require('node:assert/strict'),fs=require('node:fs/promises');
 (async()=>{
  const dir='../fight-mascota-app/web/',url='https://appassets.androidplatform.net/assets/index.html',host='https://fight-mascota-qa-'+process.env.GITHUB_RUN_ID+'.pablo-prieto-recio.workers.dev';
+ let ready=false;
+ for(let attempt=0;attempt<24&&!ready;attempt++){
+  try{const r=await fetch(host+'/beta',{method:'OPTIONS',headers:{origin:'https://appassets.androidplatform.net'}});ready=r.status===204&&r.headers.get('access-control-allow-origin')==='https://appassets.androidplatform.net'}catch{}
+  if(!ready)await new Promise(resolve=>setTimeout(resolve,2500));
+ }
+ if(!ready)throw Error('El entorno aislado todavía no acepta solicitudes Android.');
  const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
  try{
  const page=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:2,isMobile:true});
+ page.on('requestfailed',req=>console.log('Petición fallida',new URL(req.url()).pathname,req.failure()?.errorText));
  await page.route('https://appassets.androidplatform.net/assets/**',async route=>{
  const name=new URL(route.request().url()).pathname.split('/').pop();let type=name.split('.').pop();
  if(!['html','css','js','webp'].includes(type))return route.abort();
