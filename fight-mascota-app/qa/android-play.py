@@ -36,18 +36,32 @@ def tap(pattern):
 tap('Jugar con Luma')
 def hatch():
  moves={'Toca':(0,0),'Arriba':(0,-95),'Abajo':(0,95),'Izquierda':(-95,0),'Derecha':(95,0)}
- for step in range(1):
-  _,(a,b,c,d)=find('Huevo de Luma')
-  x,y=(a+c)//2,(b+d)//2
+ tap('Modo un dedo')
+ for step in range(8):
+  find('Sello Sol')
   root=ET.fromstring(adb('shell','cat','/sdcard/fight-ui.xml'))
-  seq=[val for node in root.iter('node') for val in [(node.get('text') or node.get('content-desc') or '').strip()] if val in moves]
-  assert seq, 'No hay indicadores de gesto en Android'
+  centers={};seq=[]
+  for node in root.iter('node'):
+   val=(node.get('text') or node.get('content-desc') or '').strip()
+   if val in ['Sello Luna','Sello Sol']:
+    coords=list(map(int,re.findall(r'-?[0-9]+',node.get('bounds',''))))
+    centers[val.split()[-1]]=((coords[0]+coords[2])//2,(coords[1]+coords[3])//2)
+   match=re.fullmatch(r'(Toca|Arriba|Abajo|Izquierda|Derecha|Mantén|Juntos) · (Sol|Luna|Ambos)',val)
+   if match:seq.append(match.groups())
+  assert len(centers)==2 and len(seq)>=3,(centers,seq)
   commands=[]
-  for val in seq:
-   dx,dy=moves[val]
-   commands.append(f'input swipe {x} {y} {x+dx} {y+dy} 120' if dx or dy else f'input tap {x} {y}')
+  for action,zone in seq:
+   if action=='Juntos':
+    for k in ['Sol','Luna']:
+     x,y=centers[k];commands.append(f'input tap {x} {y}')
+    continue
+   x,y=centers[zone]
+   dx,dy=moves.get(action,(0,0))
+   if action=='Mantén':commands.append(f'input swipe {x} {y} {x} {y} 610')
+   elif dx or dy:commands.append(f'input swipe {x} {y} {x+dx} {y+dy} 120')
+   else:commands.append(f'input tap {x} {y}')
   adb('shell','; '.join(commands))
-  print('Patrón completado:',seq,flush=True)
+  print('Combinación',step+1,seq,flush=True)
  tap('Entrar en el refugio')
 hatch()
 tap('Mostrar la palma')
