@@ -82,7 +82,9 @@ async function discoverProfile(){
 }
 function refugePanel(){
  add('h1','El refugio de '+state.name);
+ identityPanel();panel.append(button('Lanzar chispas y pompas',enterChase,'secondary'));
  if(!state.personality){add('p','Claude puede descubrir el carácter de tu mascota a partir de su descripción.');primary('Descubrir su carácter',discoverProfile);return}
+ panel.append(button("Entrenar en el arroyo",enterStream,"secondary"));
  const p=state.personality;
  add('strong',p.trait);add('p',p.note);
  const line=add('p','','refuge-action');line.id='refuge-action';line.setAttribute('aria-live','polite');
@@ -106,7 +108,7 @@ function offerObject(id){
  newVisit(id,now);visit.taught=taught;msg=state.name+' ha visto tu gesto y se acerca.';tone(510);render()
 }
 cv.addEventListener('pointerup',event=>{
- if(state.hatch||state.stage!==1)return;const box=cv.getBoundingClientRect(),x=(event.clientX-box.left)*360/box.width,y=(event.clientY-box.top)*270/box.height;
+ if(chase||stream||state.hatch||state.stage!==1)return;const box=cv.getBoundingClientRect(),x=(event.clientX-box.left)*360/box.width,y=(event.clientY-box.top)*270/box.height;
  let nearest=null,d=30;for(const [id,p] of Object.entries(furniture)){let n=Math.hypot(x-p.x,y-p.y+7);if(n<d){nearest=id;d=n}}
  if(Math.hypot(x-walker.x,y-walker.y+32)<26){
   affectionUntil=performance.now()+1600;tone(700);

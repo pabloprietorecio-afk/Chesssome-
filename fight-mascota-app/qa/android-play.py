@@ -36,7 +36,7 @@ def tap(pattern):
 tap('Jugar con Luma')
 def hatch():
  moves={'Toca':(0,0),'Arriba':(0,-95),'Abajo':(0,95),'Izquierda':(-95,0),'Derecha':(95,0)}
- for step in range(5):
+ for step in range(1):
   _,(a,b,c,d)=find('Huevo de Luma')
   x,y=(a+c)//2,(b+d)//2
   root=ET.fromstring(adb('shell','cat','/sdcard/fight-ui.xml'))
@@ -58,7 +58,7 @@ tap('Entrar en la arena')
 for turn in range(6):
  text,_=find('Ámbar (prepara un salto|toma aliento|levanta una onda)|¡Victoria de Luma!|Empate en el valle|Victoria de Ámbar')
  if not text.startswith('Ámbar '):break
- tap('Esquivar' if 'salto' in text else 'Atacar' if 'aliento' in text else 'Proteger')
+ tap('(Atacar|Esquivar|Proteger) · .+')
 tap('Descubrir la evolución')
 tap('Espejismo.*')
 tap('Aceptar evolución Espejismo')

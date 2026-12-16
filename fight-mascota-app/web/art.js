@@ -21,6 +21,8 @@ function paint(ms){
  if(cv.width!==Math.round(360*ratio)){cv.width=Math.round(360*ratio);cv.height=Math.round(270*ratio)}
  ctx.setTransform(ratio,0,0,ratio,0,0);ctx.drawImage(valley.complete&&valley.naturalWidth?valley:bg,0,0,360,270);
  if(state.hatch)birthFrame(ms);
+ else if(chase)chaseFrame(ms);
+ else if(stream)streamFrame(ms);
  else if(state.stage===2)arenaScene(ms);
  else if(state.stage===1)refugeFrame(ms,activePet());
  else playerArt(activePet(),186,217,state.stage===0?2.45:2.2,t,false,previewForm||state.form);

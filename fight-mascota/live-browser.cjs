@@ -7,7 +7,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   if(!ready)await new Promise(resolve=>setTimeout(resolve,2500));
  }
  if(!ready)throw Error('El entorno aislado todavía no acepta solicitudes Android.');
- const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox']});
  try{
  const page=await browser.newPage({viewport:{width:393,height:873},deviceScaleFactor:2,isMobile:true});
  page.on('requestfailed',req=>console.log('Petición fallida',new URL(req.url()).pathname,req.failure()?.errorText));
@@ -29,7 +29,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const click=n=>page.getByRole('button',{name:n,exact:true}).click();
  await require('../fight-mascota-app/qa/hatch.cjs')(page);
  await click('Mostrar la palma');await click('Mostrar la palma');await click('Animar');await click('Entrar en mi primer duelo');await click('Entrar en la arena');await page.screenshot({path:'/tmp/fight-painted-arena.png'});
- while(await page.getByRole('button',{name:'Atacar',exact:true}).count()){const title=await page.locator('h1').innerText();await click(title.includes('salto')?'Esquivar':title.includes('aliento')?'Atacar':'Proteger');await page.waitForTimeout(510)}
+ await require('../fight-mascota-app/qa/cards.cjs')(page);
  await click('Descubrir la evolución');await page.getByRole('button',{name:/Centella|Bastión/}).first().click();await page.getByRole('button',{name:/Generar evolución/}).click();
  await wait(()=>Object.keys(JSON.parse(localStorage.getItem('fight-mascota-v1')).drafts||{}).length>0);
  await page.getByRole('button',{name:/Aceptar evolución/}).click();await page.reload();

@@ -25,20 +25,37 @@ function cue(){
  const index=challenger?([0,1,2][challenger.moves[(b.round-1)%challenger.moves.length]]):((b.last+1+Math.floor(Math.random()*2))%3);
  b.last=index;b.cue=intention[index];b.beat=performance.now();
 }
-function beginDuel(){
- const rival=opponent();battle={hp:14,max:14,enemy:rival.hp,rival,round:1,last:Math.floor(Math.random()*3),done:false,moves:[],locked:0};cue();tone();msg='';render()
+const deck=[
+ {type:0,title:'Zarpazo',detail:'Golpe rápido'},
+ {type:1,title:'Paso de bruma',detail:'Evita un salto'},
+ {type:2,title:'Custodia',detail:'Gana una carga'},
+ {type:0,title:'Estallido',detail:'Libera tus cargas'},
+ {type:1,title:'Finta lunar',detail:'Esquiva y carga'},
+ {type:2,title:'Coraza',detail:'Cubre y carga'}
+];
+function playCard(id){
+ const b=battle;if(!b||b.done||!b.hand.includes(id)||performance.now()<b.locked)return;
+ const slot=b.hand.indexOf(id);b.hand.splice(slot,1);b.hand.push(b.draw.shift());b.draw.push(id);
+ strike(deck[id].type,id)
 }
-function strike(i){
+function beginDuel(){
+ const rival=opponent();battle={hp:14,max:14,enemy:rival.hp,rival,round:1,last:Math.floor(Math.random()*3),done:false,charge:0,hand:[0,1,2],draw:[3,4,5],moves:[],locked:0};cue();tone();msg='';render()
+}
+function strike(i,id){
  const b=battle,now=performance.now();if(!b||b.done||now<b.locked)return;
  const good=i===b.cue[2],beat=(now-b.beat)%1500,perfect=good&&beat>=880&&beat<=1380;
  const form=good&&['Espejismo','Centella','Bastión'][i]===state.form;
  const taught=good&&i===2&&(state.waitLessons||0)>=2;
- const hit=good?3+Number(perfect)+Number(form)+Number(taught):i===0?2:0;
- const damage=good?0:i===2?2:3;
+ const bonus=id===3?b.charge*2:id===2&&state.streamGuard?1:0;
+ if(id===3)b.charge=0;else if(i===2||id===4)b.charge=Math.min(2,b.charge+1);
+ const stats=attributes(),basic=!b.skillUsed&&i===stats.skill.type;
+ if(basic)b.skillUsed=true;
+ const hit=bonus+Number(basic)+(i===0?stats.attack-2:0)+(good?3+Number(perfect)+Number(form)+Number(taught):i===0?2:1);
+ const damage=good?0:i===2?Math.max(0,3-stats.defense):3;
  displayBurst={start:now,x:good?258:104,y:155,color:perfect?'#ffcd6a':good?'#fff5d4':'#ee926f'};b.moves.push(i);b.enemy=Math.max(0,b.enemy-hit);b.hp=Math.max(0,b.hp-damage);
  if(good&&i===1)state.speed++;if(good&&i===2)state.guard++;
  anim=i===1?'dodge':i===2?'shield':'attack';animEnd=now+420;b.locked=now+480;
- msg=(perfect?'¡Pulso perfecto! ':good?'¡Buena lectura! ':'El rival se adelantó. ')+(taught?'Reconoció tu palma. ':'')+'Daño '+hit+' · Recibido '+damage+'.';tone(perfect?780:good?570:220);
+ msg=(perfect?'¡Pulso perfecto! ':good?'¡Buena lectura! ':'El rival se adelantó. ')+(taught?'Reconoció tu palma. ':'')+(basic?stats.skill.name+' +1. ':'')+'Daño '+hit+' · Recibido '+damage+'.';tone(perfect?780:good?570:220);
  if(!b.enemy||!b.hp||b.round===6){
   b.done=true;b.result=b.enemy===b.hp?'Empate en el valle':b.enemy<b.hp?'¡Victoria de '+state.name+'!':'Victoria de '+b.rival.name;
   state.duels++;recordDuel(b);save()
@@ -47,7 +64,7 @@ function strike(i){
 function arenaPanel(){
  const r=battle?.rival||opponent();$('land').textContent=r.title;
  if(!battle){add('h1',challenger?'Reto de '+r.name:'Duelo con '+r.name);add('p',challenger?'Te enfrentarás a su criatura y a las decisiones que guardó en su último duelo.':'Lee el gesto del rival y elige una respuesta. Acertar en la zona dorada del pulso añade daño.');if(!challenger&&(state.seals||0)>=3){const q=row();circuit.forEach((op,index)=>q.append(button(op.name,()=>{rematch=index;render()},index===rematch?'sel':'')))}
- add('small','Toca para atacar · desliza para esquivar · mantén para cubrirte');
+ add('small','Mazo de seis cartas. Juega una, conserva dos y roba otra. Carga al cubrirte y libera la energía con Estallido.');
  primary('Entrar en la arena',beginDuel);if(!state.painted)panel.append(button('Reilustrar mi criatura',()=>paintPet('',true),'secondary'));panel.append(button('Volver al refugio',()=>{challenger=null;advance(1)},'secondary'));return}
  const b=battle;add('h1',b.done?b.result:r.name+' '+b.cue[0]);const bars=add('div','','vitals');
  for(const [name,value,max] of [[state.name,b.hp,b.max],[r.name,b.enemy,r.hp]]){
@@ -57,7 +74,14 @@ function arenaPanel(){
  primary(state.form?'Volver a mi criatura':'Descubrir la evolución',()=>{battle=null;challenger=null;advance(state.form?4:3)});return
  }
  add('p',b.cue[1]);const beat=add('div','','beat');beat.setAttribute('aria-label','Pulso de combate');beat.append(document.createElement('i'));
- const rowEl=row();['Atacar','Esquivar','Proteger'].forEach((label,i)=>rowEl.append(button(label,()=>strike(i),'move')));
+ add('small','Carga de '+state.name+' · '+b.charge+'/2');
+ const hand=add('div','','card-hand');b.hand.forEach(id=>{
+  const c=deck[id],label=['Atacar','Esquivar','Proteger'][c.type],card=button('',()=>playCard(id),'battle-card');
+  card.dataset.type=c.type;card.setAttribute('aria-label',label+' · '+(id===2&&state.streamGuard?'Custodia del farol':c.title));
+  for(const [tag,value] of [['i',['✦','☾','⬡'][c.type]],['small',label],['strong',id===2&&state.streamGuard?'Custodia del farol':c.title],['span',c.type===0?'Daño '+(attributes().attack+(id===3?b.charge*2:0)):c.type===2?'Bloquea '+attributes().defense:c.detail]]){const el=document.createElement(tag);el.textContent=value;card.append(el)}
+  hand.append(card)
+ });
+
 }
 function arenaScene(ms){
  const t=ms/1000,b=battle,r=b?.rival||opponent(),active=ms<animEnd;
@@ -88,19 +112,7 @@ function memoryPanel(){
  const d=document.createElement('details'),s=document.createElement('summary');s.textContent='Diario de '+state.name;d.append(s);panel.append(d);if(state.baby)d.append(button('Revivir el nacimiento',rememberBirth));
  for(const entry of state.journal||[]){const p=document.createElement('p');p.textContent=entry.text;d.append(p)}
 }
-let pointerStart,displayBurst=null;
-cv.addEventListener('pointerdown',event=>{
- if(state.stage!==2||!battle||battle.done)return;
- pointerStart={id:event.pointerId,x:event.clientX,y:event.clientY,time:performance.now()};
- cv.setPointerCapture?.(event.pointerId)
-});
-cv.addEventListener('pointercancel',()=>{pointerStart=null});
-cv.addEventListener('pointerup',event=>{
- if(!pointerStart||event.pointerId!==pointerStart.id)return;
- const start=pointerStart;pointerStart=null;
- const travel=Math.hypot(event.clientX-start.x,event.clientY-start.y),duration=performance.now()-start.time;
- strike(travel>24?1:duration>=340?2:0)
-});
+let displayBurst=null;
 function drawBurst(ms){
  if(!displayBurst)return;
  const fraction=(ms-displayBurst.start)/500;
