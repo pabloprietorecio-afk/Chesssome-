@@ -40,8 +40,8 @@ function sprite(src,x,y,height,t,flip=false,motion='',tint=0){
  if(tint)g.filter='hue-rotate('+tint+'deg)';g.imageSmoothingEnabled=true;g.drawImage(image,-w/2,-h,w,h);g.restore()
 }
 function adoptLuma(){
- const name=state.name.trim()||studioPet.name;state={...initial(),stage:1,prompt:studioPet.prompt,name,pet:{type:'Marta lunar',element:'Luna',color:'#b8a7dd'},personality:{...studioPet.personality},baby:starter,painted:true};
- visit=null;addMemory('Llegó al Valle Celeste.');save();render()
+ const name=state.name.trim()||studioPet.name;state={...initial(),stage:1,hatch:freshEgg(),prompt:studioPet.prompt,name,pet:{type:'Marta lunar',element:'Luna',color:'#b8a7dd'},personality:{...studioPet.personality},baby:starter,painted:true};
+ visit=null;resetBirthInput();msg='';save();render()
 }
 async function paintPet(form='',repaint=false){
  if(busy)return;if(!state.prompt.trim()){msg='Describe primero tu criatura.';render();return}
@@ -56,8 +56,8 @@ async function paintPet(form='',repaint=false){
    if(state.form){const second=await requestStudio({task:'paint',prompt:state.prompt,form:state.form,reference:{raster:await smallImage(src,384,'image/png',true)}});evolved=await cutSprite(second.image)}
    storeChange({...state,baby:src,evolved,painted:true,vectorPaths:null,drafts:{},personality:state.personality||data.personality})
   }
-  else{storeChange({...state,stage:1,name:state.name.trim()||'Mi criatura',pet:{type:'Criatura',element:'Original',color:'#b8a7dd'},painted:true,personality:data.personality,baby:src,vectorPaths:null});addMemory('Nació de tu idea.');save()}
-  msg=form?'Su nueva forma está lista.':repaint?'Nueva ilustración guardada.':'Ha nacido tu compañera.';
+  else{resetBirthInput();storeChange({...state,stage:1,hatch:freshEgg(),name:state.name.trim()||'Mi criatura',pet:{type:'Criatura',element:'Original',color:'#b8a7dd'},painted:true,personality:data.personality,baby:src,vectorPaths:null})}
+  msg=form?'Su nueva forma está lista.':repaint?'Nueva ilustración guardada.':'El huevo ya está listo.';
  }catch(e){msg=e.name==='QuotaExceededError'?'No hay espacio para guardar la ilustración.':e.message}
  finally{busy=false;render()}
 }

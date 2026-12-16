@@ -20,6 +20,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  const baby=await page.evaluate(()=>JSON.parse(localStorage.getItem('fight-mascota-v1')).baby);assert.ok(baby.startsWith('data:image/webp'));
  await fs.writeFile('/tmp/fight-generated.webp',Buffer.from(baby.split(',')[1],'base64'));
  const click=n=>page.getByRole('button',{name:n,exact:true}).click();
+ await require('../fight-mascota-app/qa/hatch.cjs')(page);
  await click('Mostrar la palma');await click('Mostrar la palma');await click('Animar');await click('Entrar en mi primer duelo');await click('Entrar en la arena');await page.screenshot({path:'/tmp/fight-painted-arena.png'});
  while(await page.getByRole('button',{name:'Atacar',exact:true}).count()){const title=await page.locator('h1').innerText();await click(title.includes('salto')?'Esquivar':title.includes('aliento')?'Atacar':'Proteger');await page.waitForTimeout(510)}
  await click('Descubrir la evolución');await page.getByRole('button',{name:/Centella|Bastión/}).first().click();await page.getByRole('button',{name:/Generar evolución/}).click();

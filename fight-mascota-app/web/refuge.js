@@ -106,7 +106,7 @@ function offerObject(id){
  newVisit(id,now);visit.taught=taught;msg=state.name+' ha visto tu gesto y se acerca.';tone(510);render()
 }
 cv.addEventListener('pointerup',event=>{
- if(state.stage!==1)return;const box=cv.getBoundingClientRect(),x=(event.clientX-box.left)*360/box.width,y=(event.clientY-box.top)*270/box.height;
+ if(state.hatch||state.stage!==1)return;const box=cv.getBoundingClientRect(),x=(event.clientX-box.left)*360/box.width,y=(event.clientY-box.top)*270/box.height;
  let nearest=null,d=30;for(const [id,p] of Object.entries(furniture)){let n=Math.hypot(x-p.x,y-p.y+7);if(n<d){nearest=id;d=n}}
  if(Math.hypot(x-walker.x,y-walker.y+32)<26){
   affectionUntil=performance.now()+1600;tone(700);

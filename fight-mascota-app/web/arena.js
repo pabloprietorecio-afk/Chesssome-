@@ -85,7 +85,7 @@ function challengePanel(){
  }catch(e){desc.textContent=e.message}}))
 }
 function memoryPanel(){
- const d=document.createElement('details'),s=document.createElement('summary');s.textContent='Diario de '+state.name;d.append(s);panel.append(d);
+ const d=document.createElement('details'),s=document.createElement('summary');s.textContent='Diario de '+state.name;d.append(s);panel.append(d);if(state.baby)d.append(button('Revivir el nacimiento',rememberBirth));
  for(const entry of state.journal||[]){const p=document.createElement('p');p.textContent=entry.text;d.append(p)}
 }
 let pointerStart,displayBurst=null;

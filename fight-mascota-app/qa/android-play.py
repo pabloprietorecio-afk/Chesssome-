@@ -34,6 +34,22 @@ def find(pattern,wait=65):
 def tap(pattern):
  _,(x,y,x2,y2)=find(pattern);print('Tocar',pattern,x,y,x2,y2,flush=True);adb('shell','input','tap',str((x+x2)//2),str((y+y2)//2))
 tap('Jugar con Luma')
+def hatch():
+ moves={'Toca':(0,0),'Arriba':(0,-95),'Abajo':(0,95),'Izquierda':(-95,0),'Derecha':(95,0)}
+ for step in range(5):
+  _,(a,b,c,d)=find('Huevo de Luma')
+  x,y=(a+c)//2,(b+d)//2
+  root=ET.fromstring(adb('shell','cat','/sdcard/fight-ui.xml'))
+  seq=[val for node in root.iter('node') for val in [(node.get('text') or node.get('content-desc') or '').strip()] if val in moves]
+  assert seq, 'No hay indicadores de gesto en Android'
+  commands=[]
+  for val in seq:
+   dx,dy=moves[val]
+   commands.append(f'input swipe {x} {y} {x+dx} {y+dy} 120' if dx or dy else f'input tap {x} {y}')
+  adb('shell','; '.join(commands))
+  print('Patrón completado:',seq,flush=True)
+ tap('Entrar en el refugio')
+hatch()
 tap('Mostrar la palma')
 tap('Mostrar la palma')
 tap('Animar')
