@@ -59,7 +59,11 @@ jobs:
           wrangler="$RUNNER_TEMP/qa/node_modules/.bin/wrangler"
           node live-qa.mjs
           trap '"$wrangler" delete --config wrangler.qa.json --force; rm -f "$RUNNER_TEMP/fm-invite"' EXIT
-          "$wrangler" deploy --config wrangler.qa.json
+          for attempt in 1 2 3; do
+            if "$wrangler" deploy --config wrangler.qa.json; then break; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep 10
+          done
           printf '%s' "$ANTHROPIC_API_KEY" | "$wrangler" secret put ANTHROPIC_API_KEY --config wrangler.qa.json
           NODE_PATH="$RUNNER_TEMP/qa/node_modules" node live-browser.cjs
       - uses: actions/upload-artifact@v4
