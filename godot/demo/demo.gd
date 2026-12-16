@@ -3528,16 +3528,22 @@ func _add_move_why() -> void:
 		return
 	var mine := (ply - 1) % 2 == 1
 	if not move_why_open:
-		var why := _card_button("¿Por qué jugaste eso?" if mine else "¿Por qué ha jugado eso el rival?", _toggle_move_why, _c("field"), _c("ink"), F_SUB, "why")
-		if not mine:
+		if mine:
+			card_body.add_child(_card_button("¿Por qué jugaste eso?", _toggle_move_why, _c("field"), _c("ink"), F_SUB, "why"))
+		else:
+			var why := _opponent_why_button(_toggle_move_why)
 			why.name = "OpponentMoveWhy"
-		card_body.add_child(why)
+			card_body.add_child(why)
 		return
 	var e := _puzzle_move_why(ply - 1, _why_reveal())
 	if e.is_empty():
 		return
 	card_body.add_child(_why_block(e, (Loc.t("Tu jugada: %s") if mine else Loc.t("La jugada del rival: %s")) % str(e["san"])))
 	card_body.add_child(_card_button("Ocultar", _toggle_move_why, _c("field"), _c("quiet"), F_FOOT, "close"))
+
+
+func _opponent_why_button(on_press: Callable) -> Button:
+	return _card_button("¿Por qué ha jugado eso el rival?", on_press, _tint("lilac")[1], Color.WHITE, F_SUB, "why")
 
 
 const WHY_TONES := {"only": "info", "best": "good", "defense": "info", "error": "bad", "plain": "quiet"}
@@ -11050,7 +11056,7 @@ func _build_ask_window() -> void:
 		"edit", "listen":
 			if ask_state == "edit" and _offer_opponent_explanation():
 				column.add_child(_para("Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.", F_SUB, _c("ink"), font_medium))
-				column.add_child(_card_button("¿Por qué ha jugado eso el rival?", _open_opponent_explanation, _c("field"), _c("ink"), F_SUB, "why"))
+				column.add_child(_opponent_why_button(_open_opponent_explanation))
 			if ask_mode == "assistant" and assistant_day == Premium.today() and assistant_remaining >= 0:
 				column.add_child(_para(Loc.f("Consultas de IA disponibles hoy: %d", assistant_remaining), F_SUB, _c("quiet"), font_medium))
 			ask_edit = LineEdit.new()
