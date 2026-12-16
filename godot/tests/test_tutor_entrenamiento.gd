@@ -51,6 +51,16 @@ func _initialize() -> void:
 	await _frames(2)
 	_ok(demo.ask_state == "edit" and demo.ask_mode == "tutor" and _has_text(demo.confirm_node, "Pregunta al tutor"), "se abre la ventana de preguntas")
 	_ok(_has_text(demo.confirm_node, "¿Qué tengo que mirar aquí?") and _has_text(demo.confirm_node, "Es tu consulta gratis de hoy al tutor."), "con ideas del problema y el aviso de que es la consulta gratis de hoy")
+	var why := _button_with(demo.confirm_node, "¿Por qué ha jugado eso el rival?")
+	_ok(why != null, "el tutor recomienda primero la explicación de la jugada del rival")
+	if why != null:
+		var calls_before: int = demo.coach.calls
+		why.pressed.emit()
+		await _frames(2)
+		_ok(demo.move_why_open and demo.confirm_node == null and demo.coach.calls == calls_before, "abre la explicación en el tablero sin consultar a la IA")
+		demo._toggle_move_why()
+		demo._open_ask()
+		await _frames(2)
 	var help_before := str(demo._try.get("help", ""))
 	demo._ask_idea("¿Qué tengo que mirar aquí?")
 	await _frames(2)

@@ -3528,7 +3528,10 @@ func _add_move_why() -> void:
 		return
 	var mine := (ply - 1) % 2 == 1
 	if not move_why_open:
-		card_body.add_child(_card_button("¿Por qué jugaste eso?" if mine else "¿Por qué ha jugado eso el rival?", _toggle_move_why, _c("field"), _c("ink"), F_SUB, "why"))
+		var why := _card_button("¿Por qué jugaste eso?" if mine else "¿Por qué ha jugado eso el rival?", _toggle_move_why, _c("field"), _c("ink"), F_SUB, "why")
+		if not mine:
+			why.name = "OpponentMoveWhy"
+		card_body.add_child(why)
 		return
 	var e := _puzzle_move_why(ply - 1, _why_reveal())
 	if e.is_empty():
@@ -11045,6 +11048,9 @@ func _build_ask_window() -> void:
 	var btn := {"font_size": F_SUB, "height": 104.0, "icon": 50.0, "radius": 52}
 	match ask_state:
 		"edit", "listen":
+			if ask_state == "edit" and _offer_opponent_explanation():
+				column.add_child(_para("Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.", F_SUB, _c("ink"), font_medium))
+				column.add_child(_card_button("¿Por qué ha jugado eso el rival?", _open_opponent_explanation, _c("field"), _c("ink"), F_SUB, "why"))
 			if ask_mode == "assistant" and assistant_day == Premium.today() and assistant_remaining >= 0:
 				column.add_child(_para(Loc.f("Consultas de IA disponibles hoy: %d", assistant_remaining), F_SUB, _c("quiet"), font_medium))
 			ask_edit = LineEdit.new()
@@ -11352,6 +11358,17 @@ func _assistant_available() -> bool:
 	return not kids and CoachAI.assistant_url(coach.cfg) != ""
 
 
+func _offer_opponent_explanation() -> bool:
+	return mode in ["train", "free"] and not is_instance_valid(progress) and sheet_kind == "" \
+		and card_body.has_node("OpponentMoveWhy") and not _why_reveal()
+
+
+func _open_opponent_explanation() -> void:
+	_close_confirm()
+	if _offer_opponent_explanation():
+		_toggle_move_why()
+
+
 func _open_assistant(listen: bool = false) -> void:
 	if not _assistant_available():
 		return
@@ -11360,7 +11377,7 @@ func _open_assistant(listen: bool = false) -> void:
 		ask_state = "edit"
 	ask_mode = "assistant"
 	# Con el botón de abajo, a escuchar directamente (y la caja sigue ahí para escribir).
-	if listen and tutor_voice.available() and ask_state == "edit":
+	if listen and tutor_voice.available() and ask_state == "edit" and not _offer_opponent_explanation():
 		_toggle_listen()
 		return
 	_build_ask_window()
