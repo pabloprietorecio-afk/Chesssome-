@@ -43,17 +43,29 @@ function adoptLuma(){
  const name=state.name.trim()||studioPet.name;state={...initial(),stage:1,hatch:freshEgg(),prompt:studioPet.prompt,name,pet:{type:'Marta lunar',element:'Luna',color:'#b8a7dd'},personality:{...studioPet.personality},baby:starter,painted:true};
  visit=null;resetBirthInput();msg='';save();render()
 }
+async function studioDrawing(data,base){
+ if(data.image)return cutSprite(data.image);
+ if(!Array.isArray(data.paths)||!data.paths.length)throw Error('El dibujo llegó incompleto.');
+ const tile=document.createElement('canvas');tile.width=tile.height=480;const c=tile.getContext('2d');
+ if(base){const img=await imageOf(base),scale=480/Math.max(img.width,img.height);c.drawImage(img,(480-img.width*scale)/2,(480-img.height*scale)/2,img.width*scale,img.height*scale)}
+ c.scale(480/256,480/256);
+ for(const path of data.paths){c.fillStyle=path.fill;c.fill(new Path2D(path.d))}
+ const pixels=c.getImageData(0,0,480,480).data;let left=480,top=480,right=-1,bottom=-1;
+ for(let i=3;i<pixels.length;i+=4){if(pixels[i]<8)continue;const pos=(i-3)/4,x=pos%480,y=Math.floor(pos/480);left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)}
+ if(right<=left||bottom<=top)throw Error('La silueta está vacía. Vuelve a intentarlo.');
+ const out=document.createElement('canvas');out.width=right-left+1;out.height=bottom-top+1;out.getContext('2d').drawImage(tile,-left,-top);return out.toDataURL('image/webp',.94)
+}
 async function paintPet(form='',repaint=false){
  if(busy)return;if(!state.prompt.trim()){msg='Describe primero tu criatura.';render();return}
  busy=true;msg=form?'Ilustrando su forma joven…':'Dibujando tu criatura…';render();
  try{
   const raster=(form||repaint)?await smallImage(state.baby||legacyReference(),384,'image/png',true):null;
-  const data=await requestStudio({task:'paint',prompt:state.prompt,form,repaint,reference:raster?{raster}:null});
-  const src=await cutSprite(data.image);
+  const data=await requestStudio({task:'paint',acceptPaths:true,prompt:state.prompt,form,repaint,reference:raster?{raster}:null});
+  const src=await studioDrawing(data,form?state.baby:null);
   if(form){storeChange({...state,drafts:{...state.drafts,[form]:src}})}
   else if(repaint){
    let evolved=null;
-   if(state.form){const second=await requestStudio({task:'paint',prompt:state.prompt,form:state.form,reference:{raster:await smallImage(src,384,'image/png',true)}});evolved=await cutSprite(second.image)}
+   if(state.form){const second=await requestStudio({task:'paint',acceptPaths:true,prompt:state.prompt,form:state.form,reference:{raster:await smallImage(src,384,'image/png',true)}});evolved=await studioDrawing(second,src)}
    storeChange({...state,baby:src,evolved,painted:true,vectorPaths:null,drafts:{},personality:state.personality||data.personality})
   }
   else{resetBirthInput();storeChange({...state,stage:1,hatch:freshEgg(),name:state.name.trim()||'Mi criatura',pet:{type:'Criatura',element:'Original',color:'#b8a7dd'},painted:true,personality:data.personality,baby:src,vectorPaths:null})}

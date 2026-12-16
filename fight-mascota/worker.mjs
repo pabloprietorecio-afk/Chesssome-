@@ -88,9 +88,19 @@ async function paintedPet(input,env){
  }
  fd.set('prompt',directive+' Interpret as a family-friendly, clothed or furred nonhuman creature for a gentle fantasy game. One single full-body original Japanese fantasy monster game sprite, 3/4 facing right, head large and expressive, two bright catchlights, strong tapered dark-violet ink contours, carefully layered colorful cel shading, tactile fur or materials, clean readable silhouette, polished collectible illustration. All extremities visible, margins 8%. Perfectly flat solid chroma green (#00FF00) background to remove in game. No ground, text, gradients in background, shadows behind subject, green spill, props or frame.');
  fd.set('width','512');fd.set('height','512');
- const part=new Response(fd);
- const output=await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b',{multipart:{body:part.body,contentType:part.headers.get('content-type')}});
- if(typeof output?.image!=='string')return json({error:'La ilustración no se completó.'},502);
+ let output;
+ for(let attempt=0;attempt<2;attempt++){
+  try{const part=new Response(fd);
+   output=await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b',{multipart:{body:part.body,contentType:part.headers.get('content-type')}});
+   if(typeof output?.image==='string')break
+  }catch{}
+ }
+ if(typeof output?.image!=='string'){
+  if(!input.acceptPaths)return json({error:'El pintor está ocupado. Puedes volver a intentarlo.'},503);
+  const sketch=await illustrate({prompt:input.prompt,form:input.form,reference:input.reference},env);
+  if(!sketch.ok)return sketch;
+  const {paths}=await sketch.json();return json({personality,paths})
+ }
  const mime=output.image.startsWith('iVBOR')?'png':output.image.startsWith('UklGR')?'webp':'jpeg';
  return json({personality,image:imagePrefix+mime+';base64,'+output.image});
 }
