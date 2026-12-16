@@ -37,8 +37,9 @@ tap('Jugar con Luma')
 def hatch():
  moves={'Toca':(0,0),'Arriba':(0,-95),'Abajo':(0,95),'Izquierda':(-95,0),'Derecha':(95,0)}
  tap('Modo un dedo')
- for step in range(8):
-  find('Sello Sol')
+ for attempt in range(24):
+  label,_=find('Sello Sol|Luma ha nacido')
+  if label=='Luma ha nacido':break
   root=ET.fromstring(adb('shell','cat','/sdcard/fight-ui.xml'))
   centers={};seq=[]
   for node in root.iter('node'):
@@ -60,8 +61,9 @@ def hatch():
    if action=='Mantén':commands.append(f'input swipe {x} {y} {x} {y} 610')
    elif dx or dy:commands.append(f'input swipe {x} {y} {x+dx} {y+dy} 120')
    else:commands.append(f'input tap {x} {y}')
-  adb('shell','; '.join(commands))
-  print('Combinación',step+1,seq,flush=True)
+  adb('shell','; sleep 0.13; '.join(commands))
+  time.sleep(.6)
+  print('Secuencia ejecutada',seq,flush=True)
  tap('Entrar en el refugio')
 hatch()
 tap('Mostrar la palma')
