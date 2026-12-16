@@ -37,7 +37,7 @@ function sprite(src,x,y,height,t,flip=false,motion='',tint=0){
  let hop=motion==='dodge'?pulse*17:motion==='hit'?pulse*4:0,lunge=motion==='attack'?pulse*23:0;
  const h=height*(1+.012*Math.sin(2.7*t)),w=Math.min(height*1.45,h*image.naturalWidth/image.naturalHeight);
  g.save();g.fillStyle='rgba(20,31,53,.28)';g.beginPath();g.ellipse(x,y+1,w*.32,4,0,0,Math.PI*2);g.fill();g.translate(x+(flip?-1:1)*lunge,y+bob-hop);g.scale(flip?-1:1,1);g.rotate(motion==='hit'?pulse*-.08:Math.sin(t*1.35)*.012);
- if(tint)g.filter='hue-rotate('+tint+'deg)';g.imageSmoothingEnabled=true;g.drawImage(image,-w/2,-h,w,h);g.restore()
+ if(tint)g.filter='hue-rotate('+tint+'deg)';g.imageSmoothingEnabled=true;g.drawImage(image,-w/2,-h,w,h);g.restore();return true
 }
 function adoptLuma(){
  const name=state.name.trim()||studioPet.name;state={...initial(),stage:1,hatch:freshEgg(),prompt:studioPet.prompt,name,pet:{type:'Marta lunar',element:'Luna',color:'#b8a7dd'},personality:{...studioPet.personality},baby:starter,painted:true};

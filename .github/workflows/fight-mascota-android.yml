@@ -32,14 +32,14 @@ jobs:
           printf '%s' "$STORE_B64" | base64 -d > "$FM_UPLOAD_PATH"
           gradle --no-daemon :app:bundleRelease :app:assembleRelease :app:assembleDebug
           mkdir -p "$RUNNER_TEMP/entrega"
-          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/entrega/FightMascota-0.1.4.aab"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/entrega/FightMascota-0.1.4.apk"
-          jarsigner -verify "$RUNNER_TEMP/entrega/FightMascota-0.1.4.aab" | grep -q 'jar verified'
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/entrega/FightMascota-0.1.4.apk"
-          unzip -Z1 "$RUNNER_TEMP/entrega/FightMascota-0.1.4.aab" | grep -Fx 'base/assets/luma.webp'
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/entrega/FightMascota-0.1.5.aab"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/entrega/FightMascota-0.1.5.apk"
+          jarsigner -verify "$RUNNER_TEMP/entrega/FightMascota-0.1.5.aab" | grep -q 'jar verified'
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$RUNNER_TEMP/entrega/FightMascota-0.1.5.apk"
+          unzip -Z1 "$RUNNER_TEMP/entrega/FightMascota-0.1.5.aab" | grep -Fx 'base/assets/luma.webp'
       - uses: actions/upload-artifact@v4
         with:
-          name: FightMascota-0.1.4
+          name: FightMascota-0.1.5
           path: ${{ runner.temp }}/entrega/
           if-no-files-found: error
       - name: Habilitar KVM

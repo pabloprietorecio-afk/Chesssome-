@@ -18,8 +18,9 @@ body(1,-25,16+v,13);oval(l,0,-31,10,5);oval(cream,4,-21,10,5);if(p.horns||p.type
 for(let xx of [-6,9]){rect(ink,xx,-28,4,Math.sin(t*.95)>.992?1:6);if(Math.sin(t*.95)<.992)rect('#fff',xx,-28,2,2)}rect('#ce9396',-12,-21,4,2);rect(ink,2,-22,3,2);if(p.type==='Búho')poly('#ffc765',[[0,-23],[5,-23],[3,-19]]);for(let j=0;j<2+v;j++)rect(a,-8+j*4,-34+(j%2),2,3);if(form){poly(a,[[-16,-16],[-8,-18],[1,-14],[12,-17],[9,-11],[1,-8],[-8,-12],[-15,-8]]);for(let i=0;i<4;i++){let yy=-29+Math.sin(t+i)*11;rect('#ffe1a0',Math.cos(t+i*1.6)*26,yy,2,2)}}g.restore()}
 function paint(ms){
  const t=ms/1000,ratio=Math.min(2,window.devicePixelRatio||1);
- if(cv.width!==Math.round(360*ratio)){cv.width=Math.round(360*ratio);cv.height=Math.round(270*ratio)}
- ctx.setTransform(ratio,0,0,ratio,0,0);ctx.drawImage(valley.complete&&valley.naturalWidth?valley:bg,0,0,360,270);
+ const height=state.stage===2?310:270;
+ if(cv.width!==Math.round(360*ratio)||cv.height!==Math.round(height*ratio)){cv.width=Math.round(360*ratio);cv.height=Math.round(height*ratio)}
+ ctx.setTransform(ratio,0,0,ratio,0,0);ctx.drawImage(valley.complete&&valley.naturalWidth?valley:bg,0,0,360,height);
  if(state.hatch)birthFrame(ms);
  else if(chase)chaseFrame(ms);
  else if(stream)streamFrame(ms);
