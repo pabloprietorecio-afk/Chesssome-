@@ -3731,7 +3731,7 @@ func _kid_wrong_arrows(e: Dictionary) -> Array:
 ## Chapa con la valoración de la jugada en su casilla de destino, con los signos de anotación de siempre:
 ## «!» buena jugada (aquí, la de la solución), «?» error, «??» error grave (pierde material o permite mate).
 ## Signo (o «@icono») y color de cada chapa.
-const BADGES := {"miss": ["@close", Color("d9577a")], "brilliant": ["!!", Color("1aa3a3")], "best": ["!", Color("2f9e63")], "excellent": ["@g_arriba", Color("2a9d7f")], "good": ["@check", Color("3fa06a")], "only": ["@target", Color("7c5cfa")], "wrong": ["?", Color("e08a2b")], "blunder": ["??", Color("d1453b")], "dubious": ["?!", Color("d9a521")]}
+const BADGES := {"miss": ["@close", Color("d9577a")], "brilliant": ["!!", Color("1aa3a3")], "best": ["!", Color("2f9e63")], "excellent": ["@g_arriba", Color("2a9d7f")], "good": ["@check", Color("3fa06a")], "only": ["@target", Color("7c5cfa")], "wrong": ["?", Color("c1711b")], "blunder": ["??", Color("d1453b")], "dubious": ["?!", Color("ae821b")]}
 
 
 func _move_badge(uci: String, kind: String) -> void:
@@ -15128,9 +15128,6 @@ func _detail_ready(found: Array, my_run: int) -> void:
 		_detail_show(0)
 
 
-const DETAIL_TONES := {"only": "info", "best": "good", "excellent": "good", "good": "good", "inaccuracy": "mid", "mistake": "bad", "blunder": "bad"}
-
-
 ## Una jugada del análisis, con movimiento: si venimos de la anterior, primero se juega la respuesta del rival;
 ## después, tu jugada, y al caer la pieza aparecen su chapa (buena, la mejor, imprecisión…) y las flechas.
 func _detail_show(i: int) -> void:
@@ -15179,14 +15176,16 @@ func _detail_show(i: int) -> void:
 	if not still.call():
 		return
 	view.board.set_arrows(e.get("arrows", []))
-	_move_badge(str(e["uci"]), str(e.get("badge", "")))
+	_move_badge(str(e["uci"]), _coach_badge_for(str(e.get("verdict", ""))))
 
 
 func _build_detail_card() -> void:
 	var e: Dictionary = detail[detail_at] if detail_at >= 0 and detail_at < detail.size() else {}
-	var tone := str(DETAIL_TONES.get(str(e.get("verdict", "")), "info"))
-	var color := _c("good") if tone == "good" else (_c("bad") if tone == "bad" else (_c("accent_text") if tone == "mid" else (Color("a593ff") if dark else Color("5b3fd0"))))
-	title = _para("%s · %s" % [str(e.get("san", "")), str(e.get("label", ""))], F_TITLE2, color, font_display)
+	# Una sola valoración para la chapa y el título: mismo signo, nombre y color.
+	var verdict := str(e.get("verdict", ""))
+	var def: Array = BADGES.get(_coach_badge_for(verdict), ["", _c("ink")])
+	var color: Color = def[1]
+	title = _para("%s · %s" % [str(e.get("san", "")), _coach_label(verdict)], F_TITLE2, color, font_display)
 	card_body.add_child(title)
 	var chips := HFlowContainer.new()
 	chips.add_theme_constant_override("h_separation", 12)
