@@ -299,6 +299,46 @@ test("preguntas: la posición en pantalla (un paso de la lección) manda, y va e
   assert.deepEqual(r.show.steps.map((s) => s.uci), ["e5f6"]);
 });
 
+test("regresión del tutor: Dxc3 desde la variante visible, no hay una torre en c2", async () => {
+  const visible = "4k3/8/8/8/8/2N5/1qPB4/4K3 b - - 0 1";
+  // La partida real sí contiene una torre en c2 y NO debe contaminar el análisis.
+  const live = "4k3/8/8/8/8/2N5/1qRB4/4K3 b - - 0 1";
+  const sent = [], engineFens = [];
+  let turn = 0;
+  const answer = (respuesta, mostrar = null) => new Response(JSON.stringify({content: [{type: "text", text: JSON.stringify({respuesta, mostrar})}]}));
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (!String(url).includes("anthropic")) {
+      engineFens.push(body.fen);
+      return new Response(JSON.stringify({ move: "d2c3", centipawns: 70, continuationArr: ["d2c3"], depth: 18 }));
+    }
+    sent.push(body);
+    turn++;
+    if (turn === 1) return new Response(JSON.stringify({content: [{type: "tool_use", id: "t1", name: "analizar", input: {jugadas: ["b2c3"]}}]}));
+    if (turn === 2) return answer("La torre de c2 captura la dama con Txc3.");
+    if (turn === 3) return answer("La dama captura el caballo de c3 y tu probabilidad de ganar es 3%.");
+    return answer("La dama captura el caballo de c3, pero el alfil de d2 puede capturarla con Axc3.", {jugadas: ["b2c3", "d2c3"]});
+  };
+  const r = await ask({start: live, moves: [], visible_fen: visible, player: "b", question: "¿Qué ocurre si la dama come el caballo en c3?", language: "es"}, {ANTHROPIC_API_KEY:"k"});
+  const prompt = sent[0].messages[0].content;
+  assert.match(prompt, /peón c2/);
+  assert.doesNotMatch(prompt, /torre c2/);
+  assert.match(prompt, /FEN exacto del tablero visible/);
+  assert.deepEqual(sent[0].tool_choice, {type:"any"});
+  assert.deepEqual(engineFens, [replay(visible, ["b2c3"]).fens[1]]);
+  assert.match(sent[2].messages.at(-1).content, /No existe la pieza.*torre de c2/);
+  assert.match(sent[3].messages.at(-1).content, /porcentaje no procede/);
+  assert.match(r.answer, /Axc3/);
+  assert.deepEqual(r.show.steps.map((s) => s.uci), ["b2c3","d2c3"]);
+});
+
+test("regresión: la hipótesis no se publica sin una consulta que juegue la propuesta", async () => {
+  const fen = "4k3/8/8/8/8/2N5/1qPB4/4K3 b - - 0 1";
+  globalThis.fetch = async () => new Response(JSON.stringify({content: [{type:"text", text:'{"respuesta":"Es una buena jugada.","mostrar":null}'}]}));
+  await assert.rejects(ask({start:fen, moves:[], visible_fen:fen, question:"¿Y si captura?", language:"es"}, {ANTHROPIC_API_KEY:"k"}), (e) => e.status === 502);
+  await assert.rejects(ask({start:fen, moves:[], visible_fen:"fen roto", question:"¿Y ahora?"}, {ANTHROPIC_API_KEY:"k"}), (e) => e.status === 400);
+});
+
 test("hechos de la lección: para el jaque y a la vez defiende el alfil (5.Cbd2 contra Db4+)", () => {
   // 1.e4 e6 2.d4 Cc6 3.Cf3 ... posición con Db4+ y el alfil de c4 atacado sin defensa.
   const fen = "r1b1kbnr/pppp1ppp/2n1p3/8/1qBPP3/5N2/PPP2PPP/RNBQK2R w KQkq - 4 5";

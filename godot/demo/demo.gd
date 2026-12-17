@@ -383,6 +383,7 @@ var ask_mode := "tutor"
 var assistant_button: Button
 ## Preguntas y respuestas de esta partida ({q, a}), para que el tutor siga el hilo.
 var ask_history: Array = []
+var _ask_position_fen := ""
 ## Problema (id) sobre el que se hizo la última pregunta en el entrenamiento ("" si fue en una partida): la
 ## respuesta vale mientras siga siendo ese problema, y el hilo de preguntas es de cada problema.
 var _ask_puzzle := ""
@@ -11266,6 +11267,17 @@ func _send_question() -> void:
 		payload = CoachAI.ask_payload(game_history, game_moves, game_color, q, _coach_rating(), Loc.language, _ask_shown(), ask_history, _ask_judged())
 		payload["prueba"] = Premium.in_trial(game_serial)
 	payload["modo"] = _ask_place()
+	# Captura atómica de la posición que ve el alumno, también en análisis y variantes.
+	_ask_position_fen = view.board.chess.fen()
+	payload["visible_fen"] = _ask_position_fen
+	# No reutilizar como contexto una explicación dada en otro tablero.
+	payload.erase("previous")
+	var related: Array = []
+	for previous: Variant in ask_history.slice(-3):
+		if previous is Dictionary and _same_position(str(previous.get("fen", "")), _ask_position_fen):
+			related.append({"q": str(previous.get("q", "")).left(300), "a": str(previous.get("a", "")).left(500)})
+	if not related.is_empty():
+		payload["previous"] = related
 	coach.ask_remote(payload, run_id, _ask_gen)
 	_build_ask_window()
 
@@ -11750,15 +11762,23 @@ func _ask_shown() -> Dictionary:
 			moves.append(str((steps[i] as Dictionary)["uci"]))
 		var what: String = {"played": "la lección: lo que jugó el alumno y cómo sigue según Stockfish", "best": "la lección: la mejor jugada, lo que habría pasado si la hubiera jugado", "answer": "la línea que enseñaste en tu respuesta anterior"}.get(lesson_line, "un ejemplo")
 		return {"start": str((steps[0] as Dictionary)["fen"]), "moves": moves, "label": "%s, jugada %d de %d" % [what, upto + 1, steps.size()]}
+	if game_state == "detail" and not detail_line.is_empty():
+		# «Ver la mejor y cómo seguiría»: se recorre una línea distinta de la partida.
+		var at := clampi(detail_line_ply + 1, 0, detail_line.size())
+		return {"start": detail_line_fen, "moves": detail_line.duplicate(), "at": at, "label": "variante del análisis jugada a jugada, paso %d de %d" % [at, detail_line.size()]}
+	if game_state in ["detail", "review"]:
+		return {"start": view.board.chess.fen(), "moves": [], "label": "posición visible del análisis de la partida, no la posición final"}
 	if game_back > 0 and game_history.size() > game_back:
 		var idx := game_history.size() - 1 - game_back
 		return {"start": str(game_history[idx]), "moves": [], "label": "repasando la partida hacia atrás: la posición tras la jugada %d de la partida, no la de ahora" % idx}
+	if not game_history.is_empty() and not _same_position(view.board.chess.fen(), str(game_history.back())):
+		return {"start": view.board.chess.fen(), "moves": [], "label": "posición visible, distinta de la última posición de la partida"}
 	return {}
 
 
 ## Cómo se valoró la última jugada del alumno (la chapa que ve), para que el tutor no la contradiga sin explicarlo.
 func _ask_judged() -> Dictionary:
-	if coach_lesson.is_empty():
+	if game_state in ["detail", "review"] or game_back > 0 or coach_lesson.is_empty():
 		return {}
 	return {"uci": str(coach_lesson["uci"]), "verdict": str(coach_lesson["verdict"]), "win_best": int(coach_lesson["win_best"]), "win_played": int(coach_lesson["win_played"])}
 
@@ -11785,7 +11805,7 @@ func _on_tutor_answer(run: int, gen: int, data: Dictionary) -> void:
 		if _ask_puzzle != "" and (phase == Phase.SOLVING or phase == Phase.WRONG):
 			# Preguntar al tutor antes de resolverlo es una ayuda, como la pista: el intento ya no cuenta como propio.
 			_mark_help("tutor")
-		ask_history.append({"q": ask_text, "a": str(data.get("answer", ""))})
+		ask_history.append({"q": ask_text, "a": str(data.get("answer", "")), "fen": _ask_position_fen})
 		if ask_history.size() > 3:
 			ask_history = ask_history.slice(-3)
 	# La respuesta sale aunque se hubiera cerrado la ventana mientras pensaba. Con la ventana abierta, siempre: también

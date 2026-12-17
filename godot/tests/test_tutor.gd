@@ -227,6 +227,7 @@ func _initialize() -> void:
 	demo._ask_idea("¿Qué planea el rival?")
 	await _frames(2)
 	_ok(demo.ask_state == "wait" and _has_text(demo.confirm_node, "El tutor está preparando tu respuesta") and _button_with(demo.confirm_node, "Cerrar") == null, "al preguntar: «el tutor está preparando tu respuesta», sin botones")
+	_ok(demo.coach.last_sent.get("visible_fen", "") == demo.view.board.chess.fen(), "pregunta: FEN exacto que tiene en pantalla")
 	var gen_q: int = demo._ask_gen
 	demo._on_tutor_answer(demo.run_id, gen_q, {"answer": "Las negras quieren atacar tu peón de e5.", "show": {"from": 0, "steps": [{"uci": "c7e5", "fen": GIFT_AFTER, "arrows": [{"from": "c7", "to": "e5", "tone": "bad"}]}]}})
 	await _frames(2)
@@ -285,6 +286,25 @@ func _initialize() -> void:
 	await _frames(2)
 	_ok(Array(demo.view.board.focus_squares()).is_empty(), "al cerrar, nada parpadea")
 	_ok(not CoachAI.question_ok({"answer": "ok bien", "show": {"steps": [{"uci": "e2e5", "fen": GIFT}]}}) and CoachAI.question_ok({"answer": "ok bien", "show": null}), "línea ilegal en la respuesta: se rechaza")
+
+	# Regresión: al recorrer «Ver la mejor y cómo seguiría», no mandar la posición final.
+	var saved_state: String = demo.game_state
+	var saved_fen: String = demo.view.board.chess.fen()
+	var after_variant := Chess.from_fen(GIFT_AFTER)
+	after_variant.apply(after_variant.find_uci("c7e5"))
+	demo.game_state = "detail"
+	demo.detail_line_fen = GIFT_AFTER
+	demo.detail_line = ["c7e5"]
+	demo.detail_line_ply = 0
+	demo.view.set_fen(after_variant.fen())
+	var variant: Dictionary = demo._ask_shown()
+	_ok(variant.get("start") == GIFT_AFTER and variant.get("moves") == ["c7e5"] and variant.get("at") == 1, "análisis: contexto de la variante y paso visible")
+	_ok(demo._ask_judged().is_empty(), "análisis: no se manda la chapa de la última jugada real")
+	demo.detail_line = []
+	demo.detail_line_ply = -1
+	_ok(demo._ask_shown().get("start") == after_variant.fen(), "detalle sin variante: posición exacta del tablero")
+	demo.game_state = saved_state
+	demo.view.set_fen(saved_fen)
 
 	# 5a. Dictado con Whisper (servidor simulado): lo grabado se transcribe y se corrige «al fin» → «alfil».
 	var heard_text := [""]
