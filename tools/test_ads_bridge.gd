@@ -3,6 +3,9 @@ func _init() -> void:
 	var bridge = load("res://core/ads_admob.gd").new()
 	bridge.start(JSON.parse_string(FileAccess.get_file_as_string("res://data/ads.json")))
 	assert(bridge._unit == "ca-app-pub-3940256099942544/1033173712")
+	assert(bridge._waiting_unit == "ca-app-pub-3940256099942544/6300978111")
+	assert(bridge.update_waiting_banner(1, Vector2i(360, 250), true) == 0)
+	assert(bridge._waiting_view == null)
 	assert(bridge._slots.size() == 2)
 	for slot in bridge._slots.values():
 		assert(slot.unit == "ca-app-pub-3940256099942544/5224354917")
