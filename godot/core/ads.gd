@@ -25,6 +25,13 @@ var _next_check := 0.0
 const WAIT_BANNER_DELAY_MS := 8000
 
 
+## UMP se puede iniciar en Inicio o durante una espera activa. Nunca corta una partida o lección.
+static func startup_allowed(screen: String, phase: String, intro: bool, foreground: bool, kids: bool, waiting_blocked: bool) -> bool:
+	if intro or not foreground or kids:
+		return false
+	return screen == "home" or (screen == "online" and phase in ["searching", "waiting"] and not waiting_blocked)
+
+
 static func waiting_banner_due(wait_ms: int, phase: String, on_wait_screen: bool, blocked: bool) -> bool:
 	return on_wait_screen and not blocked and wait_ms >= WAIT_BANNER_DELAY_MS and phase in ["searching", "waiting"]
 

@@ -6372,18 +6372,22 @@ func _set_home_style(i: int) -> void:
 var _ads_waiting := false
 
 
-## Arranca los anuncios (y con ellos el aviso de consentimiento de Google, si hace falta) la primera vez que el
-## inicio está en pantalla, ya elegido el idioma y acabada la animación de entrada; con un respiro para que el
-## inicio se vea antes. Si mientras tanto el jugador sale del inicio, espera a que vuelva.
+## Tras el arranque, una búsqueda activa también puede inicializar UMP. Entrar rápido en Online
+## no debe dejar AdMob esperando a que el jugador vuelva a Inicio.
+func _ads_start_safe() -> bool:
+	var phase := online.phase if online != null and online_busy and is_instance_valid(progress) and progress.visible else "idle"
+	return Ads.startup_allowed(progress_kind, phase, _intro_on_screen(), _wait_ad_foreground, kids, _waiting_ad_blocked())
+
+
 func _ads_start_later() -> void:
 	if kids or ads.started() or _ads_waiting or not use_settings:
 		return
 	_ads_waiting = true
 	await _wait(1.5)
-	while is_inside_tree() and (_intro_on_screen() or progress_kind != "home" or kids):
+	while is_inside_tree() and not kids and not ads.started() and not _ads_start_safe():
 		await _wait(0.5)
 	_ads_waiting = false
-	if is_inside_tree() and not kids and progress_kind == "home":
+	if is_inside_tree() and _ads_start_safe():
 		ads.start()
 
 
@@ -8134,6 +8138,7 @@ func _online_search(space: String = "", target: String = "") -> void:
 	online.my_game_rating = {} if kids else {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
 	_open_online()
 	online.start(online_space, target)
+	_ads_start_later()
 
 
 func _set_online_war(i: int) -> void:

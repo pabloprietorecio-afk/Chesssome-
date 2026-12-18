@@ -8,6 +8,37 @@ var hechos := 0
 const C := {"first_s": 600, "gap_s": 480, "max_per_session": 3}
 
 
+class FakeAds extends Ads:
+	var starts := 0
+
+	func start() -> void:
+		starts += 1
+		_started = true
+
+
+func _quick_search_boot() -> void:
+	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
+	demo.use_settings = false
+	var spy := FakeAds.new()
+	demo.ads = spy
+	root.add_child(demo)
+	await process_frame
+	demo.use_settings = true
+	demo.online.set_process(false)
+	demo.progress_kind = "home"
+	demo._ads_start_later()
+	# Reproduce ir a Online antes de que termine el retraso inicial de 1,5 s.
+	demo.online_busy = true
+	demo.online.phase = "waiting"
+	demo._open_online()
+	await create_timer(1.7).timeout
+	_ok(demo.progress_kind == "online" and spy.starts == 1, "AdMob arranca sin volver al menú")
+	demo._ads_start_later()
+	_ok(spy.starts == 1, "volver a pedir el arranque no repite UMP")
+	demo.queue_free()
+	await process_frame
+
+
 func _init() -> void:
 	_ok(not Ads.is_due(599.0, -1.0, 0, C, false, true), "antes de los 10 minutos de uso no hay anuncio")
 	_ok(Ads.is_due(600.0, -1.0, 0, C, false, true), "a los 10 minutos toca el primero")
@@ -17,6 +48,17 @@ func _init() -> void:
 	_ok(Ads.is_due(1180.0, 700.0, 1, C, false, true), "pasado el hueco, toca otro")
 	_ok(not Ads.is_due(9999.0, 700.0, 3, C, false, true), "tope por sesión")
 	_ok(not Ads.is_due(9999.0, -1.0, 3, C, false, true), "tope por sesión también sin último")
+	_ok(Ads.startup_allowed("home", "idle", false, true, false, false), "Inicio mantiene el arranque normal")
+	_ok(Ads.startup_allowed("online", "searching", false, true, false, false), "entrar rápido en Online no bloquea AdMob")
+	_ok(Ads.startup_allowed("online", "waiting", false, true, false, false), "esperar rival también permite arrancar")
+	for phase in ["idle", "joining", "playing", "ended"]:
+		_ok(not Ads.startup_allowed("online", phase, false, true, false, false), "no arranca en fase " + phase)
+	_ok(not Ads.startup_allowed("online", "waiting", true, true, false, false), "no cubre el vídeo inicial")
+	_ok(not Ads.startup_allowed("online", "waiting", false, false, false, true), "no arranca en segundo plano")
+	_ok(not Ads.startup_allowed("online", "waiting", false, true, true, true), "no arranca en Kids")
+	_ok(not Ads.startup_allowed("online", "waiting", false, true, false, true), "no arranca si la espera está bloqueada")
+	for screen in ["course", "review", ""]:
+		_ok(not Ads.startup_allowed(screen, "waiting", false, true, false, false), "no corta otra actividad")
 	_ok(not Ads.waiting_banner_due(7999, "waiting", true, false), "sin banner en emparejamientos rápidos")
 	_ok(Ads.waiting_banner_due(8000, "searching", true, false), "el banner admite una búsqueda lenta")
 	_ok(Ads.waiting_banner_due(8000, "waiting", true, false), "el banner admite esperar un rival")
@@ -55,6 +97,11 @@ func _init() -> void:
 	var cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Ads.CONFIG))
 	_ok(str(cfg["app_id"]).contains("~") and str(cfg["interstitial"]).contains("/"), "ads.json: app_id lleva ~ y el bloque, /")
 	_ok(int(cfg["first_s"]) >= 300 and int(cfg["gap_s"]) >= 300, "ads.json: pocos anuncios (≥5 min)")
+	call_deferred("_finish")
+
+
+func _finish() -> void:
+	await _quick_search_boot()
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
 		print("TODO OK")
