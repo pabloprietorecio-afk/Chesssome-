@@ -724,6 +724,10 @@ static func explain_judgment(data: Dictionary) -> String:
 		var pos := Chess.from_fen(str(played[1]["fen"]))
 		var reply := pos.find_uci(str(played[1]["uci"]))
 		if reply >= 0:
+			var pm := root.find_uci(str(played[0]["uci"]))
+			var target := Chess.move_to(reply)
+			if pm >= 0 and target != Chess.move_to(pm) and MoveWhy.attacks_from(root, Chess.move_from(pm)).has(target) and not MoveWhy.attacks_from(pos, Chess.move_to(pm)).has(target):
+				parts.append(Loc.f("Al mover desde %s, esa pieza deja de controlar %s.", [Chess.sq_name(Chess.move_from(pm)), Chess.sq_name(target)]))
 			var tag := MoveWhy.short_tag(pos, reply)
 			parts.append(Loc.f("Permite %s%s.", [SanEs.san(pos, reply), (": " + tag) if tag != "" else ""]))
 	if bm >= 0:

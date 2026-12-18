@@ -10828,11 +10828,7 @@ func _coach_apply_remote(data: Dictionary) -> void:
 	_coach_prev_win = int(data.get("win_played", -1))
 	var bad := [GameDetail.INACCURACY, GameDetail.MISTAKE, GameDetail.BLUNDER, "miss"].has(verdict)
 	if bad:
-		var pos := Chess.from_fen(fen)
-		var bm := pos.find_uci(str(data.get("best", "")))
 		coach_note = CoachAI.explain_judgment(data)
-		if verdict == "miss" and bm >= 0:
-			coach_note = Loc.f("No pierdes nada, pero el rival te había dejado algo mucho mejor: %s.", SanEs.san(pos, bm))
 		coach_full = coach_note
 		# La explicación de la IA se pide solo con «Explícamelo», también con la suscripción (2 dic): antes se
 		# preparaba sola en cada fallo y gastaba cupo y dinero aunque nadie la abriera.

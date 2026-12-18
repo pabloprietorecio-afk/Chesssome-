@@ -31,7 +31,7 @@ func _initialize() -> void:
 	var judgment := CoachAI.local_judge(example, "f5e3", a, b, -1, 1150.0)
 	_ok(judgment.get("verdict") == "blunder" and CoachAI.remote_ok(judgment, example, "f5e3"), "Ce3: error grave con líneas coherentes")
 	var explanation := CoachAI.explain_judgment(judgment)
-	_ok(explanation.contains("Ad6") and explanation.contains("Ce4") and explanation.contains("dama"), "explicación concreta: " + explanation)
+	_ok(explanation.contains("Ad6") and explanation.contains("Ce4") and explanation.contains("dama") and explanation.contains("d6"), "explicación concreta: " + explanation)
 	_ok(CoachAI.local_judge(example, "f5e3", a, {}).is_empty(), "si falta valoración posterior, no se inventa una nota")
 	_ok(not CoachAI.remote_ok(judgment, example, "c3e4"), "no aceptar una respuesta de otra jugada")
 	# Forma de la respuesta.
@@ -167,7 +167,7 @@ func _initialize() -> void:
 	md["verdict"] = "miss"
 	demo._coach_apply_remote(md)
 	_ok(demo.coach_verdict == "miss" and demo._coach_label("miss") == Loc.t("Oportunidad perdida") and demo.BADGES.has(demo._coach_badge_for("miss")), "oportunidad perdida: chapa y nombre")
-	_ok(demo.coach_note.contains("No pierdes nada") and demo.coach_note.contains("f4"), "y el texto: no pierdes nada, había algo mejor (%s)" % demo.coach_note)
+	_ok(not demo.coach_note.contains("No pierdes nada") and demo.coach_note.contains("f4"), "enseña la alternativa sin prometer que no perdió nada (%s)" % demo.coach_note)
 	_ok(demo._coach_prev_win == 42, "se guarda cómo quedó para la jugada siguiente")
 	await _until(func() -> bool: return demo.game_state == "play")
 

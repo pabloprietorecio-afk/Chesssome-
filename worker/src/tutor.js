@@ -398,7 +398,7 @@ function material(steps, player) {
 const VERDICT_ES = {
   brilliant: "brillante: la mejor jugada, y además entrega una pieza", best: "la mejor jugada", excellent: "excelente: casi tan buena como la mejor", good: "buena",
   inaccuracy: "imprecisión", mistake: "error", blunder: "error grave",
-  miss: "oportunidad perdida: su jugada no le deja peor que antes, pero el rival le había dejado una jugada mucho mejor que no vio",
+  miss: "oportunidad perdida: queda cerca de la valoración que tenía antes de jugar el rival, que le había dejado una jugada mucho mejor que no vio",
 };
 
 export function lessonPrompt(fen, played, best, info) {
@@ -414,7 +414,7 @@ export function lessonPrompt(fen, played, best, info) {
     "Reglas estrictas:",
     "- Usa SOLO los hechos que te doy: los ha comprobado Stockfish y un programa. No calcules jugadas ni evalúes por tu cuenta.",
     "- No nombres casillas, piezas ni jugadas que no aparezcan en los datos. Escribe las jugadas exactamente como te las doy.",
-    "- Si la valoración es «oportunidad perdida», no digas que su jugada es mala ni que pierde algo: di que no pierde nada, pero que el rival le había dejado una ocasión mucho mejor, y enséñala.",
+    "- Si la valoración es «oportunidad perdida», explica la ocasión concreta que el rival le había dejado, sin afirmar que no pierde nada ni confundir esta categoría con una pérdida forzada de material.",
     "- Cada texto: 1 o 2 frases cortas. Empieza por lo MÁS importante de esa jugada: si para un jaque, si defiende o salva una pieza amenazada, si captura, si deja algo sin defensa. Si hace varias cosas a la vez (p. ej. para el jaque y además defiende una pieza), dilo: es lo que el alumno tiene que aprender.",
     "- El resumen debe comparar ambas líneas: qué respuesta concreta permite la jugada, qué amenaza crea y cómo la alternativa la evita o mejora. Distingue la variante hipotética de lo que realmente ocurrió. No declares una pérdida de material al final de una variante corta como forzada.",
     "- No digas lo obvio (de qué casilla sale la pieza) si hay algo más importante que decir.",
