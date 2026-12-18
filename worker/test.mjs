@@ -1030,3 +1030,56 @@ test("captura al paso y promoción: los hechos reflejan las casillas y piezas re
   const [promo] = buildLine("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", ["a7a8q"], 1);
   assert.match(lessonPrompt(promo.fen,[promo],[],{language:"es"}).user, /gana 8 punto/);
 });
+
+test("contrafactual desde la vista invertida tras O-O: a3 se compara antes y muestra la variante legal", async () => {
+  // Posición reconstruida del tablero (sin metadatos de jugador/partida).
+  const start = "r2qk2r/1bp2ppp/1pnb4/p3p3/NnQ4P/5NP1/PPPP1PB1/1RB1K2R w Kkq - 0 12";
+  const castle = "e1g1";
+  const trial = ["a2a3", "c6d4", "f3g5", "b4c2"];
+  const visible = replay(start, [castle]).fens[1];
+  const trialFen = replay(start, [trial[0]]).fens[1];
+  const histories = replay(start, trial);
+  assert.equal(visible.split(" ")[1], "b");
+  assert.equal(histories.done[3].san, "Nbxc2+");
+  const question = "En vez de enrocarse, ¿las blancas podrían haber jugado a2-a3 para expulsar el caballo negro? ¿Es cierto?";
+  const base = {start, moves:[castle], shown:{start,moves:[castle],label:"variante"}, player:"b", question, language:"es"};
+  const responses = [
+    {respuesta:"Tras a3 viene Cd4 y luego Cbxc2+.", mostrar:null},
+    {respuesta:"Una línea es a3 Cd4 Cg5 Cbxc2+. Las negras tienen un 82% de probabilidad de ganar.", mostrar:null},
+    {respuesta:"a3 ataca al caballo de b4. Una línea es a3 Cd4 Cg5 Cbxc2+. El motor prefiere el enroque para las blancas.",
+      mostrar:{desde:3,jugadas:["c6d4"]}}, // Línea raíz incorrecta: nunca se reproduce.
+  ];
+  const engineFens = [], sent = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (!String(url).includes("anthropic")) {
+      engineFens.push(body.fen);
+      assert.ok([trialFen,visible].includes(body.fen));
+      const cont = body.fen === trialFen ? trial.slice(1) : ["e8g8", "a2a3"];
+      return new Response(JSON.stringify({move:cont[0],centipawns:body.fen === trialFen ? -251 : -193,continuationArr:cont,depth:21}));
+    }
+    const idx = sent.length;
+    sent.push(body);
+    return new Response(JSON.stringify({content:[{type:"text",text:JSON.stringify(responses[idx])}]}));
+  };
+  const out = await ask({...base,visible_fen:visible},{ANTHROPIC_API_KEY:"fake"});
+  assert.deepEqual(engineFens.sort(), [trialFen, visible].sort());
+  assert.match(sent[0].messages[0].content, /ANTES del enroque/);
+  assert.match(sent[0].messages[0].content, /-251 centipeones; favorece a negras/);
+  assert.doesNotMatch(sent[0].messages[0].content, /% de probabilidad/);
+  assert.match(sent[1].messages.at(-1).content, /jugadas intermedias/);
+  assert.match(sent[2].messages.at(-1).content, /porcentaje no procede/);
+  assert.match(out.answer, /Cd4 Cg5 Cbxc2\+/);
+  assert.deepEqual(out.show.steps.map((s)=>s.uci), trial);
+  assert.deepEqual(out.show.steps.map((s)=>s.fen), histories.fens.slice(0,-1));
+  assert.equal(out.show.from, 2, "la partida y la variante usan el mismo FEN anterior pero conservan índices distintos");
+
+  // Un cliente anterior puede usar la línea de la lección, no una captura suelta.
+  engineFens.length = 0;
+  sent.length = 0;
+  const legacy = await ask(base,{ANTHROPIC_API_KEY:"fake"});
+  assert.deepEqual(legacy.show.steps.map((s)=>s.uci), trial);
+  await assert.rejects(ask({start:visible,moves:[],visible_fen:visible,question,language:"es"},{ANTHROPIC_API_KEY:"fake"}), (e)=>e.status === 422);
+  const mismatch = visible.replace(" b ", " w ");
+  await assert.rejects(ask({...base,visible_fen:mismatch},{ANTHROPIC_API_KEY:"fake"}), (e)=>e.status === 422);
+});
