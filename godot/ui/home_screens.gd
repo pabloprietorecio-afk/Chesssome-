@@ -455,6 +455,8 @@ static func build_list(d: Variant, items: Array) -> void:
 	rows_pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows_pad.add_child(rows)
 	scroll.add_child(rows_pad)
+	if bool(d.online_busy) and bool(d.online.parked):
+		rows.add_child(d._online_wait_card())
 	var today: Array = _today(d) if d._has_player() else []
 	for def: Array in items:
 		rows.add_child(_list_row(d, def, row_h, today))
@@ -685,6 +687,8 @@ static func build_grid(d: Variant) -> void:
 	body_pad.add_child(body)
 	scroll.add_child(body_pad)
 	body.add_child(_grid_header(d, head_h))
+	if bool(d.online_busy) and bool(d.online.parked):
+		body.add_child(d._online_wait_card())
 	body.add_child(_grid_hero(d, hero_h))
 	var grid := GridContainer.new()
 	grid.columns = 2

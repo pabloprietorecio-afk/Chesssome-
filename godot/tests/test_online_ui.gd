@@ -96,12 +96,88 @@ func _test_alerts(demo: Control) -> void:
 	bridge.free()
 
 
+class LobbyDouble extends Online:
+	var calls: Array[String] = []
+
+	func request(_method: HTTPClient.Method, path: String, _body: Variant = null, _query: String = "") -> Dictionary:
+		calls.append(path)
+		return {"status": 200, "json": true, "sent": 0.0, "recv": 0.0}
+
+
+func _test_parked_search() -> void:
+	var probe := LobbyDouble.new()
+	probe.uid = "a"
+	probe._role = "creador"
+	probe.phase = "waiting"
+	probe.game_id = "fixture"
+	probe.parked = true
+	var events: Array[String] = []
+	probe.ready_offer.connect(func() -> void: events.append("offer"))
+	probe.started.connect(func(_color: int) -> void: events.append("started"))
+	var paired := {"creador": "a", "rival": "b", "unidoEn": probe._server_now(),
+		"confirmarRival": true}
+	probe._sse_tree = paired
+	probe._on_tree()
+	probe._on_tree()
+	_ok(events == ["offer"] and not probe.calls.has("partidas/fixture/listo"), "aviso único sin arrancar el reloj")
+	await probe.accept_ready()
+	_ok(probe.calls.has("partidas/fixture/confirmados/a"), "se registra solo la confirmación propia")
+	paired["confirmados"] = {"a": true}
+	probe._on_tree()
+	_ok(not probe.calls.has("partidas/fixture/listo") and events == ["offer"], "aceptar uno solo no inicia")
+	paired["confirmados"]["b"] = true
+	probe._on_tree()
+	_ok(probe.calls.has("partidas/fixture/listo") and events == ["offer"], "dos confirmaciones piden inicio al servidor")
+	paired["listo"] = probe._server_now()
+	probe._on_tree()
+	_ok(events == ["offer", "started"] and not probe.parked, "el reloj solo se activa al leer el inicio compartido")
+	probe.free()
+
+
+func _test_parked_ui(demo: Control) -> void:
+	demo.online.set_process(false)
+	demo.online.phase = "waiting"
+	demo.online.game_id = "fixture"
+	demo.online_space = "10+5"
+	demo.online_busy = true
+	demo._open_online()
+	await _frames(1)
+	_ok(demo._wait_park_button.visible and not demo._wait_park_button.disabled, "volver al menú disponible al abrir la sala")
+	_ok(_find_button(demo.progress, "Cancelar búsqueda") != null, "cancelar separado de volver al menú")
+	_ok(UiIcons.texture("wait_menu") != null and UiIcons.texture("wait_ready") != null and UiIcons.texture("wait_cancel") != null, "tres iconos de espera importados")
+	demo._wait_park_button.pressed.emit()
+	await _frames(2)
+	_ok(demo.progress_kind == "home" and demo.online.parked and demo.online.game_id == "fixture", "volver conserva sala y ritmo")
+	_ok(_find_button(demo.progress, "Buscando rival") != null, "tarjeta de búsqueda en el menú")
+	demo._open_course()
+	await _frames(2)
+	var tutorial_screen: Control = demo.progress
+	var tutorial_mode: String = demo.mode
+	demo.online._sse_tree = {"unidoEn": demo.online._server_now(), "confirmarRival": true}
+	demo.online._ready_offered = true
+	demo.online.ready_offer.emit()
+	await _frames(2)
+	_ok(demo.progress == tutorial_screen and demo.mode == tutorial_mode, "el aviso no sustituye la pantalla del curso")
+	_ok(demo._ready_play.visible and not demo._ready_play.disabled and demo._ready_timer.text.contains("30"), "aviso con cuenta atrás y Jugar ahora")
+	demo.online._ready_offered = false
+	demo.online.parked = false
+	demo.online.phase = "idle"
+	demo.online.game_id = ""
+	demo.online._sse_tree = null
+	demo.online_busy = false
+	demo._sync_online_offer()
+	demo.online.set_process(true)
+	demo._open_home()
+
+
 func _initialize() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
 	root.add_child(demo)
 	await _frames(5)
 	_test_alerts(demo)
+	await _test_parked_search()
+	await _test_parked_ui(demo)
 	demo._open_online_home()
 	await _frames(3)
 	_ok(demo.progress_kind == "online", "la pantalla «Partida online» se abre")

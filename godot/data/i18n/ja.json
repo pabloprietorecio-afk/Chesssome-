@@ -1,4 +1,13 @@
 {
+  "Volver al menú": "メニューに戻る",
+  "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "対戦相手の検索は続きます。相手が参加したらお知らせします。",
+  "Cancelar búsqueda": "検索をキャンセル",
+  "Espacio %s · Ver búsqueda": "%s の部屋・検索を表示",
+  "Confirma en %d s": "%d 秒以内に承認",
+  "Esperando al rival · %d s": "相手の承認待ち・残り %d 秒",
+  "Espacio %s. Te avisaremos cuando entre alguien.": "%s の部屋。相手が参加したらお知らせします。",
+  "Abre la app para ver la invitación.": "アプリを開いて招待を確認してください。",
+  "{nombre} quiere jugar %s contigo. Abre la app para ver la invitación.": "{nombre} さんが %s での対戦を希望しています。アプリを開いて招待を確認してください。",
   "Al mover desde %s, esa pieza deja de controlar %s.": "%s から移動した駒は、%s を利かせなくなります。",
   "Sin análisis": "未解析",
 "Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.": "まずは相手の手を見てみましょう。答えを明かさずに、盤上でその狙いを確認できます。",

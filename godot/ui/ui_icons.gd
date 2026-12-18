@@ -18,6 +18,12 @@ const KIDS_ATLAS := "res://ui/kids_iconos.bin"
 const KIDS_INDEX := "res://ui/kids_iconos.json"
 const KIDS_WALL := "res://ui/kids_fondo.bin"
 
+const MATCHMAKING := {
+	"wait_menu": preload("res://ui/espera/menu_espera.svg"),
+	"wait_ready": preload("res://ui/espera/rival_listo.svg"),
+	"wait_cancel": preload("res://ui/espera/cancelar_espera.svg"),
+}
+
 static var _atlas: Image
 static var _cell := 160
 static var _cells := {}
@@ -58,12 +64,16 @@ static func names() -> Array:
 
 
 static func has(icon_name: String) -> bool:
+	if MATCHMAKING.has(icon_name):
+		return true
 	_ensure()
 	return _atlas != null and _cells.has(icon_name)
 
 
 ## Textura de un icono (null si no existe). Con sus reducciones, para que se vea bien a cualquier tamaño.
 static func texture(icon_name: String) -> Texture2D:
+	if MATCHMAKING.has(icon_name):
+		return MATCHMAKING[icon_name]
 	_ensure()
 	if _cache.has(icon_name):
 		return _cache[icon_name]

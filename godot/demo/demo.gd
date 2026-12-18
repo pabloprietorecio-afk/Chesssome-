@@ -1264,6 +1264,7 @@ func _ready() -> void:
 	online.gesture.connect(_online_gesture)
 	online.clock_changed.connect(_online_clock_changed)
 	online.matched.connect(_online_matched)
+	online.ready_offer.connect(_online_ready_offer)
 	online.retry.connect(_online_retry)
 	Premium.load_state()
 	coach = CoachAI.new()
@@ -6530,9 +6531,10 @@ func _go_home() -> void:
 
 func _go_home_now() -> void:
 	CampeonatoUI.ambient_stop()
-	if online.phase != "idle":
-		online.leave()
-	online_busy = false
+	if not online.parked:
+		if online.phase != "idle":
+			online.leave()
+		online_busy = false
 	if mode == "game" and game_state != "over" and game_state != "":
 		_stop_game_thread()
 		run_id += 1
@@ -7427,7 +7429,7 @@ func _open_online() -> void:
 	body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
 	var about := "Elige un ritmo. Si alguien espera en ese espacio, jugáis ya; si no, esperas tú a que entre un rival." if online_name != "" else ""
 	if online_busy:
-		about = Loc.f("Espacio %s. La partida empieza en cuanto entre otro jugador.", Online.space_label(online_space))
+		about = Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
 	if about != "":
 		body.add_child(_spacer(10.0))
 		body.add_child(_centered(_para(about, F_BODY + 2, _c("quiet"), font_medium)))
@@ -7505,7 +7507,17 @@ func _open_online() -> void:
 			body.add_child(_card_button(Loc.f("Jugadores bloqueados: %d", online_blocked.size()), _open_blocked, _c("field"), _c("ink"), F_SUB, "block"))
 		_poll_lobby()
 	body.add_child(_spacer(10.0, true))
-	footer.add_child(_button("close", "Cancelar" if online_busy else "Volver", _close_online, _c("field"), _c("ink"), {"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
+	if online_busy:
+		_wait_park_button = _option_button("wait_menu", "sky", "Volver al menú",
+			"Seguimos buscando rival. Te avisaremos cuando entre alguien.", _park_online)
+		footer.add_child(_wait_park_button)
+		var rose := _tint("rose")
+		footer.add_child(_button("wait_cancel", "Cancelar búsqueda", _close_online, rose[0], rose[1],
+			{"font_size": F_BODY, "height": 96.0, "icon": 48.0, "font": font_medium}))
+		_sync_online_offer()
+	else:
+		footer.add_child(_button("home", "Volver", _close_online, _c("field"), _c("ink"),
+			{"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
 	if scroll > 0 and progress_scroll != null:
 		progress_scroll.set_deferred("scroll_vertical", scroll)
 
@@ -8112,6 +8124,9 @@ func _show_wait_ad_after_layout(gen: int) -> void:
 
 
 func _online_search(space: String = "", target: String = "") -> void:
+	if online_busy:
+		_open_online()
+		return
 	if space != "":
 		online_space = space
 		_save_settings()
@@ -8142,6 +8157,80 @@ func _set_online_war(i: int) -> void:
 	_open_online()
 
 
+var _wait_park_button: Button
+var _ready_layer: CanvasLayer
+var _ready_timer: Label
+var _ready_play: Button
+var _ready_decline: Button
+
+
+func _park_online() -> void:
+	if not online_busy or not online.can_park():
+		return
+	online.parked = true
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
+	_open_home()
+
+
+func _online_wait_card() -> Button:
+	return _option_button("bell", "sky", "Buscando rival", Loc.f("Espacio %s · Ver búsqueda", Online.space_label(online_space)), _open_online_home)
+
+
+func _online_ready_offer() -> void:
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
+	_sync_online_offer()
+	if _wait_ad_foreground:
+		Input.vibrate_handheld(150)
+
+
+func _sync_online_offer() -> void:
+	if online == null:
+		return
+	if is_instance_valid(_wait_park_button):
+		# La búsqueda inicial también puede unirse a una sala de una versión anterior.
+		_wait_park_button.visible = online.phase == "waiting" and not online.has_ready_offer()
+		_wait_park_button.disabled = not online.can_park()
+	var offer := online_busy and online.has_ready_offer() and not kids
+	if not offer:
+		if is_instance_valid(_ready_layer):
+			_ready_layer.queue_free()
+			_ready_layer = null
+		return
+	if not is_instance_valid(_ready_layer):
+		_ready_layer = CanvasLayer.new()
+		_ready_layer.layer = 12
+		add_child(_ready_layer)
+		var card := _panel()
+		var shell: PanelContainer = card[0]
+		var rows: VBoxContainer = card[1]
+		rows.add_theme_constant_override("separation", 14)
+		shell.mouse_filter = Control.MOUSE_FILTER_STOP
+		var place := MarginContainer.new()
+		place.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		place.set_anchors_preset(Control.PRESET_TOP_WIDE)
+		place.add_theme_constant_override("margin_top", int(maxf(_insets().x, 50.0)) + 18)
+		place.add_theme_constant_override("margin_left", 36)
+		place.add_theme_constant_override("margin_right", 36)
+		_ready_layer.add_child(place)
+		place.add_child(shell)
+		rows.add_child(_icon_row("wait_ready", "sky", "¡Rival encontrado!", Online.space_label(online_space), 100.0))
+		_ready_timer = _para("", F_SUB + 2, _c("accent_text"), font_semibold)
+		rows.add_child(_centered(_ready_timer))
+		var opts := {"font_size": F_SUB + 2, "height": 98.0, "icon": 46.0}
+		var mint := _tint("mint")
+		_ready_play = _button("wait_ready", "Jugar ahora", online.accept_ready, mint[0], mint[1], opts)
+		rows.add_child(_ready_play)
+		_ready_decline = _button("close", "Ahora no", online.decline_ready, _c("field"), _c("ink"), opts)
+		rows.add_child(_ready_decline)
+	var secs := maxi(0, online.ready_seconds())
+	var accepted := online.ready_accepted() or online.ready_starting()
+	var wording := Loc.f("Esperando al rival · %d s", [secs]) if accepted else Loc.f("Confirma en %d s", [secs])
+	if _ready_timer.text != wording:
+		_ready_timer.text = wording
+	_ready_play.disabled = accepted or online.ready_writing() or secs <= 0
+	_ready_decline.disabled = accepted or online.ready_writing() or secs <= 0
+
+
 func _close_online() -> void:
 	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	online.leave()
@@ -8156,7 +8245,7 @@ func _close_online() -> void:
 func _online_matched() -> void:
 	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	await get_tree().create_timer(1.5).timeout
-	if online.phase == "joining" and online_busy and progress_kind == "online":
+	if online.phase == "joining" and online_busy and progress_kind == "online" and not online.has_ready_offer():
 		var who := str(online.rival.get("nombre", ""))
 		online_note = Loc.f("Has entrado en la partida de %s. Esperando a que vuelva a la app (como mucho, un minuto)…", who) if who != "" else Loc.t("Has entrado en una partida. Esperando a que tu rival vuelva a la app (como mucho, un minuto)…")
 		_open_online()
@@ -9596,8 +9685,11 @@ func _game_browse(delta: int) -> void:
 
 
 func _online_failed(message: String) -> void:
+	online.parked = false
 	online_busy = false
 	online_status = message
+	if progress_kind == "home":
+		_open_home()
 	if progress_kind == "online" and progress != null and is_instance_valid(progress):
 		_open_online()
 
@@ -9978,6 +10070,7 @@ func _process(delta: float) -> void:
 	_alert_tick()
 	ads.tick(delta, kids)
 	_sync_waiting_banner()
+	_sync_online_offer()
 	_sync_keep_screen(delta)
 	if not film.is_empty():
 		_film_tick()
@@ -15699,6 +15792,11 @@ func _set_kids(on: bool) -> void:
 	if on == kids:
 		return
 	if on:
+		if online_busy:
+			online.leave()
+			online_busy = false
+			online_bot_offer = false
+			_wait_gen += 1
 		kids = true
 		_sync_alerts()
 		_sync_piece_set()
@@ -15886,7 +15984,10 @@ func _leave_progress() -> void:
 	elif progress_kind == "my_games":
 		_close_my_games()
 	elif progress_kind == "online":
-		_close_online()
+		if online_busy and online.can_park():
+			_park_online()
+		elif not online_busy:
+			_close_online()
 	elif progress_kind in ["online_blocked", "online_custom", "online_rules", "online_alerts"]:
 		_open_online()
 	elif progress_kind == "home":

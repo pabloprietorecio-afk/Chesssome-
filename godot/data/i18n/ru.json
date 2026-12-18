@@ -1,4 +1,13 @@
 {
+  "Volver al menú": "Вернуться в меню",
+  "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "Поиск продолжится. Мы сообщим, когда соперник присоединится.",
+  "Cancelar búsqueda": "Отменить поиск",
+  "Espacio %s · Ver búsqueda": "Комната %s · Открыть поиск",
+  "Confirma en %d s": "Подтвердите за %d с",
+  "Esperando al rival · %d s": "Ожидание соперника · %d с",
+  "Espacio %s. Te avisaremos cuando entre alguien.": "Комната %s. Мы сообщим, когда соперник присоединится.",
+  "Abre la app para ver la invitación.": "Откройте приложение, чтобы увидеть приглашение.",
+  "{nombre} quiere jugar %s contigo. Abre la app para ver la invitación.": "{nombre} хочет сыграть с вами в режиме %s. Откройте приложение, чтобы увидеть приглашение.",
   "Al mover desde %s, esa pieza deja de controlar %s.": "После ухода с %s эта фигура больше не контролирует %s.",
   "Sin análisis": "Без анализа",
 "Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.": "Начни с хода соперника. На доске можно увидеть его замысел, не раскрывая решения.",

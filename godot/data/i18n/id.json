@@ -1,4 +1,13 @@
 {
+  "Volver al menú": "Kembali ke menu",
+  "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "Pencarian berlanjut. Kami akan memberi tahu saat ada yang bergabung.",
+  "Cancelar búsqueda": "Batalkan pencarian",
+  "Espacio %s · Ver búsqueda": "Ruang %s · Lihat pencarian",
+  "Confirma en %d s": "Konfirmasi dalam %d dtk",
+  "Esperando al rival · %d s": "Menunggu lawan · %d dtk",
+  "Espacio %s. Te avisaremos cuando entre alguien.": "Ruang %s. Kami akan memberi tahu saat ada yang bergabung.",
+  "Abre la app para ver la invitación.": "Buka aplikasi untuk melihat undangan.",
+  "{nombre} quiere jugar %s contigo. Abre la app para ver la invitación.": "{nombre} ingin bermain %s denganmu. Buka aplikasi untuk melihat undangan.",
   "Al mover desde %s, esa pieza deja de controlar %s.": "Dengan bergerak dari %s, buah itu tidak lagi menguasai %s.",
   "Sin análisis": "Belum dianalisis",
 "Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.": "Mulailah dari langkah lawan. Lihat maksudnya di papan tanpa membuka solusi.",
