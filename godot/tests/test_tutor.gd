@@ -24,6 +24,16 @@ func _fake(verdict: String) -> Dictionary:
 
 
 func _initialize() -> void:
+	# Caso real de Pablo: Ce3 permite Ad6 y Ce4 ataca la dama rival.
+	var example := "r3kb1r/1ppn1p2/p4np1/2qP1N2/5Q2/2N5/PPP1BPPP/R4RK1 w kq - 0 15"
+	var a := {"move": "c3e4", "centipawns": 337, "depth": 20, "continuationArr": ["c3e4"]}
+	var b := {"move": "f8d6", "centipawns": -515, "depth": 20, "continuationArr": ["f8d6", "f4f3", "d6h2", "g1h1"]}
+	var judgment := CoachAI.local_judge(example, "f5e3", a, b, -1, 1150.0)
+	_ok(judgment.get("verdict") == "blunder" and CoachAI.remote_ok(judgment, example, "f5e3"), "Ce3: error grave con líneas coherentes")
+	var explanation := CoachAI.explain_judgment(judgment)
+	_ok(explanation.contains("Ad6") and explanation.contains("Ce4") and explanation.contains("dama"), "explicación concreta: " + explanation)
+	_ok(CoachAI.local_judge(example, "f5e3", a, {}).is_empty(), "si falta valoración posterior, no se inventa una nota")
+	_ok(not CoachAI.remote_ok(judgment, example, "c3e4"), "no aceptar una respuesta de otra jugada")
 	# Forma de la respuesta.
 	_ok(CoachAI.remote_ok(_fake("blunder")), "respuesta del tutor con la forma esperada")
 	_ok(not CoachAI.remote_ok({"verdict": "genial", "lines": {"played": [], "best": []}}), "valoración desconocida: no vale")
@@ -48,7 +58,7 @@ func _initialize() -> void:
 	_ok(ea["move"] == "f3f4" and ea["centipawns"] == 120 and ea["continuationArr"] == ["f3f4", "f8g7", "g1f3"], "análisis del móvil, juegan blancas")
 	var eb := LocalEngine.parse("move=c7e5;depth=20;cp=150;pv=c7e5,d1d2", GIFT_AFTER)
 	_ok(eb["centipawns"] == -150, "juegan negras: el valor se da la vuelta (desde las blancas)")
-	_ok(LocalEngine.parse("move=e2e4;depth=9;mate=2;pv=e2e4", GIFT_AFTER)["mate"] == -2 and LocalEngine.parse("error=IOException", GIFT).is_empty(), "mate desde las blancas; un error, vacío")
+	_ok(LocalEngine.parse("move=c7e5;depth=9;mate=2;pv=c7e5", GIFT_AFTER)["mate"] == -2 and LocalEngine.parse("error=IOException", GIFT).is_empty(), "mate desde las blancas; un error, vacío")
 	var lj := CoachAI.local_judge(GIFT, "g1e2", ea, eb)
 	_ok(lj["verdict"] == "blunder" and lj["win_best"] == roundi(CoachAI.expected(120.0, 0, CoachAI.DEFAULT_ELO)) and lj["local"] and CoachAI.remote_ok(lj), "valoración en el móvil (sin servidor): error grave, %d %% con la mejor" % int(lj["win_best"]))
 	_ok((lj["lines"]["played"] as Array).map(func(x: Dictionary) -> String: return x["uci"]) == ["g1e2", "c7e5", "d1d2"] and (lj["lines"]["best"] as Array).size() == 3, "con sus dos líneas")
@@ -98,7 +108,7 @@ func _initialize() -> void:
 	_ok(demo._coach_badge_sq == Chess.sq_index("e2"), "chapa en la casilla de la jugada")
 	var gen: int = demo._coach_gen
 	demo._on_coach_lesson(demo.run_id, gen, {"summary": "Dejaste e5 sin defensa.", "advice": "Mira qué queda atacado.", "played": ["Sale el caballo.", "La dama captura en e5."], "best": ["Si hubieras jugado f4, defendías e5."]})
-	_ok(demo.coach_note == "Dejaste e5 sin defensa." and demo.coach_from_ai, "llega la lección: el resumen del profesor en la tarjeta")
+	_ok(str(demo.coach_note).contains("Dejaste e5 sin defensa.") and str(demo.coach_note).contains("f4") and demo.coach_from_ai, "llega la lección: el resumen del profesor en la tarjeta")
 	_ok(_button_with(demo.card_body, "Explícamelo") != null, "botón «Explícamelo» en el bloque del profesor")
 	await _until(func() -> bool: return demo.game_state == "play")
 	await _frames(4)
@@ -557,3 +567,4 @@ func _ok(cond: bool, what: String) -> void:
 	if not cond:
 		fallos += 1
 		print("FALLO: " + what)
+

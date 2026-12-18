@@ -33,24 +33,35 @@ export const localSan = (san, lang) => (LETTERS[lang] ? san.replace(/[NBRQK]/g, 
 export const winPct = (cp) => 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 
 // Respuesta del servicio de Stockfish, normalizada. Valores desde el punto de vista de las blancas.
-export function readEngine(d) {
+export function readEngine(d, fen = null) {
   if (Array.isArray(d)) d = d.find((x) => x && x.type === "bestmove") || d[d.length - 1];
   if (!d || typeof d !== "object") return null;
   const move = String(d.move || d.lan || `${d.from || ""}${d.to || ""}${d.promotion || ""}`);
   if (!UCI.test(move)) return null;
+  const numeric = (v) => (typeof v === "number" || (typeof v === "string" && v.trim() !== "")) && Number.isFinite(Number(v));
   let mate = d.mate === null || d.mate === undefined || d.mate === "" ? null : Number(d.mate);
   let cp;
-  if (mate !== null && Number.isFinite(mate) && mate !== 0) {
+  if (mate !== null && Number.isInteger(mate) && mate !== 0) {
     cp = mate > 0 ? 10000 : -10000;
   } else {
     mate = null;
-    cp = Number(d.centipawns);
-    if (!Number.isFinite(cp)) cp = Math.round(Number(d.eval) * 100);
-    if (!Number.isFinite(cp)) cp = 0;
+    if (numeric(d.centipawns)) cp = Number(d.centipawns);
+    else if (numeric(d.eval)) cp = Math.round(Number(d.eval) * 100);
+    else return null;
   }
   let win = Number(d.winChance);
-  if (!Number.isFinite(win) || mate !== null) win = winPct(cp);
-  const line = Array.isArray(d.continuationArr) ? d.continuationArr.map(String).filter((u) => UCI.test(u)) : [];
+  if (!numeric(d.winChance) || win < 0 || win > 100 || mate !== null) win = winPct(cp);
+  let line = [];
+  for (const u of Array.isArray(d.continuationArr) ? d.continuationArr.map(String) : []) {
+    if (!UCI.test(u)) break;
+    line.push(u);
+  }
+  if (line.length && line[0] !== move) return null;
+  if (fen !== null) {
+    const pos = new Chess(fen);
+    if (!play(pos, move)) return null;
+    line = buildLine(fen, line.length ? line : [move], 10).map((s) => s.uci);
+  }
   return { move, cp, mate, win, line, depth: Number(d.depth) || 0 };
 }
 
@@ -74,7 +85,7 @@ async function askEngine(fen, env, raw, ms = 10000) {
   if (!r.ok) throw new Error(`stockfish ${r.status}`);
   const data = await r.json();
   if (raw) raw.push(data);
-  const out = readEngine(data);
+  const out = readEngine(data, fen);
   if (!out) throw new Error("stockfish sin jugada");
   return out;
 }
@@ -91,7 +102,7 @@ async function askOwnEngine(fen, env, raw, ms) {
   if (!r.ok) throw new Error(`motor ${r.status}`);
   const data = await r.json();
   if (raw) raw.push(data);
-  const out = readEngine(data);
+  const out = readEngine(data, fen);
   if (!out) throw new Error("motor sin jugada");
   return out;
 }
@@ -121,7 +132,7 @@ function facts(chess, mv) {
   const defenders = chess.attackers(mv.to, me).length;
   return {
     uci: mv.from + mv.to + (mv.promotion || ""), san: mv.san, color: me, piece, from: mv.from, to: mv.to,
-    captured: mv.captured || "", promotion: mv.promotion || "", check: chess.inCheck(), mate: chess.isCheckmate(),
+    captured: mv.captured || "", captureSquare: mv.isEnPassant?.() || mv.flags.includes("e") ? mv.to[0] + mv.from[1] : mv.to, promotion: mv.promotion || "", check: chess.inCheck(), mate: chess.isCheckmate(),
     castle: mv.isKingsideCastle?.() || mv.isQueensideCastle?.() || /[kq]/.test(mv.flags), attacks, attackedBy, defenders,
   };
 }
@@ -170,7 +181,12 @@ export function solves(prev, after, mv) {
       if (byMoved) defends.push({ piece: p.type, square: p.square, wasUndefended: before === 0 });
     }
   }
-  return { parries, defends, saved };
+  const lostControl = [];
+  for (const file of "abcdefgh") for (const rank of "12345678") {
+    const sq = file + rank;
+    if (prev.attackers(sq, me).includes(mv.from) && !after.attackers(sq, me).includes(mv.to)) lostControl.push(sq);
+  }
+  return { parries, defends, saved, lostControl };
 }
 
 // ¿Entrega material la jugada? La pieza movida (no un peón ni el rey) queda donde el rival la gana: sin defensa, o
@@ -187,7 +203,7 @@ export function isSacrifice(step) {
   return v - got - back >= 2;
 }
 
-const chain = (first, rest) => (rest[0] === first ? rest : [first, ...rest]);
+const chain = (first, rest) => (rest[0] === first ? rest : [first]);
 
 // Flechas de un paso: la jugada (verde si es del alumno y buena, roja si es su error o el castigo del rival) y
 // las amenazas de verdad que crea (a algo sin defender o que vale más).
@@ -238,14 +254,13 @@ export async function judge(input, env, debug) {
   // de chess-api.com): aquí solo se preparan las líneas y las flechas. Si no vienen o no valen, se analiza aquí.
   const eng = input?.engine && typeof input.engine === "object" ? input.engine : null;
   const given = (e, at) => {
-    const r = eng ? readEngine(e) : null;
-    return r && play(new Chess(at), r.move) ? r : null;
+    return eng ? readEngine(e, at) : null;
   };
   const localA = given(eng?.A, fen);
   const localB = after.isGameOver() ? null : given(eng?.B, after.fen());
   // Una consulta detrás de otra: dos a la vez contra el servicio se quedaban colgadas (21 nov).
-  const A = localA || (await askEngine(fen, env, raw));
-  const B = after.isGameOver() ? null : localB || (await askEngine(after.fen(), env, raw));
+  let A = localA || (await askEngine(fen, env, raw));
+  let B = after.isGameOver() ? null : localB || (await askEngine(after.fen(), env, raw));
   const fromPhone = Boolean(localA && (localB || after.isGameOver()));
   // Puntos esperados según el nivel del jugador (puntos.js: curva medida por Elo, como chess.com), no una curva única.
   const elo = cleanElo(input?.rating);
@@ -254,54 +269,49 @@ export async function judge(input, env, debug) {
   const cpMine = (e) => (e.mate !== null ? ((e.mate > 0) === (player === "w") ? 10000 : -10000) : player === "w" ? e.cp : -e.cp);
   const iMate = (e) => e && e.mate !== null && e.mate > 0 === (player === "w");
   const theyMate = (e) => e && e.mate !== null && e.mate > 0 !== (player === "w");
-  let winBest = mine(A);
-  let winPlayed = after.isCheckmate() ? 100 : B ? mine(B) : 50;
-  let isBest = uci === A.move || after.isCheckmate();
-  let drop = isBest ? 0 : Math.max(0, winBest - winPlayed);
-  const allowsMate = theyMate(B) && !theyMate(A);
-  const missedMate = iMate(A) && Math.abs(A.mate) <= 3 && !iMate(B) && !after.isCheckmate();
-  // Red de seguridad: material al final de la línea jugada frente a la mejor (sin cortar a mitad de un cambio).
-  let cpBest = cpMine(A);
-  let cpPlayed = after.isCheckmate() ? 10000 : B ? cpMine(B) : 0;
-  const matBest = materialAfter(fen, chain(A.move, A.line), player);
-  const matPlayed = materialAfter(fen, [uci, ...(B ? chain(B.move, B.line) : [])], player);
-  const materialLoss = matBest && matPlayed ? matBest.bal - matPlayed.bal : 0;
-  const noMate = () => Math.abs(cpBest) < 10000 && Math.abs(cpPlayed) < 10000;
-  const grade = () => {
-    const v = verdictFor(drop, isBest, allowsMate, missedMate);
-    return isBest || allowsMate || !noMate() ? v : atLeast(v, materialFloor(materialLoss, cpBest - cpPlayed));
+  // Una valoración es indivisible: puntuación, mate, profundidad y PV pertenecen a los mismos análisis.
+  const evaluate = () => {
+    const isBest = uci === A.move || after.isCheckmate();
+    const winBest = after.isCheckmate() ? 100 : isBest && after.isGameOver() ? 50 : mine(A);
+    const winPlayed = isBest ? winBest : B ? mine(B) : 50;
+    const drop = isBest ? 0 : Math.max(0, winBest - winPlayed);
+    const allowsMate = Boolean(theyMate(B) && !theyMate(A));
+    const missedMate = Boolean(iMate(A) && Math.abs(A.mate) <= 3 && !iMate(B) && !after.isCheckmate());
+    const cpBest = cpMine(A);
+    const cpPlayed = after.isCheckmate() ? 10000 : B ? cpMine(B) : 0;
+    const matBest = materialAfter(fen, chain(A.move, A.line), player);
+    const matPlayed = materialAfter(fen, [uci, ...(B ? chain(B.move, B.line) : [])], player);
+    const materialLoss = matBest && matPlayed ? matBest.bal - matPlayed.bal : 0;
+    let verdict = verdictFor(drop, isBest, allowsMate, missedMate);
+    if (!isBest && !allowsMate && B && matBest?.settled && matPlayed?.settled && Math.abs(cpBest) < 10000 && Math.abs(cpPlayed) < 10000) {
+      verdict = atLeast(verdict, materialFloor(materialLoss, cpBest - cpPlayed));
+    }
+    return { isBest, winBest, winPlayed, drop, allowsMate, missedMate, materialLoss, verdict };
   };
-  let verdict = grade();
-  // Segunda opinión antes de llamar «error» a una jugada: otro análisis de la posición tras la jugada (con 100 ms, un
-  // análisis suelto puede salir corto; al repetir la posición el servicio suele llegar más hondo: 15 → 18). Vale la
-  // valoración más favorable al alumno; un mate permitido no se discute. (Se probó `searchmoves` para valorar la jugada
-  // desde la misma posición que la mejor, pero chess-api.com lo ignora: devolvía la mejor, 21 nov.)
-  // Desde el 22 nov, también para las imprecisiones y cuando el análisis viene del móvil (0,8 s por posición: Ac4
-  // salió «imprecisión» y al preguntar, el análisis del servidor daba 1–2 puntos; Pablo: la chapa y la explicación no
-  // pueden contradecirse). Con el móvil se repiten aquí las dos posiciones, la de antes y la de después.
+  let result = evaluate();
   let confirmed = null;
-  const doubtful = verdict === "inaccuracy" || verdict === "mistake" || verdict === "blunder";
-  if (doubtful && !allowsMate && !after.isGameOver()) {
+  const doubtful = ["inaccuracy", "mistake", "blunder"].includes(result.verdict);
+  if (doubtful && !after.isGameOver()) {
     try {
-      // 5 s como mucho: si el servicio no contesta, vale el primer análisis y la chapa no se queda esperando
-      // (22 nov: chess-api.com estuvo más de una hora sin contestar desde Cloudflare).
       const P = await askEngine(after.fen(), env, raw, 5000);
-      confirmed = mine(P);
-      if (confirmed > winPlayed) winPlayed = confirmed;
-      if (cpMine(P) > cpPlayed) cpPlayed = cpMine(P);
       if (fromPhone) {
         const Q = await askEngine(fen, env, raw, 5000);
-        if (Q.move === uci) isBest = true;
-        if (mine(Q) < winBest) winBest = mine(Q);
-        if (cpMine(Q) < cpBest) cpBest = cpMine(Q);
+        // No mezclar una PV móvil con la evaluación de una PV distinta ni aceptar una búsqueda menos profunda.
+        if (Q.depth >= A.depth && P.depth >= B.depth) {
+          A = Q;
+          B = P;
+          confirmed = mine(P);
+        }
+      } else if (P.depth >= B.depth) {
+        B = P;
+        confirmed = mine(P);
       }
-      drop = isBest ? 0 : Math.max(0, winBest - winPlayed);
-      verdict = grade();
+      result = evaluate();
     } catch (e) {
-      // Sin segunda opinión: vale la primera.
       if (raw) raw.push({ error: String(e?.message || e) });
     }
   }
+  let { isBest, winBest, winPlayed, drop, allowsMate, materialLoss, verdict } = result;
 
   // Oportunidad perdida (como «Miss» en chess.com): la jugada no deja al alumno peor que antes de la jugada del
   // rival (`prev`: su probabilidad tras su jugada anterior), pero el rival le había dejado algo mucho mejor. No es un
@@ -310,7 +320,7 @@ export async function judge(input, env, debug) {
   // Además, el rival tiene que haberle regalado algo (al menos 10 puntos, lo que chess.com llama un error del rival):
   // si la posición ya estaba perdida y no ha cambiado, perder una pieza no es una oportunidad perdida (Pablo, 22 nov:
   // Ce4 con un 8 % → 4 %).
-  const prev = Number(input?.prev);
+  const prev = input?.prev == null || input.prev === "" ? NaN : Number(input.prev);
   const gift = Number.isFinite(prev) && prev >= 0 && prev <= 100 && winBest >= prev + 10;
   if ((verdict === "mistake" || verdict === "blunder") && !allowsMate && gift && winPlayed >= prev - 5) {
     verdict = "miss";
@@ -338,7 +348,7 @@ export async function judge(input, env, debug) {
   }
   const out = {
     verdict, drop: Math.round(drop * 10) / 10, win_best: Math.round(winBest), win_played: Math.round(winPlayed),
-    best: A.move, player, depth: A.depth, elo, material: materialLoss, ...(confirmed !== null ? { second: Math.round(confirmed) } : {}), ...(fromPhone ? { phone: true } : {}),
+    best: after.isCheckmate() ? uci : A.move, player, depth: B ? Math.min(A.depth, B.depth) : A.depth, elo, material: materialLoss, ...(confirmed !== null ? { second: Math.round(confirmed) } : {}), ...(fromPhone ? { phone: true } : {}),
     lines: {
       played: publicLine(playedSteps, player, "played", bad && verdict !== "miss"),
       best: publicLine(bestSteps, player, "best", bad),
@@ -367,7 +377,7 @@ function describeStep(s, i, player, lang) {
   if (s.saved?.length) bits.push("deja de estar atacada: " + s.saved.map((d) => `${PIECE_ES[d.piece]} de ${d.square}`).join(", "));
   if (s.castle) bits.push("es un enroque");
   if (s.promotion) bits.push(`corona ${PIECE_ES[s.promotion]}`);
-  if (s.captured) bits.push(`captura ${PIECE_ES[s.captured]} en ${s.to}`);
+  if (s.captured) bits.push(`captura ${PIECE_ES[s.captured]} en ${s.captureSquare}`);
   if (s.mate) bits.push("es jaque mate");
   else if (s.check) bits.push("da jaque");
   if (s.attacks.length) bits.push("la pieza movida ataca: " + s.attacks.map((a) => `${PIECE_ES[a.piece]} de ${a.square}${a.defended ? "" : " (sin defensa)"}`).join(", "));
@@ -377,8 +387,11 @@ function describeStep(s, i, player, lang) {
 
 function material(steps, player) {
   let net = 0;
-  for (const s of steps) if (s.captured) net += (s.color === player ? 1 : -1) * VALUE[s.captured];
-  if (net === 0) return "material igualado";
+  for (const s of steps) {
+    const gain = (s.captured ? VALUE[s.captured] : 0) + (s.promotion ? VALUE[s.promotion] - VALUE.p : 0);
+    net += (s.color === player ? 1 : -1) * gain;
+  }
+  if (net === 0) return "sin cambio neto de material en esta variante";
   return net > 0 ? `el alumno gana ${net} punto(s) de material` : `el alumno pierde ${-net} punto(s) de material`;
 }
 
@@ -403,6 +416,7 @@ export function lessonPrompt(fen, played, best, info) {
     "- No nombres casillas, piezas ni jugadas que no aparezcan en los datos. Escribe las jugadas exactamente como te las doy.",
     "- Si la valoración es «oportunidad perdida», no digas que su jugada es mala ni que pierde algo: di que no pierde nada, pero que el rival le había dejado una ocasión mucho mejor, y enséñala.",
     "- Cada texto: 1 o 2 frases cortas. Empieza por lo MÁS importante de esa jugada: si para un jaque, si defiende o salva una pieza amenazada, si captura, si deja algo sin defensa. Si hace varias cosas a la vez (p. ej. para el jaque y además defiende una pieza), dilo: es lo que el alumno tiene que aprender.",
+    "- El resumen debe comparar ambas líneas: qué respuesta concreta permite la jugada, qué amenaza crea y cómo la alternativa la evita o mejora. Distingue la variante hipotética de lo que realmente ocurrió. No declares una pérdida de material al final de una variante corta como forzada.",
     "- No digas lo obvio (de qué casilla sale la pieza) si hay algo más importante que decir.",
     `- Escribe en ${LANGUAGES[lang]}. Sin markdown ni emojis.`,
     "Devuelve SOLO un objeto JSON, sin nada antes ni después, con esta forma:",
@@ -413,10 +427,11 @@ export function lessonPrompt(fen, played, best, info) {
     `El alumno juega con ${player === "w" ? "blancas" : "negras"}.`,
     "Posición antes de su jugada:",
     board.text,
-    `Valoración de Stockfish para su jugada: ${VERDICT_ES[info.verdict] || "buena"}.` + (info.win_best >= 0 && info.win_played >= 0 && !good ? ` Su probabilidad de ganar pasa de ${info.win_best}% (con la mejor) a ${info.win_played}% (con la suya).` : ""),
+    `Valoración de Stockfish para su jugada: ${VERDICT_ES[info.verdict] || "buena"}.` + (info.win_best >= 0 && info.win_played >= 0 && !good ? ` Sus puntos esperados (estimación según el nivel, incluyendo tablas) pasan de ${info.win_best}% (con la mejor) a ${info.win_played}% (con la suya).` : ""),
     "",
     `LÍNEA «jugada» (lo que jugó y cómo sigue según Stockfish), ${played.length} jugadas. Al final: ${material(played, player)}.`,
     ...played.map((s, i) => describeStep(s, i, player, lang)),
+    ...(played.length > 1 && played[0].lostControl.includes(played[1].to) ? [`HECHO CLAVE: al mover de ${played[0].from} a ${played[0].to}, esa pieza deja de controlar ${played[1].to}, casilla que usa la respuesta del rival ${localSan(played[1].san, lang)}.`] : []),
     ...(best.length ? ["", `LÍNEA «mejor» (lo que recomienda Stockfish), ${best.length} jugadas. Al final: ${material(best, player)}.`, ...best.map((s, i) => describeStep(s, i, player, lang))] : []),
   ].join("\n");
   const allowed = new Set(board.squares);
@@ -459,11 +474,12 @@ export async function lesson(input, env) {
   } catch {
     throw Object.assign(new Error("posición no válida"), { status: 400 });
   }
-  const ucis = (v) => (Array.isArray(v) ? v.map(String).filter((u) => UCI.test(u)).slice(0, LINE_MAX) : []);
+  const ucis = (v) => (Array.isArray(v) ? v.map(String).slice(0, LINE_MAX) : []);
   const playedUcis = ucis(input?.played);
   const played = buildLine(fen, playedUcis, LINE_MAX);
-  const best = buildLine(fen, ucis(input?.best), LINE_MAX);
-  if (!played.length || played.length !== playedUcis.length) throw Object.assign(new Error("línea no válida"), { status: 400 });
+  const bestUcis = ucis(input?.best);
+  const best = buildLine(fen, bestUcis, LINE_MAX);
+  if (!played.length || played.length !== playedUcis.length || best.length !== bestUcis.length || (input?.uci && played[0].uci !== input.uci)) throw Object.assign(new Error("línea no válida"), { status: 400 });
   const num = (v, lo, hi) => (Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi ? Math.round(Number(v)) : -1);
   const info = {
     language: String(input?.language ?? "es"), verdict: String(input?.verdict ?? "good"),
@@ -484,6 +500,18 @@ export async function lesson(input, env) {
   const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("");
   const out = parseLesson(text, played.length, best.length, allowed);
   if (!out) throw Object.assign(new Error("respuesta sin forma"), { status: 502, detail: { stop_reason: data.stop_reason ?? null, types: (data.content || []).map((c) => c.type) } });
+  // Comprueba las referencias de cada texto contra SU posición y jugada, no todas las casillas de las variantes.
+  const verified = (text, steps) => {
+    if (!text) return "";
+    const ctx = { lang: info.language, proof: { boards: [fen], captures: new Set(), attackers: new Set(), captured: new Set(), percentages: new Set([info.win_best, info.win_played]), checked: [] } };
+    if (steps.length === 1) ctx.proof.boards = [];
+    rememberSteps(ctx, steps);
+    return evidenceError(text, ctx) ? "" : text;
+  };
+  out.summary = verified(out.summary, [...played, ...best]);
+  out.advice = verified(out.advice, [...played, ...best]);
+  out.played = out.played.map((t, i) => verified(t, [played[i]]));
+  out.best = out.best.map((t, i) => verified(t, [best[i]]));
   return { ...out, _uso: addUsage(null, data.model || base.model, data.usage) };
 }
 
@@ -589,7 +617,7 @@ function rememberSteps(ctx, steps) {
     ctx.proof.boards.push(c.fen());
     if (s.captured) {
       ctx.proof.captures.add(sanKey(localSan(s.san, ctx.lang)));
-      ctx.proof.captured.add(pairKey(s.captured, s.to));
+      ctx.proof.captured.add(pairKey(s.captured, s.captureSquare || s.to));
     }
     for (const a of s.attackedBy) ctx.proof.attackers.add(pairKey(a.piece, a.square));
     play(c, s.uci);
@@ -1012,3 +1040,4 @@ export async function answerQuestion(input, env) {
   }
   throw Object.assign(new Error("sin respuesta"), { status: 502 });
 }
+
