@@ -874,7 +874,7 @@ test("banco: entregar material con compensación (el motor casi no pierde) no es
   // Cxf7 entrega el caballo (…Rxf7) pero el motor apenas pierde nada: la red del material no salta.
   const fen = "r1bqk2r/pppp1ppp/2n2n2/2b1p1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 6 5";
   const A = { move: "g5f7", centipawns: 40, mate: null, continuationArr: ["g5f7", "e8f7", "c4f7"] };
-  const B = { move: "e8f7", centipawns: 0, mate: null, continuationArr: ["e8f7", "d1h5", "g7g6"] };
+  const B = { move: "f6e4", centipawns: 0, mate: null, continuationArr: ["f6e4", "d3e4"] };
   const r = await grade(fen, "d2d3", A, B);
   assert.equal(materialFloor(3, 40), null);
   assert.ok(r.verdict !== "mistake" && r.verdict !== "blunder", r.verdict);
@@ -985,4 +985,48 @@ test("reserva de coste, cambio UTC y límite global",async()=>{
   const {call}=await import("./src/cuentas.js");
   await call(env,"global:requests",{op:"meter",global:true,key:"assistant",day:new Date().toISOString().slice(0,10),delta:500});
   await assert.rejects(limited(env,{},"x","assistant",async()=>({})),e=>e.detail.motivo==="global");
+});
+
+
+test("regresión Ce3 de Pablo: Ad6 ataca la dama, Ce4 ataca la dama rival", async () => {
+  const fen = "r3kb1r/1ppn1p2/p4np1/2qP1N2/5Q2/2N5/PPP1BPPP/R4RK1 w kq - 0 15";
+  const A = { move: "c3e4", centipawns: 337, continuationArr: ["c3e4"] };
+  const B = { move: "f8d6", centipawns: -515, continuationArr: ["f8d6", "f4f3", "d6h2", "g1h1"] };
+  const r = await grade(fen, "f5e3", A, B, 1150);
+  assert.equal(r.verdict, "blunder");
+  assert.equal(r.best, "c3e4");
+  const played = buildLine(fen, r.lines.played.map(s => s.uci), 4);
+  const best = buildLine(fen, r.lines.best.map(s => s.uci), 4);
+  assert.ok(played[0].lostControl.includes("d6"));
+  assert.ok(played[1].attacks.some(p => p.piece === "q" && p.square === "f4"));
+  assert.ok(best[0].attacks.some(p => p.piece === "q" && p.square === "c5"));
+  const prompt = lessonPrompt(fen, played, best, {language:"es", verdict:r.verdict, rating:1150, win_best:r.win_best, win_played:r.win_played});
+  assert.match(prompt.user, /HECHO CLAVE:.*d6/);
+});
+
+test("el motor no inventa empate si falta puntuación ni combina una PV de otra jugada", () => {
+  assert.equal(readEngine({move:"e2e4", centipawns:null}), null);
+  assert.equal(readEngine({move:"e2e4", centipawns:20, continuationArr:["d2d4"]}), null);
+  assert.equal(readEngine({move:"e2e5", centipawns:20}, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"), null);
+});
+
+test("segunda opinión: cambia la mejor jugada y toda la variante junto a la nota", async () => {
+  const fen = "r3kbnr/1bqppp1p/p5p1/p1pPP3/2B5/2N2P2/PPP3PP/R2QK1NR w KQkq - 0 12";
+  const A = {move:"f3f4", depth:14, centipawns:350, continuationArr:["f3f4"]};
+  const B = {move:"c7e5", depth:14, centipawns:-400, continuationArr:["c7e5"]};
+  globalThis.fetch = async (_, init) => new Response(JSON.stringify(JSON.parse(init.body).fen === fen
+    ? {move:"g1e2", depth:20, centipawns:30, continuationArr:["g1e2"]}
+    : {move:"c7e5", depth:20, centipawns:20, continuationArr:["c7e5"]}));
+  const r = await judge({fen, uci:"g1e2", engine:{A,B}}, {});
+  assert.equal(r.verdict, "best");
+  assert.equal(r.best, "g1e2");
+  assert.equal(r.win_best, r.win_played);
+  assert.equal(r.lines.best.length, 0);
+});
+
+test("captura al paso y promoción: los hechos reflejan las casillas y piezas reales", () => {
+  const [ep] = buildLine("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2", ["e5d6"], 1);
+  assert.equal(ep.captureSquare, "d5");
+  const [promo] = buildLine("4k3/P7/8/8/8/8/8/4K3 w - - 0 1", ["a7a8q"], 1);
+  assert.match(lessonPrompt(promo.fen,[promo],[],{language:"es"}).user, /gana 8 punto/);
 });

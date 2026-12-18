@@ -25,8 +25,15 @@ func _initialize() -> void:
 			demo.detail = [{"ply": 0, "n": 1, "san": "e4", "fen": fen, "uci": "e2e4", "paras": [], "arrows": [], "verdict": verdict, "label": "antiguo", "badge": "wrong"}]
 			await demo._detail_show(0)
 			var badge: Node3D = demo.view.board._badge
-			var color: Color = demo.BADGES[GameDetail.BADGE[verdict]][1]
 			_ok(demo.title.text.ends_with(Loc.t(GameDetail.LABELS[verdict])), "nombre: " + verdict)
+			# Si falta una evaluación válida, no se puede atribuir una chapa engañosa.
+			# El título usa el color neutro del tema y se elimina cualquier chapa previa.
+			if verdict == "unrated":
+				_ok(GameDetail.BADGE[verdict] == "", "sin valoración: no asignar chapa")
+				_ok(badge == null, "sin valoración: tablero sin chapa")
+				_ok(demo.title.get_theme_color("font_color").is_equal_approx(demo._c("ink")), "sin valoración: color neutro")
+				continue
+			var color: Color = demo.BADGES[GameDetail.BADGE[verdict]][1]
 			_ok(demo.title.get_theme_color("font_color").is_equal_approx(color), "color de texto: " + verdict)
 			_ok(badge != null and (badge.get_child(0) as Sprite3D).modulate.is_equal_approx(color), "color de chapa: " + verdict)
 	print("Fallos: %d" % fallos)

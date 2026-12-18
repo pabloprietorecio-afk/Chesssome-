@@ -73,12 +73,12 @@ export function materialAfter(fen, ucis, player, max = 10) {
     plies.push({ bal: balance(c, player), capture: Boolean(mv.captured) });
   }
   if (!plies.length) return null;
-  // Desde la respuesta del rival en adelante (la jugada sola no cuenta: puede ser el principio de un cambio).
-  for (let i = plies.length - 1; i >= 1; i--) {
-    const nextIsCapture = i + 1 < plies.length && plies[i + 1].capture;
-    if (!nextIsCapture) return { bal: plies[i].bal, plies: plies.length };
-  }
-  return { bal: plies[plies.length - 1].bal, plies: plies.length };
+  // No activar el mínimo de material si la PV se acaba en una captura que puede recapturarse.
+  const last = plies[plies.length - 1];
+  const target = ucis[plies.length - 1].slice(2, 4);
+  const settled = !last.capture || !c.moves({ verbose: true }).some((m) => m.captured && m.to === target);
+  return { bal: last.bal, plies: plies.length, settled };
+
 }
 
 // Nota mínima de una jugada que pierde material sin compensación frente a la mejor línea: el motor confirma la
@@ -100,3 +100,4 @@ export function atLeast(verdict, floor) {
   if (!floor || verdict === "best" || verdict === "brilliant") return verdict;
   return (RANK[floor] ?? 0) > (RANK[verdict] ?? 0) ? floor : verdict;
 }
+

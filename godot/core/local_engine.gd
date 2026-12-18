@@ -297,11 +297,12 @@ static func parse(raw: String, fen: String) -> Dictionary:
 		return {}
 	var sign := -1 if fen.get_slice(" ", 1) == "b" else 1
 	var out := {"type": "bestmove", "move": move, "depth": int(kv.get("depth", "0")), "mate": null, "centipawns": null}
-	if kv.has("mate"):
+	if kv.has("mate") and str(kv["mate"]).is_valid_int() and int(kv["mate"]) != 0:
 		out["mate"] = int(kv["mate"]) * sign
-	elif kv.has("cp"):
+	elif kv.has("cp") and str(kv["cp"]).is_valid_int():
 		out["centipawns"] = int(kv["cp"]) * sign
 	else:
 		return {}
 	out["continuationArr"] = Array(str(kv.get("pv", move)).split(",", false))
-	return out
+	return out if CoachAI.valid_engine(Chess.from_fen(fen), out) else {}
+

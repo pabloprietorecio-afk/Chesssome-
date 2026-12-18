@@ -15,10 +15,10 @@ const EXCELLENT := "excellent"
 const INACCURACY := "inaccuracy"
 const MISTAKE := "mistake"
 const BLUNDER := "blunder"
-const LABELS := {"only": "Única jugada", "best": "La mejor", "excellent": "Excelente", "good": "Buena", "inaccuracy": "Imprecisión", "mistake": "Error", "blunder": "Error grave"}
+const LABELS := {"unrated": "Sin análisis", "only": "Única jugada", "best": "La mejor", "excellent": "Excelente", "good": "Buena", "inaccuracy": "Imprecisión", "mistake": "Error", "blunder": "Error grave"}
 ## Chapa de anotación en el tablero (las de demo.gd: best «!», good e only con icono, dubious «?!», wrong «?»,
 ## blunder «??»).
-const BADGE := {"only": "only", "best": "best", "excellent": "excellent", "good": "good", "inaccuracy": "dubious", "mistake": "wrong", "blunder": "blunder"}
+const BADGE := {"unrated": "", "only": "only", "best": "best", "excellent": "excellent", "good": "good", "inaccuracy": "dubious", "mistake": "wrong", "blunder": "blunder"}
 const NEAR_MATE := Bot.MATE - 300
 
 
@@ -61,21 +61,19 @@ static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: f
 		return _finish(e)
 	var a := pre if not pre.is_empty() else (bot.analyse(pos, m, 4, seconds) if bot != null else {})
 	if a.is_empty() or int(a.get("depth", 0)) == 0:
-		e["verdict"] = GOOD
+		e["verdict"] = "unrated"
 		e["paras"] = _texts(MoveWhy.move_paras(pos, m, color), 2)
-		e["arrows"] = [{"from": from, "to": to, "tone": "good"}]
+		e["arrows"] = [{"from": from, "to": to, "tone": "info"}]
 		return _finish(e)
 	var best := int(a["best"])
 	var bs := int(a["best_score"])
 	var ps := int(a["played_score"])
 	var loss := _clip(bs) - _clip(ps)
 	var verdict := GOOD
-	var missed_mate := bs >= NEAR_MATE and ps < NEAR_MATE
+	var missed_mate := bs >= (Bot.MATE - 3 if a.has("drop") else NEAR_MATE) and ps < NEAR_MATE
 	var allows_mate := ps <= -NEAR_MATE and bs > -NEAR_MATE
 	if a.has("drop"):
-		var v := CoachAI.verdict_for(float(a["drop"]), best == m, allows_mate, missed_mate)
-		if best != m and not allows_mate:
-			v = CoachAI.at_least(v, str(a.get("floor", "")))
+		var v := str(a.get("verdict", CoachAI.verdict_for(float(a["drop"]), best == m, allows_mate, missed_mate)))
 		verdict = {"best": BEST, "excellent": EXCELLENT, "inaccuracy": INACCURACY, "mistake": MISTAKE, "blunder": BLUNDER}.get(v, GOOD)
 	elif best == m or loss <= 30:
 		verdict = BEST if best == m else GOOD
@@ -156,50 +154,19 @@ static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: f
 ## `a` es el análisis de la posición y `b` el de después de la jugada ({} si allí ya no hay jugadas). Además, «drop»
 ## (lo que baja la probabilidad de ganar, en puntos) y «reply» (la mejor respuesta del rival, o −1).
 static func pre_from_engine(pos: Chess, m: int, a: Dictionary, b: Dictionary, elo: float = CoachAI.DEFAULT_ELO) -> Dictionary:
-	var best := pos.find_uci(str(a.get("move", "")))
-	if best < 0:
+	var judgment := CoachAI.local_judge(pos.fen(), Chess.uci(m), a, b, -1, elo)
+	if judgment.is_empty():
 		return {}
+	var best := pos.find_uci(str(judgment["best"]))
 	var sign := 1 if pos.turn == 0 else -1
 	var after := pos.after(m)
 	var bs := _engine_score(a) * sign
-	var ps := 0
-	var reply := -1
-	# Puntos esperados del jugador según su nivel (como chess.com; CoachAI.expected).
-	var player := pos.turn
-	var w_after := CoachAI.expected(0.0, 0, elo)
-	var cp_played := 0.0
-	if b.is_empty():
-		if not after.legal_moves().is_empty():
-			return {}
-		# Mate o ahogado con tu jugada.
-		ps = Bot.MATE if after.in_check() else 0
-		if after.in_check():
-			w_after = 100.0
-			cp_played = 10000.0
-	else:
-		ps = _engine_score(b) * sign
-		reply = after.find_uci(str(b.get("move", "")))
-		w_after = CoachAI.expected_for(b, player, elo)
-		cp_played = CoachAI.cp_for(b, player)
+	var ps := _engine_score(b) * sign if not b.is_empty() else (Bot.MATE if after.is_checkmate() else 0)
 	if best == m:
 		ps = bs
-	var w_before := CoachAI.expected_for(a, player, elo)
-	var drop := w_before - w_after
-	# Red de seguridad del material (como el tutor): la línea jugada acaba con menos material que la mejor.
-	var floor := ""
-	var cp_best := CoachAI.cp_for(a, player)
-	if best != m and absf(cp_best) < 10000.0 and absf(cp_played) < 10000.0:
-		var line: Array = [Chess.uci(m)]
-		if not b.is_empty():
-			line.append_array(CoachAI._chain(str(b["move"]), b.get("continuationArr", [])))
-		var mb := CoachAI.material_after(pos.fen(), CoachAI._chain(str(a["move"]), a.get("continuationArr", [])), player)
-		var mp := CoachAI.material_after(pos.fen(), line, player)
-		if not mb.is_empty() and not mp.is_empty():
-			floor = CoachAI.material_min_verdict(int(mb["bal"]) - int(mp["bal"]), cp_best - cp_played)
-	# La línea de Stockfish con la mejor jugada, para «Ver cómo seguiría»: antes se rehacía con el rival de la app
-	# (una búsqueda de 0,2 s por jugada) y podía enseñar una continuación que Stockfish no da por buena.
+	var reply := after.find_uci(str(b.get("move", ""))) if not b.is_empty() else -1
 	var line := CoachAI._chain(str(a["move"]), a.get("continuationArr", []))
-	return {"best": best, "best_score": bs, "played_score": ps, "depth": maxi(1, int(a.get("depth", 1))), "reply": reply, "drop": maxf(0.0, drop) if best != m else 0.0, "floor": floor, "line": line}
+	return {"best": best, "best_score": bs, "played_score": ps, "depth": maxi(1, int(a.get("depth", 1))), "reply": reply, "drop": judgment["drop"], "verdict": judgment["verdict"], "line": line}
 
 
 ## Puntuación de un análisis de Stockfish desde las blancas, en la escala de Bot (mate = ±(MATE − jugadas)).
@@ -273,3 +240,4 @@ static func counts(detail: Array) -> Dictionary:
 		var v := str(e["verdict"])
 		out[v] = int(out.get(v, 0)) + 1
 	return out
+

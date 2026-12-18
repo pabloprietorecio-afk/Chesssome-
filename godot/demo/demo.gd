@@ -403,6 +403,7 @@ var _coach_prev_win := -1
 var coach_trial_game := 0
 var coach_lesson := {}
 var _coach_local := {}
+var _coach_sf_result := {}
 var _coach_local_uci := ""
 var _coach_remote_wait := false
 const COACH_REMOTE_S := 6.0
@@ -10625,6 +10626,7 @@ func _clear_coach() -> void:
 	coach_retry_line = ""
 	_retry = {}
 	_coach_local = {}
+	_coach_sf_result = {}
 	_coach_remote_wait = false
 	lesson_open = false
 	_coach_badge_sq = -1
@@ -10715,8 +10717,9 @@ func _coach_with_local_sf(fen: String, uci: String, run: int, gen: int) -> void:
 		after.apply(m)
 		if not after.legal_moves().is_empty():
 			b = await local_engine.analyze(after.fen())
-	if run != run_id or gen != _coach_gen:
+	if run != run_id or gen != _coach_gen or mode != "game" or not _coach_remote_wait:
 		return
+	_coach_sf_result = CoachAI.local_judge(fen, uci, a, b, _coach_prev_win, coach.player_elo)
 	coach.judge_remote(fen, uci, run, gen, {} if a.is_empty() else {"A": a, "B": b}, _coach_prev_win)
 
 
@@ -10726,7 +10729,9 @@ func _coach_remote_deadline(gen: int, seconds: float = COACH_REMOTE_S) -> void:
 		return
 	_coach_remote_wait = false
 	coach_debug += " · Stockfish no contestó a tiempo"
-	if not _coach_local.is_empty():
+	if not _coach_sf_result.is_empty():
+		_coach_apply_remote(_coach_sf_result)
+	elif not _coach_local.is_empty():
 		_coach_apply_local()
 
 
@@ -10761,6 +10766,7 @@ func _coach_set_verdict(verdict: String, uci: String) -> void:
 
 ## Valoración del motor local (sin red o sin respuesta del servidor).
 func _coach_apply_local() -> void:
+	_coach_prev_win = -1
 	var e := _coach_local
 	_coach_pending = false
 	coach_waiting = false
@@ -10793,7 +10799,9 @@ func _on_coach_judged(run: int, gen: int, data: Dictionary) -> void:
 	_coach_remote_wait = false
 	if data.is_empty():
 		coach_debug += " · sin Stockfish"
-		if not _coach_local.is_empty():
+		if not _coach_sf_result.is_empty():
+			_coach_apply_remote(_coach_sf_result)
+		elif not _coach_local.is_empty():
 			_coach_apply_local()
 		return
 	_coach_apply_remote(data)
@@ -10820,11 +10828,8 @@ func _coach_apply_remote(data: Dictionary) -> void:
 	_coach_prev_win = int(data.get("win_played", -1))
 	var bad := [GameDetail.INACCURACY, GameDetail.MISTAKE, GameDetail.BLUNDER, "miss"].has(verdict)
 	if bad:
-		var pos := Chess.from_fen(fen)
-		var bm := pos.find_uci(str(data.get("best", "")))
-		coach_note = (Loc.f("La mejor era %s", SanEs.san(pos, bm)) + ".") if bm >= 0 else ""
-		if verdict == "miss" and bm >= 0:
-			coach_note = Loc.f("No pierdes nada, pero el rival te había dejado algo mucho mejor: %s.", SanEs.san(pos, bm))
+		coach_note = CoachAI.explain_judgment(data)
+		coach_full = coach_note
 		# La explicación de la IA se pide solo con «Explícamelo», también con la suscripción (2 dic): antes se
 		# preparaba sola en cada fallo y gastaba cupo y dinero aunque nadie la abriera.
 	else:
@@ -10870,7 +10875,9 @@ func _on_coach_lesson(run: int, gen: int, data: Dictionary) -> void:
 	coach_lesson["summary"] = str(data.get("summary", ""))
 	coach_lesson["advice"] = str(data.get("advice", ""))
 	if str(coach_lesson["summary"]) != "":
-		coach_note = str(coach_lesson["summary"])
+		# La IA complementa la comparación verificada, no la sustituye.
+		var summary := str(coach_lesson["summary"])
+		coach_note = (coach_full + "\n" + summary) if coach_full != "" else summary
 		coach_from_ai = true
 	if lesson_open and not _lesson_steps().is_empty():
 		var now: Dictionary = _lesson_steps()[clampi(lesson_step, 0, _lesson_steps().size() - 1)]

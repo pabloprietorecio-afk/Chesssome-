@@ -79,19 +79,48 @@ const VERDICTS := ["brilliant", "best", "excellent", "good", "inaccuracy", "mist
 
 
 ## La respuesta del tutor tiene la forma esperada: una valoración conocida y la línea de la jugada, paso a paso.
-static func remote_ok(data: Dictionary) -> bool:
+static func remote_ok(data: Dictionary, fen: String = "", uci: String = "") -> bool:
 	if not VERDICTS.has(str(data.get("verdict", ""))) or not (data.get("lines") is Dictionary):
 		return false
 	var lines: Dictionary = data["lines"]
+	var root_fen := fen
 	for key: String in ["played", "best"]:
 		if not (lines.get(key) is Array):
 			return false
-		for step: Variant in lines[key]:
-			if not (step is Dictionary) or str((step as Dictionary).get("uci", "")).length() < 4 or str((step as Dictionary).get("fen", "")) == "":
+		var expected := root_fen
+		for i in (lines[key] as Array).size():
+			var step: Variant = lines[key][i]
+			if not (step is Dictionary):
 				return false
-			var pos := Chess.from_fen(str((step as Dictionary)["fen"]))
-			if pos.find_uci(str((step as Dictionary)["uci"])) < 0:
+			var step_fen := str(step.get("fen", ""))
+			var step_uci := str(step.get("uci", ""))
+			# No aceptar FEN arbitrarios: todos los pasos se encadenan desde la posición solicitada.
+			if step_fen == "" or step_uci.length() < 4:
 				return false
+			if expected == "":
+				expected = step_fen
+				root_fen = expected
+			var pos := Chess.from_fen(expected)
+			# chess.js omite la casilla de captura al paso cuando no hay captura legal.
+			var actual_parts := step_fen.split(" ", false)
+			var expected_parts := pos.fen().split(" ", false)
+			if actual_parts.size() != 6 or actual_parts[0] != expected_parts[0] or actual_parts[1] != expected_parts[1] or actual_parts[2] != expected_parts[2] or actual_parts[4] != expected_parts[4] or actual_parts[5] != expected_parts[5]:
+				return false
+			if actual_parts[3] != expected_parts[3]:
+				for legal: int in pos.legal_moves():
+					if (legal >> 15) == Chess.F_EN_PASSANT:
+						return false
+				if actual_parts[3] != "-":
+					return false
+			if i == 0 and key == "played" and uci != "" and step_uci != uci:
+				return false
+			if i == 0 and key == "best" and step_uci != str(data.get("best", "")):
+				return false
+			var m := pos.find_uci(step_uci)
+			if m < 0:
+				return false
+			pos.apply(m)
+			expected = pos.fen()
 	return not (lines["played"] as Array).is_empty()
 
 
@@ -435,9 +464,9 @@ func judge_remote(fen: String, uci: String, run: int, gen: int, engine: Dictiona
 		if not engine.is_empty():
 			payload["engine"] = engine
 		data = await _post(url, payload, float(cfg.get("tutor_timeout_s", 7)))
-	if not remote_ok(data) and not engine.is_empty():
+	if not remote_ok(data, fen, uci) and not engine.is_empty():
 		data = local_judge(fen, uci, engine.get("A", {}), engine.get("B", {}), prev, player_elo)
-	judged.emit(run, gen, data if remote_ok(data) else {})
+	judged.emit(run, gen, data if remote_ok(data, fen, uci) else {})
 
 
 # ---------------------------------------------------------------- valoración con el Stockfish del móvil
@@ -540,11 +569,15 @@ static func material_after(fen: String, ucis: Array, player: int, max_plies: int
 		plies.append({"bal": _balance(pos, player), "capture": capture})
 	if plies.is_empty():
 		return {}
-	for i in range(plies.size() - 1, 0, -1):
-		var next_capture := i + 1 < plies.size() and bool(plies[i + 1]["capture"])
-		if not next_capture:
-			return {"bal": int(plies[i]["bal"]), "plies": plies.size()}
-	return {"bal": int(plies[-1]["bal"]), "plies": plies.size()}
+	var last: Dictionary = plies[-1]
+	var settled := true
+	if bool(last["capture"]):
+		var target := Chess.sq_index(str(ucis[plies.size() - 1]).substr(2, 2))
+		for reply: int in pos.legal_moves():
+			if Chess.move_to(reply) == target and pos.b[target] != 0:
+				settled = false
+				break
+	return {"bal": int(last["bal"]), "plies": plies.size(), "settled": settled}
 
 
 ## Nota mínima por material perdido sin compensación (el motor confirma al menos 1,5 peones): dos peones o más,
@@ -581,23 +614,72 @@ static func verdict_for(drop: float, is_best: bool, allows_mate: bool, missed_ma
 	return "good" if drop >= 2.0 else "excellent"
 
 
+# Tablas comprobables con la posición (la repetición requiere el historial de la partida).
+static func terminal_draw(pos: Chess) -> bool:
+	if pos.is_stalemate() or pos.half >= 100:
+		return true
+	var minors := 0
+	var bishop_color := -1
+	var bishops_only := true
+	for sq in 64:
+		var piece := Chess.type_of(pos.b[sq])
+		if piece == 0 or piece == Chess.KING:
+			continue
+		if piece != Chess.BISHOP and piece != Chess.KNIGHT:
+			return false
+		minors += 1
+		if piece == Chess.KNIGHT:
+			bishops_only = false
+		else:
+			var shade := (sq % 8 + (sq >> 3)) % 2
+			if bishop_color >= 0 and shade != bishop_color:
+				bishops_only = false
+			bishop_color = shade
+	return minors <= 1 or bishops_only
+
+
 ## La valoración entera en el móvil, con la misma forma que la del servidor (sin «brillante» ni las flechas de
 ## amenazas: esas las pone el servidor cuando hay conexión).
+# Un score ausente nunca equivale a una posición igualada y una PV no empieza en otra jugada.
+static func valid_engine(pos: Chess, e: Dictionary) -> bool:
+	if pos.find_uci(str(e.get("move", ""))) < 0:
+		return false
+	var mate: Variant = e.get("mate")
+	var cp: Variant = e.get("centipawns")
+	var has_mate := (mate is int or mate is float) and is_finite(float(mate)) and float(mate) != 0.0
+	var has_cp := (cp is int or cp is float) and is_finite(float(cp))
+	if not has_mate and not has_cp:
+		return false
+	var pv: Variant = e.get("continuationArr", [])
+	return pv is Array and (pv.is_empty() or str(pv[0]) == str(e["move"]))
+
+
 static func local_judge(fen: String, uci: String, a: Dictionary, b: Dictionary, prev: int = -1, elo: float = DEFAULT_ELO) -> Dictionary:
 	var pos := Chess.from_fen(fen)
 	var m := pos.find_uci(uci)
-	if m < 0 or str(a.get("move", "")).length() < 4:
+	if m < 0 or not valid_engine(pos, a):
 		return {}
 	var player := pos.turn
 	var after := Chess.from_fen(fen)
 	after.apply(m)
 	var mate_now := after.is_checkmate()
+	var draw_now := not mate_now and terminal_draw(after)
+	if not mate_now and not draw_now and not valid_engine(after, b):
+		return {}
+	if mate_now or draw_now:
+		b = {}
 	var mine := func(e: Dictionary) -> float: return expected_for(e, player, elo)
 	var i_mate := func(e: Dictionary) -> bool: return not e.is_empty() and e.get("mate") != null and (int(e["mate"]) > 0) == (player == 0)
 	var they_mate := func(e: Dictionary) -> bool: return not e.is_empty() and e.get("mate") != null and (int(e["mate"]) > 0) != (player == 0)
 	var win_best: float = mine.call(a)
 	var win_played: float = 100.0 if mate_now else (mine.call(b) if not b.is_empty() else 50.0)
 	var is_best := uci == str(a["move"]) or mate_now
+	if mate_now:
+		win_best = 100.0
+	elif is_best and draw_now:
+		win_best = 50.0
+	if is_best:
+		win_played = win_best
 	var drop := 0.0 if is_best else maxf(0.0, win_best - win_played)
 	var allows: bool = they_mate.call(b) and not they_mate.call(a)
 	var missed: bool = i_mate.call(a) and absi(int(a["mate"])) <= 3 and not i_mate.call(b) and not mate_now
@@ -611,7 +693,7 @@ static func local_judge(fen: String, uci: String, a: Dictionary, b: Dictionary, 
 	var mat_best := material_after(fen, _chain(str(a["move"]), a.get("continuationArr", [])), player)
 	var mat_played := material_after(fen, played_line, player)
 	var loss := int(mat_best["bal"]) - int(mat_played["bal"]) if not mat_best.is_empty() and not mat_played.is_empty() else 0
-	if not is_best and not allows and absf(cp_best) < 10000.0 and absf(cp_played) < 10000.0:
+	if not is_best and not allows and not b.is_empty() and bool(mat_best.get("settled", false)) and bool(mat_played.get("settled", false)) and absf(cp_best) < 10000.0 and absf(cp_played) < 10000.0:
 		verdict = at_least(verdict, material_min_verdict(loss, cp_best - cp_played))
 	# Oportunidad perdida: el rival le había regalado algo (10 puntos o más) y no queda peor que antes de su jugada
 	# (como en el servidor).
@@ -624,16 +706,42 @@ static func local_judge(fen: String, uci: String, a: Dictionary, b: Dictionary, 
 	var best: Array = [] if is_best else _chain(str(a["move"]), a.get("continuationArr", []))
 	return {
 		"verdict": verdict, "drop": snappedf(drop, 0.1), "win_best": roundi(win_best), "win_played": roundi(win_played),
-		"best": str(a["move"]), "player": "w" if player == 0 else "b", "depth": int(a.get("depth", 0)), "local": true, "material": loss,
+		"best": uci if mate_now else str(a["move"]), "player": "w" if player == 0 else "b", "depth": int(a.get("depth", 0)), "local": true, "material": loss,
 		"lines": {"played": _line(fen, played, player, "played", bad), "best": _line(fen, best, player, "best", bad)},
 	}
+
+
+## Explicación inmediata que no depende de la IA: respuesta del rival y motivo de la alternativa.
+static func explain_judgment(data: Dictionary) -> String:
+	var lines: Dictionary = data.get("lines", {})
+	var played: Array = lines.get("played", [])
+	if played.is_empty():
+		return ""
+	var root := Chess.from_fen(str(played[0]["fen"]))
+	var bm := root.find_uci(str(data.get("best", "")))
+	var parts: Array[String] = []
+	if played.size() > 1 and str(data.get("verdict", "")) != "miss":
+		var pos := Chess.from_fen(str(played[1]["fen"]))
+		var reply := pos.find_uci(str(played[1]["uci"]))
+		if reply >= 0:
+			var pm := root.find_uci(str(played[0]["uci"]))
+			var target := Chess.move_to(reply)
+			if pm >= 0 and target != Chess.move_to(pm) and MoveWhy.attacks_from(root, Chess.move_from(pm)).has(target) and not MoveWhy.attacks_from(pos, Chess.move_to(pm)).has(target):
+				parts.append(Loc.f("Al mover desde %s, esa pieza deja de controlar %s.", [Chess.sq_name(Chess.move_from(pm)), Chess.sq_name(target)]))
+			var tag := MoveWhy.short_tag(pos, reply)
+			parts.append(Loc.f("Permite %s%s.", [SanEs.san(pos, reply), (": " + tag) if tag != "" else ""]))
+	if bm >= 0:
+		var tag := MoveWhy.short_tag(root, bm)
+		var better := Loc.f("La mejor era %s", SanEs.san(root, bm))
+		parts.append(better + (": " + tag if tag != "" else "") + ".")
+	return " ".join(parts)
 
 
 static func _chain(first: String, rest: Variant) -> Array:
 	var r: Array = rest if rest is Array else []
 	if not r.is_empty() and str(r[0]) == first:
 		return r.duplicate()
-	return [first] + r
+	return [first]
 
 
 ## Pasos de una línea (hasta 4 jugadas legales) con su posición de antes y la flecha de la jugada.
@@ -760,3 +868,4 @@ func assist_remote(text: String, state: Dictionary, language: String, gen: int) 
 		assisted.emit(gen, {"_error": int(data.get("_error", 502)), "_motivo": str(data.get("_motivo",""))})
 		return
 	assisted.emit(gen, data)
+

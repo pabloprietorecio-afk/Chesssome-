@@ -1,4 +1,6 @@
 {
+  "Al mover desde %s, esa pieza deja de controlar %s.": "Ao sair de %s, essa peça deixa de controlar %s.",
+  "Sin análisis": "Sem análise",
 "Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.": "Comece pela jogada do adversário. Veja a ideia no tabuleiro sem revelar a solução.",
 "Gráficos completos": "Gráficos completos",
 "Tu móvil parece de gama baja: con las piezas en 3D la partida puede ir lenta. Puedes probarlo y volver al tablero simple en Opciones cuando quieras.": "O teu telemóvel parece ser de gama baixa: com as peças 3D a partida pode ficar lenta. Podes experimentar e voltar ao tabuleiro simples nas Opções quando quiseres.",
