@@ -250,6 +250,10 @@ var game_bot: Bot
 ## Partida online (core/online.gd): el cliente de Firebase, si se está buscando rival, y el aviso de la pantalla.
 var online: Online
 var online_busy := false
+var _wait_ad_foreground := true
+var _wait_ad_pad: MarginContainer = null
+var _wait_ad_base_top := 0
+var _wait_ad_show_gen := -1
 ## Cuándo empezó la búsqueda de rival (Time.get_ticks_msec), para el reloj de espera.
 var online_wait_ms := 0
 ## Enseñar la foto propia al rival (solo si el icono es una foto). Desactivado salvo que se elija.
@@ -1380,7 +1384,11 @@ func _boot_log() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_wait_ad_foreground = false
+		ads.update_waiting_banner(-1, Vector2i.ZERO)
 		_aviso_refresh()
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_wait_ad_foreground = true
 	# El botón «atrás» de Android (y Esc en el PC, ver _unhandled_key_input) cierra lo que haya abierto encima.
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_go_back()
@@ -7402,7 +7410,12 @@ func _open_online() -> void:
 	if sheet_kind != "":
 		_close_options()
 	var scroll := progress_scroll.scroll_vertical if progress_kind == "online" and progress_scroll != null and is_instance_valid(progress_scroll) else 0
+	var ad_extra := _wait_ad_pad.get_theme_constant("margin_top") - _wait_ad_base_top if is_instance_valid(_wait_ad_pad) else 0
 	var page := _page("online")
+	if online_busy:
+		_wait_ad_pad = page["layout"]
+		_wait_ad_base_top = _wait_ad_pad.get_theme_constant("margin_top")
+		_waiting_ad_top(ad_extra)
 	var body: VBoxContainer = page["body"]
 	var footer: VBoxContainer = page["footer"]
 	body.add_child(_spacer(10.0, true))
@@ -8054,6 +8067,50 @@ func _unblock(id: String) -> void:
 		_open_blocked()
 
 
+func _waiting_ad_blocked() -> bool:
+	return kids or not _wait_ad_foreground or sheet_kind != "" or is_instance_valid(confirm_node) \
+		or Premium.full_game() or Premium.tutor()
+
+
+func _sync_waiting_banner() -> void:
+	if not is_instance_valid(_wait_ad_pad):
+		return
+	var visible_wait := online_busy and progress_kind == "online" and is_instance_valid(progress) and progress.visible
+	var phase := online.phase if online != null else "idle"
+	var canvas := get_viewport_rect().size
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	var shape := Ads.waiting_banner_shape(canvas)
+	if not Ads.waiting_banner_due(Time.get_ticks_msec() - online_wait_ms, phase, visible_wait, _waiting_ad_blocked()) \
+		or shape == 0 or win.y <= 0 or safe.size.x <= 0 or not ads.waiting_banner_supported():
+		ads.update_waiting_banner(-1, Vector2i.ZERO)
+		_waiting_ad_top(0)
+		return
+	var px_scale := float(win.y) / canvas.y
+	var budget := Vector2i(safe.size.x - roundi(32.0 * px_scale), floori(minf(win.y * 0.34, canvas.y * 0.34 * px_scale)))
+	var height_px := ads.update_waiting_banner(_wait_gen, budget, shape == 2)
+	_waiting_ad_top(ceili(float(height_px) / px_scale) + 32 if height_px > 0 else 0)
+	if height_px > 0:
+		# En el fotograma siguiente el margen ya está dispuesto. Cancelar o emparejar invalida la vista.
+		var gen := _wait_gen
+		if _wait_ad_show_gen != gen:
+			_wait_ad_show_gen = gen
+			_show_wait_ad_after_layout(gen)
+
+
+func _waiting_ad_top(extra: int) -> void:
+	if is_instance_valid(_wait_ad_pad) and _wait_ad_pad.get_theme_constant("margin_top") != _wait_ad_base_top + extra:
+		_wait_ad_pad.add_theme_constant_override("margin_top", _wait_ad_base_top + extra)
+
+
+func _show_wait_ad_after_layout(gen: int) -> void:
+	await get_tree().process_frame
+	if gen == _wait_gen and online_busy and progress_kind == "online" and online != null \
+		and online.phase in ["searching", "waiting"] and not _waiting_ad_blocked() \
+		and is_instance_valid(_wait_ad_pad) and _wait_ad_pad.get_theme_constant("margin_top") > _wait_ad_base_top:
+		ads.show_waiting_banner(gen)
+
+
 func _online_search(space: String = "", target: String = "") -> void:
 	if space != "":
 		online_space = space
@@ -8086,6 +8143,7 @@ func _set_online_war(i: int) -> void:
 
 
 func _close_online() -> void:
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	online.leave()
 	online_busy = false
 	online_bot_offer = false
@@ -8096,6 +8154,7 @@ func _close_online() -> void:
 
 ## Me he unido a una partida: si quien esperaba tarda en volver a la app (la tenía minimizada), se dice.
 func _online_matched() -> void:
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	await get_tree().create_timer(1.5).timeout
 	if online.phase == "joining" and online_busy and progress_kind == "online":
 		var who := str(online.rival.get("nombre", ""))
@@ -8110,6 +8169,7 @@ func _online_retry() -> void:
 
 
 func _online_started(color: int) -> void:
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	_ping_at = -1
 	online_busy = false
 	online_note = ""
@@ -9917,6 +9977,7 @@ func _process(delta: float) -> void:
 		_blocked_bot_ms = 0.0
 	_alert_tick()
 	ads.tick(delta, kids)
+	_sync_waiting_banner()
 	_sync_keep_screen(delta)
 	if not film.is_empty():
 		_film_tick()
@@ -10141,6 +10202,7 @@ func _bot_offer_block() -> VBoxContainer:
 
 
 func _play_wait_bot() -> void:
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	var space := online_space
 	online.leave()
 	online_busy = false
@@ -10605,6 +10667,7 @@ func _campeonato_after_game() -> void:
 # ---------------------------------------------------------------- profesor IA (premium)
 
 func _exit_tree() -> void:
+	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	for t: Thread in _coach_threads:
 		if t.is_started():
 			t.wait_to_finish()
@@ -15728,7 +15791,7 @@ func _close_gate() -> void:
 ## Página a pantalla completa con fondo pastel: arriba una zona que se desplaza y abajo un pie fijo.
 ## Devuelve {"body": VBoxContainer, "footer": VBoxContainer}.
 func _page(kind: String) -> Dictionary:
-	_close_progress()
+	_close_progress(kind == "online" and online_busy)
 	if sheet_kind != "":
 		_close_options()
 	progress_kind = kind
@@ -15775,10 +15838,13 @@ func _page(kind: String) -> Dictionary:
 	footer.add_theme_constant_override("separation", 14)
 	column.add_child(footer)
 	_place_tip()
-	return {"body": body, "footer": footer}
+	return {"body": body, "footer": footer, "layout": pad}
 
 
-func _close_progress() -> void:
+func _close_progress(keep_wait_ad := false) -> void:
+	if not keep_wait_ad and is_instance_valid(_wait_ad_pad):
+		ads.update_waiting_banner(-1, Vector2i.ZERO)
+	_wait_ad_pad = null
 	if progress != null and is_instance_valid(progress):
 		progress.visible = false
 		progress.queue_free()

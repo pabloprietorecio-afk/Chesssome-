@@ -18,10 +18,85 @@ var _can_request := false
 var _slots := {}
 var _reward_showing := false
 var _interstitial_showing := false
+var _waiting_unit := ""
+var _waiting_view: AdView = null
+var _waiting_attempted := -1
+var _waiting_size := Vector2i.ZERO
+var _waiting_ready := false
+var _waiting_shown := false
+var _waiting_is_rectangle := false
+
+
+func waiting_banner_supported() -> bool:
+	return _waiting_unit != "" and Engine.has_singleton("PoingGodotAdMobAdView") and _can_request and not _privacy_open
+
+
+func update_waiting_banner(search_id: int, budget_px: Vector2i, tall: bool) -> int:
+	if search_id < 0 or budget_px.x <= 0 or budget_px.y <= 0 or not waiting_banner_supported() or _reward_showing or _interstitial_showing:
+		_clear_waiting_banner()
+		return 0
+	if _waiting_view != null:
+		if search_id != _waiting_attempted or (not tall and _waiting_is_rectangle) or not Ads.waiting_banner_fits(_waiting_size, budget_px):
+			_clear_waiting_banner()
+		else:
+			return _waiting_size.y if _waiting_ready else 0
+	# Solo una petición por búsqueda, y nunca esperar a que el anuncio esté listo.
+	if _waiting_attempted == search_id:
+		return 0
+	_waiting_attempted = search_id
+	var sizes: Array[AdSize] = [AdSize.MEDIUM_RECTANGLE, AdSize.LARGE_BANNER] if tall else [AdSize.LARGE_BANNER]
+	for size_choice: AdSize in sizes:
+		var view := AdView.new(_waiting_unit, size_choice, AdPosition.TOP)
+		view.hide()
+		var actual := Vector2i(view.get_width_in_pixels(), view.get_height_in_pixels())
+		if not Ads.waiting_banner_fits(actual, budget_px):
+			view.destroy()
+			continue
+		_waiting_size = actual
+		_waiting_is_rectangle = size_choice == AdSize.MEDIUM_RECTANGLE
+		_waiting_view = view
+		view.ad_listener.on_ad_loaded = _waiting_loaded.bind(search_id)
+		view.ad_listener.on_ad_failed_to_load = _waiting_failed.bind(search_id)
+		view.load_ad(AdRequest.new())
+		break
+	return 0
+
+
+func _waiting_loaded(search_id: int) -> void:
+	if _waiting_view != null and search_id == _waiting_attempted:
+		# La app coloca primero el margen; el callback nunca muestra un anuncio por su cuenta.
+		_waiting_ready = waiting_banner_supported()
+
+
+func show_waiting_banner(search_id: int) -> void:
+	if _waiting_view != null and _waiting_ready and not _waiting_shown and search_id == _waiting_attempted and waiting_banner_supported():
+		_waiting_shown = true
+		_waiting_view.show()
+
+
+func _waiting_failed(_error: LoadAdError, search_id: int) -> void:
+	if search_id == _waiting_attempted:
+		_clear_waiting_banner()
+
+
+func _clear_waiting_banner() -> void:
+	_waiting_ready = false
+	_waiting_shown = false
+	_waiting_is_rectangle = false
+	_waiting_size = Vector2i.ZERO
+	if _waiting_view != null:
+		var old := _waiting_view
+		_waiting_view = null
+		old.hide()
+		old.destroy()
 
 
 func start(cfg: Dictionary) -> void:
 	_unit = str(cfg.get("interstitial", ""))
+	_waiting_unit = str(cfg.get("waiting_banner", ""))
+	if OS.is_debug_build():
+		# Bloque oficial de prueba de Google. No usar anuncios reales en pruebas.
+		_waiting_unit = "ca-app-pub-3940256099942544/6300978111"
 	if OS.is_debug_build():
 		_unit = "ca-app-pub-3940256099942544/1033173712"
 	for placement: String in ["rewarded", "rewarded_tutor"]:
@@ -237,6 +312,7 @@ func show_privacy() -> void:
 		return
 	_can_request = false
 	_privacy_open = true
+	_clear_waiting_banner()
 	_generation += 1
 	_loading = false
 	if _ad != null:

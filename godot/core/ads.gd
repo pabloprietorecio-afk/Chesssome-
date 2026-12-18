@@ -22,6 +22,37 @@ var shown := 0
 var _bridge: RefCounted = null
 var _started := false
 var _next_check := 0.0
+const WAIT_BANNER_DELAY_MS := 8000
+
+
+static func waiting_banner_due(wait_ms: int, phase: String, on_wait_screen: bool, blocked: bool) -> bool:
+	return on_wait_screen and not blocked and wait_ms >= WAIT_BANNER_DELAY_MS and phase in ["searching", "waiting"]
+
+
+func waiting_banner_supported() -> bool:
+	return _bridge != null and bool(_bridge.call("waiting_banner_supported"))
+
+
+## Devolver el alto solo tras una carga correcta, antes de mostrar la vista nativa.
+func update_waiting_banner(search_id: int, budget_px: Vector2i, tall := false) -> int:
+	if _bridge != null:
+		return int(_bridge.call("update_waiting_banner", search_id, budget_px, tall))
+	return 0
+
+
+func show_waiting_banner(search_id: int) -> void:
+	if _bridge != null:
+		_bridge.call("show_waiting_banner", search_id)
+
+
+static func waiting_banner_shape(canvas: Vector2) -> int:
+	if canvas.x <= 0.0 or canvas.y < canvas.x * 1.55:
+		return 0
+	return 2 if canvas.y >= canvas.x * 1.95 else 1
+
+
+static func waiting_banner_fits(ad: Vector2i, space: Vector2i) -> bool:
+	return ad.x > 0 and ad.y > 0 and ad.x <= space.x and ad.y <= space.y
 
 
 ## ¿Toca enseñar un anuncio ahora? `blocked`: algo lo impide (Kids, online, cine, anuncio ya en pantalla…).
