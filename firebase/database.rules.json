@@ -53,8 +53,19 @@
           ".write": "auth != null && !data.exists() && newData.val() === now",
           ".validate": "newData.parent().child('rival').val() === auth.uid"
         },
+        "confirmacion": {
+          ".write": "auth != null && !data.exists() && newData.val() === true && !data.parent().child('creador').exists() && newData.parent().child('creador').val() === auth.uid"
+        },
+        "confirmarRival": {
+          ".write": "auth != null && !data.exists() && newData.val() === true && data.parent().child('confirmacion').val() === true && !data.parent().child('rival').exists() && newData.parent().child('rival').val() === auth.uid && newData.parent().child('unidoEn').val() === now"
+        },
+        "confirmados": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.val() === true && data.parent().parent().child('confirmarRival').val() === true && !data.parent().parent().child('listo').exists() && (data.parent().parent().child('creador').val() === auth.uid || data.parent().parent().child('rival').val() === auth.uid) && data.parent().parent().child('unidoEn').isNumber() && now <= data.parent().parent().child('unidoEn').val() + 30000"
+          }
+        },
         "listo": {
-          ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('creador').val() === auth.uid && root.child('partidas').child($id).child('rival').exists()",
+          ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('creador').val() === auth.uid && root.child('partidas').child($id).child('rival').exists() && (data.parent().child('confirmarRival').val() !== true || (data.parent().child('confirmados').child(auth.uid).val() === true && data.parent().child('confirmados').child(data.parent().child('rival').val()).val() === true && now <= data.parent().child('unidoEn').val() + 35000))",
           ".validate": "newData.val() === now"
         },
         "jugadas": {

@@ -41,6 +41,13 @@ Ver `android_espera/LEEME.md`. Mientras esperas, un aviso fijo «Esperando rival
 viva tu partida en espera; si entra alguien con la app minimizada, aviso «¡Rival encontrado!». Quien entra espera como
 mucho un minuto a que vuelvas; si no, sigue buscando. Solo en el APK con avisos (compilado con Gradle).
 
+## Volver al menú sin cancelar
+
+- **Volver al menú** conserva una sala ya abierta y su ritmo. La tarjeta del menú vuelve al contador; **Cancelar búsqueda** elimina la sala. El banner de espera no se muestra en el curso ni en otras pantallas.
+- Al entrar el rival aparece una tarjeta que no cambia de pantalla. Con dos clientes compatibles, ambos tienen 30 s para pulsar **Jugar ahora**. El reloj no arranca hasta que Firebase registra `listo`; los cinco segundos extra son solo para que se propague la confirmación, no para aceptaciones tardías.
+- **Ahora no**, una invitación caducada o una sala cerrada vuelven a poner al jugador en búsqueda sin contabilizar una partida. Con un rival antiguo, entrar por su interfaz cuenta como su aceptación y quien espera fuera de la sala aún tiene que pulsar **Jugar ahora**. El flujo anterior se mantiene al entrar en una sala creada por un cliente antiguo.
+- La doble confirmación requiere desplegar las reglas de Realtime Database de esta revisión. Hasta entonces, el cliente no bloquea la conexión si el servidor solo admite el protocolo anterior. Verificar en dos Android, incluido un cliente antiguo, antes de publicar.
+
 ## Normas, denuncias y bloqueos
 
 - Antes de la primera partida online se aceptan las normas (respeto, nombre, sin ayudas, no hacer perder el tiempo,

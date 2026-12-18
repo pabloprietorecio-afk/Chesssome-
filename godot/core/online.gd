@@ -19,6 +19,7 @@ extends Node
 signal started(color: int)
 ## Me he unido a una partida, pero quien esperaba aún no ha vuelto a la app (rival: su perfil, si ha llegado).
 signal matched
+signal ready_offer
 ## Quien esperaba no volvió a tiempo: sigo buscando en el mismo espacio.
 signal retry
 signal move_received(uci: String)
@@ -65,6 +66,7 @@ const RHYTHM_RE := "^w?(0\\+0|([1-9]|[1-9][0-9]|1[0-7][0-9]|180)\\+([0-9]|[1-5][
 const FLAG_GRACE_MS := 3000.0
 ## Lo que se espera a que vuelva quien esperaba con la app minimizada.
 const JOIN_WAIT_MS := 60000.0
+const READY_MS := 30000.0
 ## Motivos de denuncia (como en las reglas).
 const REPORT_REASONS := ["nombre", "trampas", "abandono", "conducta", "otro"]
 
@@ -98,6 +100,11 @@ var _offset_fine := false
 var _skip := {}
 var _doc_seen := false
 var _listo_sent := false
+# Persiste al reabrir el mismo ritmo; se limpia al cancelar o iniciar una búsqueda nueva.
+var parked := false
+var _ready_writing := false
+var _ready_offered := false
+var _retrying := false
 ## Complemento de Android EsperaOnline (solo en el APK compilado con Gradle): mientras espero, un servicio en primer
 ## plano mantiene viva la partida en espera y avisa si entra alguien con la app minimizada.
 var _bg: Object = null
@@ -520,8 +527,9 @@ func lobby() -> Dictionary:
 ## Busca rival en el espacio `space` (ritmo): se une a una partida que espera o abre la suya. Las señales avisan
 ## del resto.
 func start(space: String = "0+0", target: String = "") -> void:
-	if phase != "idle" and phase != "ended":
+	if _retrying or (phase != "idle" and phase != "ended"):
 		return
+	parked = false
 	_skip = {}
 	await _search(space, target)
 
@@ -534,7 +542,10 @@ func _search(space: String, target: String = "") -> void:
 	inc_ms = float(parts[1]) * 1000.0
 	phase = "searching"
 	var gen := _gen
-	if not await _ensure_session():
+	var session := await _ensure_session()
+	if gen != _gen:
+		return
+	if not session:
 		_fail("No se pudo conectar. Revisa tu conexión a Internet.")
 		return
 	var c := await _candidates("")
@@ -571,6 +582,8 @@ func _reset() -> void:
 	_ended_sent = false
 	_doc_seen = false
 	_listo_sent = false
+	_ready_offered = false
+	_ready_writing = false
 	_role = ""
 	_seen = false
 	_applied = 0
@@ -607,15 +620,30 @@ func _candidates(before: String) -> Dictionary:
 
 
 func _try_join(id: String) -> bool:
-	var r := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"rival": uid, "unidoEn": {".sv": "timestamp"}})
+	var gen := _gen
+	var mine := game_id
+	var reply := await request(HTTPClient.METHOD_GET, "partidas/" + id + "/confirmacion")
+	if gen != _gen or (phase == "waiting" and _ready_offered):
+		return false
+	var fields := {"rival": uid, "unidoEn": {".sv": "timestamp"}}
+	if int(reply["status"]) == 200 and reply["json"] == true:
+		fields["confirmarRival"] = true
+	var r := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, fields)
 	if int(r["status"]) != 200:
-		return false # otro jugador se adelantó, o la partida ya no existe
+		return false
+	if gen != _gen or (phase == "waiting" and (_ready_offered or _listo_sent or parked)) or phase == "playing":
+		_fire(HTTPClient.METHOD_DELETE, "partidas/" + id)
+		return false
 	if r["json"] is Dictionary:
 		_calibrate((r["json"] as Dictionary).get("unidoEn"), float(r["sent"]), float(r["recv"]))
+	_reset()
 	game_id = id
 	_role = "rival"
 	phase = "joining"
 	_listen("partidas/" + id)
+	if mine != "":
+		_fire(HTTPClient.METHOD_DELETE, "espera/" + mine)
+		_fire(HTTPClient.METHOD_DELETE, "partidas/" + mine)
 	_send_profile(id)
 	matched.emit()
 	return true
@@ -659,7 +687,17 @@ func _announce_wait(id: String, gen: int) -> void:
 func _open() -> void:
 	var gen := _gen
 	var id := new_game_id(int(_server_now() / 1000.0), _rng)
-	var a := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"creador": uid, "ritmo": rhythm})
+	var a := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"creador": uid, "ritmo": rhythm, "confirmacion": true})
+	# Durante el despliegue, las reglas anteriores solo permiten la sala clásica.
+	if gen == _gen and int(a["status"]) in [401, 403]:
+		a = await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"creador": uid, "ritmo": rhythm})
+	if gen != _gen:
+		if int(a["status"]) == 200:
+			_fire(HTTPClient.METHOD_DELETE, "partidas/" + id)
+		return
+	if int(a["status"]) != 200:
+		_fail(Loc.f("No se pudo abrir la partida (código %d/%d).", [int(a["status"]), 0]))
+		return
 	var row := {"creador": uid, "latido": {".sv": "timestamp"}, "ritmo": rhythm}
 	# Los que he bloqueado no se unen a mi partida (los 50 últimos). Van como rutas («no/<uid>»): las reglas solo
 	# dejan escribir cada uno por separado; la lista entera de golpe («no»: {…}) daba 401 («código 200/401», 16 nov).
@@ -668,8 +706,11 @@ func _open() -> void:
 	if int(b["status"]) == 200 and b["json"] is Dictionary:
 		_calibrate((b["json"] as Dictionary).get("latido"), float(b["sent"]), float(b["recv"]))
 	if gen != _gen:
+		_fire(HTTPClient.METHOD_DELETE, "espera/" + id)
+		_fire(HTTPClient.METHOD_DELETE, "partidas/" + id)
 		return
-	if int(a["status"]) != 200 or int(b["status"]) != 200:
+	if int(b["status"]) != 200:
+		_fire(HTTPClient.METHOD_DELETE, "partidas/" + id)
 		_fail(Loc.f("No se pudo abrir la partida (código %d/%d).", [int(a["status"]), int(b["status"])]))
 		return
 	game_id = id
@@ -692,13 +733,15 @@ func _process(delta: float) -> void:
 		var since := float((_sse_tree as Dictionary).get("unidoEn", 0))
 		if since > 0.0 and _server_now() - since > JOIN_WAIT_MS:
 			_give_up_join()
-	if phase == "waiting":
+	if _ready_offered and not _listo_sent and ready_seconds() < -5 and phase in ["waiting", "joining"]:
+		_retry_ready()
+	if phase == "waiting" and not _lobby_cleaned:
 		_hb_t += delta
 		_scan_t += delta
 		if _hb_t >= HEARTBEAT and not _hb_busy:
 			_hb_t = 0.0
 			_heartbeat()
-		if _scan_t >= SCAN and not _scan_busy:
+		if _scan_t >= SCAN and not _scan_busy and not parked:
 			_scan_t = 0.0
 			_scan_older()
 	_sse_tick(delta)
@@ -715,9 +758,9 @@ func _bg_start() -> void:
 		"title": Loc.f("Esperando rival · %s", space_label(rhythm)),
 		"text": Loc.t("Te avisamos cuando entre alguien. Puedes salir de la app."),
 		"foundTitle": Loc.t("¡Rival encontrado!"),
-		"foundText": Loc.t("Vuelve a la app en menos de un minuto para empezar la partida."),
+		"foundText": Loc.t("Abre la app para ver la invitación."),
 		# Con el nombre del rival (si tiene): el servicio cambia {nombre} por el suyo.
-		"foundNamed": Loc.f("{nombre} quiere jugar %s contigo. Vuelve en menos de un minuto para empezar.", space_label(rhythm)),
+		"foundNamed": Loc.f("{nombre} quiere jugar %s contigo. Abre la app para ver la invitación.", space_label(rhythm)),
 		"playLabel": Loc.t("Jugar ahora"),
 		"backLabel": Loc.t("Volver"),
 		"stopLabel": Loc.t("Dejar de esperar"),
@@ -747,65 +790,43 @@ func _heartbeat() -> void:
 
 
 ## Si mientras espero otro jugador abrió una partida anterior a la mía, me uno a ella (así no esperamos los dos).
+func can_park() -> bool:
+	return phase == "waiting" and not _ready_offered and not _lobby_cleaned and not _scan_busy
+
+
 func _scan_older() -> void:
 	_scan_busy = true
 	var gen := _gen
-	var mine := game_id
-	var c := await _candidates(mine)
-	if bool(c["ok"]) and gen == _gen and phase == "waiting":
-		var ids: Array = c["ids"]
-		for idv in ids:
-			var id := str(idv)
-			if gen != _gen or phase != "waiting":
+	var c := await _candidates(game_id)
+	if bool(c["ok"]):
+		for id: String in c["ids"]:
+			if gen != _gen or phase != "waiting" or parked or _lobby_cleaned:
 				break
-			var r := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"rival": uid, "unidoEn": {".sv": "timestamp"}})
-			if int(r["status"]) == 200:
-				if r["json"] is Dictionary:
-					_calibrate((r["json"] as Dictionary).get("unidoEn"), float(r["sent"]), float(r["recv"]))
-				_stop_stream()
-				await request(HTTPClient.METHOD_DELETE, "espera/" + mine)
-				await request(HTTPClient.METHOD_DELETE, "partidas/" + mine)
-				game_id = id
-				_role = "rival"
-				_seen = false
-				phase = "joining"
-				_listen("partidas/" + id)
-				_send_profile(id)
-				matched.emit()
+			if await _try_join(id):
 				break
 	_scan_busy = false
 
 
 func _give_up_join() -> void:
+	_retry_ready()
+
+
+func _retry_ready() -> void:
+	if _retrying or phase not in ["waiting", "joining"]:
+		return
+	_retrying = true
 	var id := game_id
+	var owner := _role == "creador"
 	_skip[id] = true
-	_gen += 1
-	_stop_stream()
-	game_id = ""
-	_role = ""
-	_seen = false
-	phase = "idle"
+	_reset()
+	phase = "searching"
+	var gen := _gen
+	if owner:
+		await request(HTTPClient.METHOD_DELETE, "espera/" + id)
 	await request(HTTPClient.METHOD_DELETE, "partidas/" + id)
-	if phase == "idle":
+	_retrying = false
+	if gen == _gen:
 		retry.emit()
-		var keep := _skip.duplicate()
-		_reset()
-		_skip = keep
-		await _search(rhythm)
-
-
-## La partida en la que esperaba ha desaparecido (el que entró se cansó de esperar): abro otra en el mismo espacio.
-func _reopen() -> void:
-	var old := game_id
-	_gen += 1
-	_stop_stream()
-	game_id = ""
-	phase = "idle"
-	await request(HTTPClient.METHOD_DELETE, "espera/" + old)
-	if phase == "idle":
-		var keep := _skip.duplicate()
-		_reset()
-		_skip = keep
 		await _search(rhythm)
 
 
@@ -826,7 +847,7 @@ func _on_tree() -> void:
 				ended.emit("abandoned", my_color)
 			_stop_stream()
 		elif _doc_seen and phase == "waiting":
-			_reopen()
+			_retry_ready()
 		elif _doc_seen and phase == "joining":
 			_give_up_join()
 		return
@@ -842,12 +863,23 @@ func _on_tree() -> void:
 	_check_extras(doc)
 	if not (doc as Dictionary).has("listo"):
 		# Ha entrado el rival: si soy quien esperaba, aviso de que estoy (empieza la partida); si entré yo, espero.
-		if _role == "creador" and not _listo_sent:
+		var mutual: bool = doc.get("confirmarRival", false) == true
+		if mutual or (_role == "creador" and parked):
+			if not _ready_offered:
+				_ready_offered = true
+				ready_offer.emit()
+			var rival_ok := bool(doc.get("confirmados", {}).get(str(doc.get("rival", "")), false))
+			if _role == "creador" and mutual and not _listo_sent and ready_seconds() > -5 and ready_accepted() and rival_ok:
+				_listo_sent = true
+				_send_listo()
+		elif _role == "creador" and not _listo_sent:
 			_listo_sent = true
 			_send_listo()
 		return
 	if phase == "searching" or phase == "waiting" or phase == "joining":
 		phase = "playing"
+		parked = false
+		_ready_offered = false
 		_applied = 0
 		started.emit(color)
 	if phase != "playing":
@@ -870,14 +902,59 @@ func _on_tree() -> void:
 	_track_turn()
 
 
+func has_ready_offer() -> bool:
+	return _ready_offered
+
+
+func ready_starting() -> bool:
+	return _listo_sent
+
+
+func ready_seconds() -> int:
+	if not _ready_offered or not (_sse_tree is Dictionary):
+		return 0
+	return ceili((float(_sse_tree.get("unidoEn", 0)) + READY_MS - _server_now()) / 1000.0)
+
+
+func ready_accepted() -> bool:
+	return _sse_tree is Dictionary and bool(_sse_tree.get("confirmados", {}).get(uid, false))
+
+
+func ready_writing() -> bool:
+	return _ready_writing
+
+
+func accept_ready() -> void:
+	if not _ready_offered or ready_seconds() <= 0 or _ready_writing or ready_accepted():
+		return
+	if not bool(_sse_tree.get("confirmarRival", false)):
+		# Un rival con app anterior ya aceptó al entrar explícitamente en la sala.
+		if _role == "creador" and not _listo_sent:
+			_listo_sent = true
+			_send_listo()
+		return
+	_ready_writing = true
+	var gen := _gen
+	await request(HTTPClient.METHOD_PUT, "partidas/%s/confirmados/%s" % [game_id, uid], true)
+	if gen == _gen:
+		_ready_writing = false
+
+
+func decline_ready() -> void:
+	if _ready_offered and not ready_accepted() and not _ready_writing and not _listo_sent:
+		_retry_ready()
+
+
 func _send_listo() -> void:
 	var id := game_id
 	var r := await request(HTTPClient.METHOD_PUT, "partidas/%s/listo" % id, {".sv": "timestamp"})
 	if int(r["status"]) == 200:
 		_calibrate(r["json"], float(r["sent"]), float(r["recv"]))
 	elif id == game_id and phase == "waiting":
-		# El que entró ya se había ido: a esperar otra vez.
-		_reopen()
+		if _ready_offered:
+			_listo_sent = false
+		else:
+			_retry_ready()
 
 
 ## Reloj: pulsaciones nuevas y quién se ha pasado de tiempo (al pulsar tarde, o apuntado en «fin»).
@@ -1107,6 +1184,8 @@ func finish() -> void:
 
 ## Rendirse o salir: la partida se borra y el rival se entera.
 func leave() -> void:
+	parked = false
+	_ready_offered = false
 	if phase == "idle":
 		return
 	var id := game_id
@@ -1116,7 +1195,7 @@ func leave() -> void:
 	_stop_stream()
 	phase = "idle"
 	game_id = ""
-	if id != "" and (was == "waiting" or was == "playing" or was == "ended"):
+	if id != "" and (was in ["waiting", "joining", "playing", "ended"]):
 		if role == "creador":
 			await request(HTTPClient.METHOD_DELETE, "espera/" + id)
 		await request(HTTPClient.METHOD_DELETE, "partidas/" + id)

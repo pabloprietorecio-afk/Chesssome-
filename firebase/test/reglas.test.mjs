@@ -171,3 +171,46 @@ test('vetados: no pueden abrir ni unirse', async () => {
   await assertFails(update(ref(db('c'), 'partidas/v2'), { rival: 'c', unidoEn: ts() }));
   await assertSucceeds(update(ref(db('b'), 'partidas/v2'), { rival: 'b', unidoEn: ts() }));
 });
+
+test('invitación online: los dos jugadores confirman antes de arrancar el reloj', async () => {
+  await env.clearDatabase();
+  const base = 'partidas/lista';
+  const at = (u, s = '') => ref(db(u), base + (s ? '/' + s : ''));
+  await assertSucceeds(update(at('a'), { creador: 'a', ritmo: '5+3', confirmacion: true }));
+  await assertFails(set(at('b', 'confirmarRival'), true));
+  await assertSucceeds(update(at('b'), { rival: 'b', unidoEn: ts(), confirmarRival: true }));
+  await assertFails(set(at('a', 'listo'), ts()));
+  await assertFails(set(at('a', 'confirmados/b'), true));
+  await assertFails(set(at('c', 'confirmados/c'), true));
+  await assertSucceeds(set(at('a', 'confirmados/a'), true));
+  await assertFails(set(at('a', 'listo'), ts()));
+  await assertSucceeds(set(at('b', 'confirmados/b'), true));
+  await assertFails(set(at('b', 'listo'), ts()));
+  await assertSucceeds(set(at('a', 'listo'), ts()));
+  assert.equal((await get(at('b', 'listo'))).exists(), true);
+});
+
+test('la invitación caducada no se puede aceptar ni iniciar', async () => {
+  const base = 'partidas/caducada';
+  await env.withSecurityRulesDisabled(async (admin) => {
+    await set(ref(admin.database(), base), {
+      creador: 'a', rival: 'b', confirmacion: true, confirmarRival: true,
+      unidoEn: Date.now() - 36000, confirmados: {a: true, b: true},
+    });
+    await set(ref(admin.database(), 'partidas/caducada2'), {
+      creador: 'a', rival: 'b', confirmacion: true, confirmarRival: true,
+      unidoEn: Date.now() - 31000,
+    });
+  });
+  await assertFails(set(ref(db('a'), base + '/listo'), ts()));
+  await assertFails(set(ref(db('b'), 'partidas/caducada2/confirmados/b'), true));
+  await assertSucceeds(remove(ref(db('a'), base)));
+});
+
+test('un rival de versión anterior entra por la ruta anterior sin impedir jugar', async () => {
+  const base = 'partidas/anterior';
+  await assertSucceeds(update(ref(db('a'), base), { creador: 'a', ritmo: '5+3', confirmacion: true }));
+  await assertSucceeds(update(ref(db('b'), base), { rival: 'b', unidoEn: ts() }));
+  await assertSucceeds(set(ref(db('a'), base + '/listo'), ts()));
+  await assertFails(set(ref(db('b'), base + '/confirmarRival'), true));
+});

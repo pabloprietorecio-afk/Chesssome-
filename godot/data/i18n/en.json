@@ -1,4 +1,13 @@
 {
+  "Volver al menú": "Back to menu",
+  "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "We’ll keep looking and let you know when someone joins.",
+  "Cancelar búsqueda": "Cancel search",
+  "Espacio %s · Ver búsqueda": "%s room · View search",
+  "Confirma en %d s": "Accept within %d s",
+  "Esperando al rival · %d s": "Waiting for opponent · %d s",
+  "Espacio %s. Te avisaremos cuando entre alguien.": "%s room. We’ll let you know when someone joins.",
+  "Abre la app para ver la invitación.": "Open the app to view the invitation.",
+  "{nombre} quiere jugar %s contigo. Abre la app para ver la invitación.": "{nombre} wants to play %s with you. Open the app to view the invitation.",
   "Al mover desde %s, esa pieza deja de controlar %s.": "By moving from %s, that piece no longer controls %s.",
   "Sin análisis": "Not analysed",
 "Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.": "Start with your opponent’s move. See the idea on the board without revealing the solution.",

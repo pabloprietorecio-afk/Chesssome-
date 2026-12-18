@@ -57,25 +57,37 @@ func update_waiting_banner(search_id: int, budget_px: Vector2i, tall: bool) -> i
 		_waiting_view = view
 		view.ad_listener.on_ad_loaded = _waiting_loaded.bind(search_id)
 		view.ad_listener.on_ad_failed_to_load = _waiting_failed.bind(search_id)
+		_waiting_debug("request", "%d × %d px" % [actual.x, actual.y])
 		view.load_ad(AdRequest.new())
 		break
+	if _waiting_view == null:
+		_waiting_debug("no layout fit", "%d × %d px available" % [budget_px.x, budget_px.y])
 	return 0
+
+
+## Solo salida local de depuración: sin identificadores, sin mensajes del SDK, sin datos de jugadores.
+func _waiting_debug(event: String, detail := "") -> void:
+	if OS.is_debug_build():
+		print("[ACW wait banner] ", event, " ", detail)
 
 
 func _waiting_loaded(search_id: int) -> void:
 	if _waiting_view != null and search_id == _waiting_attempted:
 		# La app coloca primero el margen; el callback nunca muestra un anuncio por su cuenta.
 		_waiting_ready = waiting_banner_supported()
+		_waiting_debug("loaded" if _waiting_ready else "loaded but blocked")
 
 
 func show_waiting_banner(search_id: int) -> void:
 	if _waiting_view != null and _waiting_ready and not _waiting_shown and search_id == _waiting_attempted and waiting_banner_supported():
 		_waiting_shown = true
 		_waiting_view.show()
+		_waiting_debug("show called")
 
 
-func _waiting_failed(_error: LoadAdError, search_id: int) -> void:
-	if search_id == _waiting_attempted:
+func _waiting_failed(error: LoadAdError, search_id: int) -> void:
+	if _waiting_view != null and search_id == _waiting_attempted:
+		_waiting_debug("load failed", "code %d" % (error.code if error != null else -1))
 		_clear_waiting_banner()
 
 

@@ -1,4 +1,13 @@
 {
+  "Volver al menú": "Voltar ao menu",
+  "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "Continuamos à procura. Avisamos-te quando alguém entrar.",
+  "Cancelar búsqueda": "Cancelar procura",
+  "Espacio %s · Ver búsqueda": "Sala %s · Ver procura",
+  "Confirma en %d s": "Confirma em %d s",
+  "Esperando al rival · %d s": "À espera do adversário · %d s",
+  "Espacio %s. Te avisaremos cuando entre alguien.": "Sala %s. Avisamos-te quando alguém entrar.",
+  "Abre la app para ver la invitación.": "Abre a aplicação para ver o convite.",
+  "{nombre} quiere jugar %s contigo. Abre la app para ver la invitación.": "{nombre} quer jogar %s contigo. Abre a aplicação para ver o convite.",
   "Al mover desde %s, esa pieza deja de controlar %s.": "Ao sair de %s, essa peça deixa de controlar %s.",
   "Sin análisis": "Sem análise",
 "Empieza por la jugada del rival. Puedes ver su idea en el tablero sin descubrir la solución.": "Comece pela jogada do adversário. Veja a ideia no tabuleiro sem revelar a solução.",
