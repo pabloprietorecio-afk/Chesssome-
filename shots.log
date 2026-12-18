@@ -1,0 +1,220 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+libspeechd.so.2: cannot open shared object file: No such file or directory
+Vulkan 1.4.354 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 22.1.2, 256 bits)
+
+SHOTS driver=X11 pantalla=(540, 1200) lienzo=(1080.0, 2400.0)
+SHOT 01_inicio  [24 s]
+TEXTURA arce (1024.0, 1024.0) formato=17 mipmaps=true
+SHOT 01_marmol  [27 s]
+SHOT 01_metal  [31 s]
+SHOT 01_ilustrado  [41 s]
+SHOT 01_madera_con_contorno  [44 s]
+SHOT 02_jaque_y_seleccion  [47 s]
+SHOT 03_flechas  [49 s]
+SHOT 04_cenital  [51 s]
+SHOT 05_girada  [52 s]
+SHOT 06_oscuro  [54 s]
+SHOT 07_negras  [56 s]
+SHOT 08_primer_plano  [58 s]
+SHOT 09_primer_plano_negras  [59 s]
+SHOT 09_primer_plano_marmol  [61 s]
+SHOT 09_primer_plano_metal  [63 s]
+SHOT 10_salto_del_caballo  [68 s]
+SHOT 11_captura  [71 s]
+SHOT 12_enroque  [78 s]
+SHOT 13_promocion  [81 s]
+SHOT 14_mate  [87 s]
+SHOT 15_mate_final  [91 s]
+SHOT 16_arrastre  [94 s]
+SHOT 17_fichas_madera  [100 s]
+SHOT 17_fichas_marmol  [103 s]
+SHOT 17_fichas_metal  [106 s]
+SHOT 17_fichas_ilustrado  [108 s]
+SHOT 17_fichas_jaque_y_seleccion  [110 s]
+SHOT 17_fichas_cenital  [111 s]
+SHOT 17_fichas_negras  [112 s]
+SHOT 18_fichas_de_cerca_madera  [114 s]
+SHOT 18_fichas_de_cerca_marmol  [116 s]
+SHOT 18_fichas_de_cerca_metal  [118 s]
+SHOT 18_fichas_de_cerca_ilustrado  [118 s]
+SHOT 18_fichas_de_cerca_oscuras  [120 s]
+SHOT 19_fichas_mate  [132 s]
+SHOT 19_fichas_mate_final  [137 s]
+SONIDOS avisos=["capture", "slide", "place", "fall"] grabaciones: arrastre=true posar=true captura=true jaque=true caida=true
+SHOT 18_simple_ilustrado  [138 s]
+SHOT 18_simple_madera  [140 s]
+SHOT 18_simple_cenital  [140 s]
+SHOT 19_mundo_reino  [140 s]
+SHOT 19_mundo_safari  [141 s]
+SHOT 19_mundo_espacio  [141 s]
+SHOT 19_mundo_piratas  [142 s]
+SHOT 19_mundo_dino  [142 s]
+SHOT 20_demo  [155 s]
+ICONOS 81 en el atlas, faltan=[] emblema=true
+DEMO pista de gestos visible=true botones=«Pista» «Un paso» «Solución» «Saltar»
+DEMO explicaciones=true puntos=1
+SHOT 20b_demo_fallo  [164 s]
+DEMO fallo=d2e3 titulo=«No es la mejor» fase=2 parcial=true interactivo=true
+DEMO fallo dice: Tu jugada, De3, amenaza mate con Dxe1# y ataca a la dama de e1. | Pero permite Dxe3, que captura tu dama de e3. En pocas jugadas pierdes la dama y un alfil a cambio de la torre. | La mejor era Dxe1#, que es jaque mate.
+SHOT 20c_demo_fallo_variante  [172 s]
+DEMO tras la variante: fase=2 interactivo=true
+SHOT 21_demo_pieza_tocada  [175 s]
+DEMO seleccionada=11 (esperada 11)
+SHOT 22_demo_bien  [176 s]
+DEMO titulo=«¡Resuelto!» paso=2
+SHOT 23_demo_sigue  [184 s]
+DEMO titulo=«¡Resuelto!» paso=2
+SHOT 24_demo_solucion  [202 s]
+DEMO titulo=«Juegan negras» izquierda=«Solución» derecha=«Saltar»
+SHOT 24b_demo_nivel_2  [205 s]
+SHOT 24c_demo_nivel_3  [208 s]
+SHOT 24d_demo_nivel_4  [211 s]
+DEMO nivel=4 flechas=0 alto de la tarjeta=412
+SHOT 24e_demo_nivel_4_final  [212 s]
+SHOT 24g_demo_y_si_juego  [214 s]
+SHOT 24h_demo_y_si_juego_jugada  [221 s]
+DEMO y si juego d2e3: titulo=«No es la mejor» interactivo=true
+SHOT 24i_demo_pregunta_a_una_ia  [224 s]
+DEMO texto para la IA: 901 caracteres, empieza «Estoy aprendiendo ajedrez y tengo una duda sobre esta posici»
+DEMO lichess=https://lichess.org/analysis/6k1/p4pp1/2R2b1p/1P6/P7/3b4/3q1PPP/4Q1K1%20b%20-%20-%200%2037
+SHOT 25_demo_opciones  [227 s]
+SHOT 26_demo_opciones_oscuro  [230 s]
+SHOT 27_demo_oscuro  [231 s]
+SHOT 28_demo_oscuro_picado  [236 s]
+SHOT 29_demo_repetido  [246 s]
+DEMO titulo=«La solución» paso=2 problema=0
+SHOT 30_demo_ampliado  [257 s]
+DEMO ampliado zoom=1.88 desplazamiento=(-0.001215, 0.011288)
+SHOT 31_demo_desplazado  [260 s]
+DEMO desplazado zoom=1.88 desplazamiento=(-1.028388, 0.485368) seleccionada=-1
+SHOT 32_demo_entero_otra_vez  [265 s]
+DEMO entero zoom=1.00 desplazamiento=(0.0, -0.0) picado=false
+SHOT 33_demo_resuelto  [307 s]
+DEMO resuelto: fase=4 titulo=«¡Resuelto!» problema=1
+SHOT 34_demo_resuelto_por_que  [311 s]
+SHOT 35_demo_fichas  [312 s]
+SHOT 36_demo_fichas_problema  [324 s]
+SHOT 37_demo_opciones_fichas  [326 s]
+SHOT 37b_demo_opciones_final  [327 s]
+SHOT 40_demo_pista  [342 s]
+SHOT 41_demo_pista_pieza  [344 s]
+AYUDA pista nivel=2 pieza elegida=58 (esperada 58) fase=1
+SHOT 42_demo_un_paso  [352 s]
+AYUDA un paso: fase=7 titulo=«Este paso: Tc1+» paso 1→2 botones=«Solución» «Seguir»
+SHOT 43_demo_un_paso_por_que  [355 s]
+SHOT 44_demo_tras_el_paso  [366 s]
+AYUDA tras seguir: fase=1 titulo=«Juegan negras» paso=3 interactivo=true
+SHOT 45_demo_giro_fijado  [368 s]
+AYUDA giro fijado=true: tras girar dos dedos 30°, giro=0.0 pista de gestos=true
+SHOT 46_demo_girado_con_dos_dedos  [375 s]
+AYUDA giro libre: tras girar dos dedos 30° a la derecha, giro=24.0 inclinación=64.0 pista de gestos=false
+AYUDA casi derecho al soltar: giro=0.0
+SHOT 47_demo_enderezado  [381 s]
+SHOT 50_experiencia  [383 s]
+SHOT 51_test_problema  [401 s]
+NIVEL test: modo=test fase=1 contador=«Test de nivel · problema 1» botón=«No lo sé» problema=4dmtJ dificultad=1143
+SHOT 52_test_fallo  [416 s]
+NIVEL fallo d1e1: fase=6 anotados=1 error=«worse» paso=0 tiempo=10236 ms nivel=999±230 botón=«Siguiente»
+SHOT 53_test_acierto  [477 s]
+NIVEL acierto: fase=4 anotados=2 correcto=true nivel=1109±194
+SHOT 54_test_no_lo_se  [497 s]
+NIVEL no lo sé: fase=6 anotados=3 ayuda=«giveup» titulo=«La solución»
+SHOT 55_resultado  [499 s]
+NIVEL resultado: problemas=9 nivel=1099±113 mates=0/3 largos=0/2 fallos=3 respuesta=2 precipitados=3 plan=[{ "kind": "mate" }] hábitos=["reply", "rushed"] modo=train página=result
+SHOT 55b_resultado_perfil  [500 s]
+SHOT 55c_resultado_plan  [500 s]
+SHOT 55d_entrenar  [503 s]
+SHOT 56_entrenamiento  [522 s]
+NIVEL entrenamiento: modo=train problema=6R12w dificultad=922 (objetivo 908) barra=«Nivel 3 · n.º 5» insignia=true
+SHOT 57_entrenamiento_resuelto  [575 s]
+NIVEL tras resolver: fase=4 anotados=10 cambio=[1098.51598570028, 1116.56450923594]
+SHOT 58_progreso  [578 s]
+SHOT 58b_repaso  [628 s]
+NIVEL repaso: problema=4dmtJ es el primer fallo del test=true ayudas=«Pista» «Un paso» anotados=12 (antes 10 + 2 nuevos)
+NIVEL repaso visto: fase=6 repasados=["4dmtJ"] nivel sin cambio=true
+NIVEL repasos servidos=1
+SHOT 59_progreso_oscuro  [665 s]
+SHOT 59b_experiencia_oscuro  [669 s]
+SHOT 59c_test_saltar  [677 s]
+NIVEL saltar test: modo=train nivel=600 saltado=true anotados=0→0 dificultad del problema=399
+SHOT 60_curso  [694 s]
+CURSO lecciones=19 página=course
+SHOT 61_leccion_intro  [699 s]
+SHOT 62_leccion_estrellas  [700 s]
+SHOT 63_leccion_estrellas_hecho  [707 s]
+CURSO estrellas: estado=done jugadas=2 mínimo=2 quedan=0 texto=«¡Perfecto! En 2 jugadas, el mínimo posible.»
+SHOT 64_leccion_a_salvo_fallo  [712 s]
+CURSO a salvo: estado=fail texto=«Esa casilla la ataca una pieza negra: te capturarían. Mira antes qué casillas atacan.»
+SHOT 65_leccion_mate_fallo  [718 s]
+CURSO mate fallo: estado=play texto=«Ta7 no es jaque: el rey negro no está atacado.»
+SHOT 66_leccion_mate  [738 s]
+CURSO mate: estado=done texto=«¡Jaque mate! Con Ta8# el rey negro no tiene salida.»
+SHOT 67_leccion_enroque  [751 s]
+CURSO enroque: estado=done texto=«¡Enroque corto! El rey queda resguardado y la torre entra en juego.»
+SHOT 68_leccion_fin  [753 s]
+CURSO fin: estado=end hecha={ "enroque": 3 }
+SHOT 69_inicio  [755 s]
+INICIO línea «Te faltan 150 puntos para el nivel 2» ancho=632 alto=45
+INICIO página=home
+SHOT 70_bienvenida_kids  [758 s]
+SHOT 69b_inicio_kids  [760 s]
+SHOT 71_kids_curso  [762 s]
+SHOT 72_kids_intro  [764 s]
+KIDS intro: «El caballo / El caballo salta haciendo una ele: dos casillas hacia un lado y una más hacia el otro. / Es la única pieza que puede saltar por encima de las demás.» voz=true
+SHOT 73_kids_ejercicio  [766 s]
+KIDS ejercicio: «Lleva el caballo hasta la estrella.»
+SHOT 73b_kids_hecho  [771 s]
+KIDS hecho: estado=done ventana=true
+SHOT 74_kids_mate_fallo  [777 s]
+KIDS mate fallo: «Esa jugada no da jaque. ¡Prueba otra!»
+SHOT 75_kids_pista  [786 s]
+KIDS pista: «Pista: mira esta pieza.» seleccionada=25
+SHOT 76_kids_opciones  [790 s]
+SHOT 77_kids_puerta  [794 s]
+KIDS puerta con respuesta mala: kids=true
+KIDS puerta con respuesta buena: kids=false modo=learn
+SHOT 80_partida_elegir  [804 s]
+SHOT 81_partida_respuesta  [833 s]
+PARTIDA tras e4: estado=play nota=«El rival ha jugado c6.» jugadas=3
+SHOT 82_partida_pista  [842 s]
+PARTIDA pista: «Pista: Cc3. Con ayudas, esta partida no cuenta para tu nivel.»
+PARTIDA deshacer: jugadas=1 turno=0 interactivo=true
+SHOT 83_partida_rendirse  [858 s]
+PARTIDA rendirse: estado=over resultado=«Te has rendido.»
+SHOT 84_partida_peones  [861 s]
+SHOT 85_partida_peones_ganada  [865 s]
+PARTIDA peones: estado=over ganada=1 resultado=«¡Has coronado! Has ganado.»
+SHOT 86_partida_mate  [872 s]
+PARTIDA mate: estado=over ganada=1 resultado=«¡Jaque mate! Has ganado.»
+SHOT 87_partida_ritmo  [875 s]
+SHOT 88_partida_reloj  [888 s]
+RELOJ: con reloj=true blancas=598667 negras=600000 acciones=4
+SHOT 88b_partida_pulsar  [907 s]
+RELOJ pulsar: estado=press corre=true aviso=true nota=«¡Pulsa el reloj! Tu tiempo sigue corriendo.» su reloj baja=true
+RELOJ tras pulsar: estado=play
+RELOJ sin tiempo: estado=over ganada=-1 resultado=«Se te ha acabado el tiempo.»
+SHOT 89_partida_tiempo  [941 s]
+SHOT 90_partida_fin_analisis  [951 s]
+SHOT 91_analisis  [960 s]
+ANALISIS: 2 momentos en 9102 ms: ["hang@4", "king@6"]
+  · Con 3. Dxf7+, tu dama quedó en f7, donde el rival la podía capturar sin perder lo mismo a cambio. Con Cc3 no perdías nada. Antes de mover, mira qué piezas tuyas quedan atacadas.
+  · En la jugada 4 moviste el rey (Re2) sin enrocar: ya no podrás enrocar. El enroque esconde al rey y saca la torre a la vez.
+SHOT 92_analisis_tablero  [969 s]
+SHOT 93_enhorabuena  [981 s]
+SHOT 94_nivel_nuevo  [995 s]
+ENHORABUENA: capa=true
+PARTIDA salir: modo=learn
+SHOT 38_demo_bienvenida  [1006 s]
+SHOT 39_demo_bienvenida_oscuro  [1011 s]
+SHOTS DONE
+WARNING: 69 RIDs of type "CanvasItem" were leaked.
+   at: _free_rids (servers/rendering/renderer_canvas_cull.cpp:2735)
+WARNING: 54 RIDs of type "Texture" were leaked.
+   at: finalize (servers/rendering/rendering_device.cpp:8900)
+WARNING: 475 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+ERROR: 51 RID allocations of type 'N10RendererRD14TextureStorage7TextureE' were leaked at exit.
+ERROR: 148 RID allocations of type 'PN18TextServerAdvanced22ShapedTextDataAdvancedE' were leaked at exit.
+ERROR: 3 RID allocations of type 'PN18TextServerAdvanced12FontAdvancedE' were leaked at exit.
