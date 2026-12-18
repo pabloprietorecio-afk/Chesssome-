@@ -503,7 +503,7 @@ export async function lesson(input, env) {
   // Comprueba las referencias de cada texto contra SU posición y jugada, no todas las casillas de las variantes.
   const verified = (text, steps) => {
     if (!text) return "";
-    const ctx = { lang: info.language, proof: { boards: [fen], captures: new Set(), attackers: new Set(), captured: new Set(), percentages: new Set([info.win_best, info.win_played]), checked: [] } };
+    const ctx = { lang: info.language, proof: { boards: [fen], captures: new Set(), checkedCaptures: new Set(), attackers: new Set(), captured: new Set(), percentages: new Set([info.win_best, info.win_played]), checked: [] } };
     if (steps.length === 1) ctx.proof.boards = [];
     rememberSteps(ctx, steps);
     return evidenceError(text, ctx) ? "" : text;
@@ -602,11 +602,47 @@ export function setVisible(ctx, fen) {
     addShown(ctx, { start: actual, moves: [], label: "posición exacta del tablero visible" });
   }
   ctx.fens[viewIndex(ctx)] = actual;
-  ctx.proof = { boards: [actual], captures: new Set(), attackers: new Set(), captured: new Set(), percentages: new Set(), checked: [] };
+  ctx.proof = { boards: [actual], captures: new Set(), checkedCaptures: new Set(), attackers: new Set(), captured: new Set(), percentages: new Set(), checked: [] };
 }
 
 // Preguntas sobre una jugada futura: no basta valorar la posición sin jugarla.
 const hypothetical = (q, lang) => /(?:\bsi\b|\bwhat if\b|\bif\b|\bwenn\b|\bfalls\b|если|もし|場合|अगर|もしも|\bjika\b|\bkalau\b)/iu.test(q) || (["pt", "it"].includes(lang) && /\bse\b/iu.test(q));
+// A comparison such as "instead of castling, a2-a3?" refers to the position
+// BEFORE that move even when the lesson displays the board AFTER castling.
+function castleProposal(question) {
+  if (!/(?:en vez de|en lugar de|instead of|au lieu de|statt|em vez de|invece di)/iu.test(question)
+      || !/(?:enroc|castl|roqu|roch|arrocc)/iu.test(question)) return null;
+  const pair = question.match(/\b([a-h][1-8])\s*[-–—→]\s*([a-h][1-8])\b/iu);
+  return pair ? (pair[1] + pair[2]).toLowerCase() : null;
+}
+
+function castleAlternative(ctx, proposed) {
+  if (!ctx.visible || !proposed) return null;
+  const shown = viewIndex(ctx);
+  const target = ctx.fens[shown];
+  const check = (idx, move) => {
+    if (idx < 0 || !move) return null;
+    const pos = new Chess(ctx.fens[idx]);
+    const castle = play(pos, move.uci);
+    if (!castle || !(castle.isKingsideCastle() || castle.isQueensideCastle()) || !sameSpot(pos.fen(), target)) return null;
+    return { from: idx, proposed, castle: move.uci, shown };
+  };
+  if (ctx.shown && shown > ctx.shown.first) {
+    const fork = check(shown - 1, ctx.shownMoves[shown - ctx.shown.first - 1]);
+    if (fork) return fork;
+  }
+  for (let i = ctx.done.length - 1; i >= 0; i--) {
+    if (sameSpot(ctx.fens[i + 1], target)) {
+      const fork = check(i, ctx.done[i]);
+      if (fork) return fork;
+    }
+  }
+  return null;
+}
+
+const hypothesisOrigin = (ctx) => ctx.fork?.from ?? viewIndex(ctx);
+const hypothesisConsult = (ctx, c) => c.from === hypothesisOrigin(ctx) && c.moves.length > 0 && c.validated
+  && (!ctx.fork || c.moves[0] === ctx.fork.proposed);
 const pairKey = (piece, square) => piece + ":" + square;
 const sanKey = (san) => san.replace(/[+#]/g, "");
 
@@ -617,6 +653,7 @@ function rememberSteps(ctx, steps) {
     ctx.proof.boards.push(c.fen());
     if (s.captured) {
       ctx.proof.captures.add(sanKey(localSan(s.san, ctx.lang)));
+      ctx.proof.checkedCaptures.add(localSan(s.san, ctx.lang));
       ctx.proof.captured.add(pairKey(s.captured, s.captureSquare || s.to));
     }
     for (const a of s.attackedBy) ctx.proof.attackers.add(pairKey(a.piece, a.square));
@@ -634,11 +671,11 @@ const PIECE_WORDS = {
 const NAMED_PIECE = /\b(peón|peon|pawn|caballo|knight|alfil|bishop|torre|rook|dama|reina|queen|rey|king)(?:\s+(blanc[oa]|negr[oa]|white|black))?\s*(?:(?:de|en|on|at|from|of)\s+)?([a-h][1-8])\b/giu;
 export function evidenceError(answer, ctx) {
   if (!ctx.proof) return "";
-  const { boards, captures, attackers, captured, percentages, checked } = ctx.proof;
-  if (ctx.hypothetical && !checked.some((c) => c.from === viewIndex(ctx) && c.moves.length > 0 && c.validated)) {
+  const { boards, captures, checkedCaptures, attackers, captured, percentages, checked } = ctx.proof;
+  if (ctx.hypothetical && !checked.some((c) => hypothesisConsult(ctx, c))) {
     return "Analiza primero la jugada propuesta desde el tablero visible, no solo la posición.";
   }
-  if (ctx.hypothetical && !checked.some((c) => c.from === viewIndex(ctx) && c.moves.length > 0 && c.validated && c.legal.length > 0)
+  if (ctx.hypothetical && !checked.some((c) => hypothesisConsult(ctx, c) && c.legal.length > 0)
       && !/(?:no es legal|no puede|ilegal|illegal|not legal|cannot|can't|impossible|imposible|illegale|illegaler|não pode|não é legal|不可|できない|нельзя|tidak bisa|अवैध)/iu.test(answer)) {
     return "La jugada propuesta es ilegal: explica esa ilegalidad sin valorar una posición que no existe.";
   }
@@ -659,8 +696,30 @@ export function evidenceError(answer, ctx) {
       return "Esa captura no está acreditada por la línea analizada: " + m[0] + ".";
     }
   }
-  for (const m of answer.matchAll(/\b(?:[NBRQKCATDSFЛСКФ]?[a-h1-8]?x[a-h][1-8](?:=[NBRQKCATDSF])?)[+#]?\b/gu)) {
-    if (!captures.has(sanKey(m[0]))) return "La captura " + m[0] + " no figura en las jugadas comprobadas.";
+  for (const m of answer.matchAll(/\b(?:[NBRQKCATDSFЛСКФ]?[a-h1-8]?x[a-h][1-8](?:=[NBRQKCATDSF])?)[+#]?(?![\p{L}\p{N}+#])/gu)) {
+    const san = m[0];
+    if (!captures.has(sanKey(san))) return "La captura " + san + " no figura en las jugadas comprobadas.";
+    if (/[+#]$/.test(san) && !checkedCaptures.has(san)) return "La captura " + san + " no da el jaque o mate indicado en la línea comprobada.";
+    if (ctx.fork) {
+      // If the explanation mentions a specific capture in the hypothetical PV,
+      // don't compress two moves of the same side into consecutive plies.
+      const options = checked.filter((c) => hypothesisConsult(ctx, c)).map((c) => buildLine(ctx.fens[ctx.fork.from], c.legal, LINE_MAX));
+      const prefix = answer.slice(0, m.index);
+      const lines = options.map((line) => {
+        const at = line.findIndex((st) => sanKey(localSan(st.san, ctx.lang)) === sanKey(san));
+        return at >= 2 ? line.slice(0, at) : [];
+      }).filter((line) => line.length > 0);
+      if (lines.length && !lines.some((line) => {
+        let start = 0;
+        for (const st of line) {
+          const escaped = sanKey(localSan(st.san, ctx.lang)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          const found = prefix.slice(start).match(new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u"));
+          if (!found) return false;
+          start += found.index + found[0].length;
+        }
+        return true;
+      })) return "Al citar " + san + ", incluye primero todas las jugadas intermedias de la misma variante, por orden.";
+    }
   }
   for (const m of answer.matchAll(/\b(\d{1,3})(?:[.,]\d+)?\s*%/gu)) {
     if (!percentages.has(Number(m[1])) || /[.,]/.test(m[0])) return "Ese porcentaje no procede del análisis de Stockfish: " + m[0] + ".";
@@ -695,12 +754,17 @@ const pctFor = (e, side) => Math.round(side === "w" ? e.win : 100 - e.win);
 
 // Lo que devuelve la herramienta: las jugadas con sus hechos, la valoración y cómo seguiría Stockfish.
 export async function runTool(input, ctx, env) {
-  const idx = Number.isInteger(input?.desde) ? input.desde : viewIndex(ctx);
+  const idx = Number.isInteger(input?.desde) ? input.desde : hypothesisOrigin(ctx);
   if (idx < 0 || idx >= ctx.fens.length) return { text: `Error: «desde» va de 0 a ${ctx.fens.length - 1}.` };
-  if (ctx.hypothetical && idx !== viewIndex(ctx)) return { text: "Error: analiza la hipótesis desde la posición visible del alumno." };
+  if (ctx.hypothetical && idx !== hypothesisOrigin(ctx)) return { text: ctx.fork
+    ? "Error: compara las dos jugadas desde la posición verificada anterior al enroque."
+    : "Error: analiza la hipótesis desde la posición visible del alumno." };
   const where = ctx.shown && idx >= ctx.shown.first ? " (del ejemplo en pantalla)" : "";
   const fen = ctx.fens[idx];
   const ucis = Array.isArray(input?.jugadas) ? input.jugadas.map(String).slice(0, LINE_MAX) : [];
+  if (ctx.fork && ![ctx.fork.proposed, ctx.fork.castle].includes(ucis[0])) {
+    return { text: "Error: la comparación debe empezar por la alternativa preguntada o por el enroque real." };
+  }
   const steps = buildLine(fen, ucis, LINE_MAX);
   if (steps.length !== ucis.length) {
     const bad = ucis[steps.length];
@@ -747,14 +811,16 @@ export async function runTool(input, ctx, env) {
   proof.legal.push(...cont.map((s) => s.uci));
   if (ctx.proof) {
     rememberSteps(ctx, cont);
-    ctx.proof.percentages.add(pctFor(E, ctx.player));
+    if (!ctx.fork) ctx.proof.percentages.add(pctFor(E, ctx.player));
   }
   for (const s of cont) {
     ctx.allowed.add(s.from);
     ctx.allowed.add(s.to);
   }
   const mate = E.mate !== null ? ` Hay mate en ${Math.abs(E.mate)} para las ${E.mate > 0 ? "blancas" : "negras"}.` : "";
-  lines.push(`Valoración de Stockfish (profundidad ${E.depth}): el alumno tiene un ${pctFor(E, ctx.player)}% de probabilidad de ganar.${mate}`);
+  const advantage = E.cp > 0 ? "blancas" : E.cp < 0 ? "negras" : "ningún bando";
+  lines.push(`Valoración de Stockfish (profundidad ${E.depth}, signo positivo para blancas): ${E.cp} centipeones; favorece a ${advantage}.${mate}`);
+  if (!ctx.fork) lines.push(`Índice orientativo del alumno (${ctx.player === "w" ? "blancas" : "negras"}): ${pctFor(E, ctx.player)}%; no es una probabilidad real de ganar.`);
   if (cont.length) {
     lines.push(`Cómo seguiría (lo mejor para ambos, según Stockfish) — ${material(cont, ctx.player)}:`);
     lines.push(...cont.map((s, i) => describeStep(s, i, ctx.player, ctx.lang)));
@@ -808,7 +874,10 @@ export function askPrompt(ctx, question, rating, previous = []) {
     ...(ctx.visible ? [
       "- El FEN visible y su inventario son la única referencia para «aquí» o «ahora». Las respuestas anteriores pueden contener errores: no son hechos comprobados.",
       "- Para capturas, amenazas, piezas o porcentajes, cita exclusivamente los hechos que devuelve analizar. Si Stockfish no responde, no inventes una valoración.",
-      ...(ctx.hypothetical ? ["- Esta es una hipótesis: llama a analizar con las jugadas concretas desde la posición visible antes de responder, aunque ya haya una respuesta anterior."] : []),
+      ...(ctx.fork ? [
+        "- El tablero visible es posterior al enroque. Se ha recuperado del historial la posición exacta anterior: usa solo esa posición para comparar el enroque con la alternativa explícita.",
+        "- No des porcentajes. Distingue la jugada real de cada continuación del motor: «una línea es…», nunca que el jugador hará esas jugadas. Si mencionas una secuencia táctica, incluye las respuestas intermedias de ambos colores.",
+      ] : ctx.hypothetical ? ["- Esta es una hipótesis: llama a analizar con las jugadas concretas desde la posición visible antes de responder, aunque ya haya una respuesta anterior."] : []),
     ] : []),
     P
       ? "- Si la pregunta no es de ajedrez ni de este problema, contesta en una frase que solo puedes ayudar con el problema."
@@ -895,7 +964,11 @@ export function askPrompt(ctx, question, rating, previous = []) {
     board.text,
     `Jugadas legales en esa posición (notación=UCI): ${legalList(now, lang)}`,
   );
-  const j = ctx.judged;
+  if (ctx.fork) {
+    const f = ctx.fork;
+    lines.push(`Comparación pedida: posición ${f.from} ANTES del enroque (FEN exacto: ${ctx.fens[f.from]}). Desde ese mismo FEN compara ${f.proposed} con ${f.castle}. El tablero en pantalla es la posición posterior ${f.shown}.`);
+  }
+  const j = ctx.fork ? null : ctx.judged;
   if (j && typeof j === "object" && UCI.test(String(j.uci)) && VERDICT_ES[j.verdict]) {
     const nums = Number.isFinite(j.win_best) && Number.isFinite(j.win_played) && j.win_best >= 0 ? ` (según ese análisis, su probabilidad de ganar pasó de ${j.win_best}% a ${j.win_played}%)` : "";
     lines.push(
@@ -949,18 +1022,25 @@ export function parseAnswer(raw, ctx) {
   let show = null;
   const m = data?.mostrar;
   if (m && typeof m === "object" && Array.isArray(m.jugadas)) {
-    const idx = Number.isInteger(m.desde) ? m.desde : viewIndex(ctx);
-    if (idx >= 0 && idx < ctx.fens.length) {
+    const idx = Number.isInteger(m.desde) ? m.desde : hypothesisOrigin(ctx);
+    if (idx >= 0 && idx < ctx.fens.length && (!ctx.fork || idx === ctx.fork.from)) {
       const ucis = m.jugadas.map(String).slice(0, LINE_MAX);
       const steps = buildLine(ctx.fens[idx], ucis, LINE_MAX);
       // Ni enseñarla en el tablero: una línea que, desde la posición del problema, sigue la solución hasta la
       // jugada que el alumno tiene que encontrar, no sale.
       const key = secretMove(ctx);
       const spoils = key >= 0 && steps.length > key && sameSpot(ctx.fens[idx], ctx.fens[ctx.problem.at]) && ctx.problem.rest.slice(0, key + 1).every((st, i) => steps[i].uci === st.uci);
-      const verified = !ctx.proof || ctx.proof.checked.some((c) => c.from === idx && ucis.every((u, i) => c.legal[i] === u));
+      const verified = (!ctx.fork || ucis[0] === ctx.fork.proposed) && (!ctx.proof || ctx.proof.checked.some((c) => c.from === idx && c.validated && ucis.every((u, i) => c.legal[i] === u)));
       if (steps.length && steps.length === ucis.length && !spoils && verified) {
         show = { from: idx, steps: publicLine(steps, ctx.player, "best", false) };
       }
+    }
+  }
+  if (!show && ctx.fork) {
+    const checked = ctx.proof.checked.find((c) => hypothesisConsult(ctx, c) && c.legal.length > 0);
+    if (checked) {
+      const steps = buildLine(ctx.fens[ctx.fork.from], checked.legal, LINE_MAX);
+      if (steps.length) show = { from: ctx.fork.from, steps: publicLine(steps, ctx.player, "best", false) };
     }
   }
   return { answer, show };
@@ -985,7 +1065,17 @@ export async function answerQuestion(input, env) {
   addProblem(ctx, input?.problema);
   addShown(ctx, input?.shown);
   setVisible(ctx, input?.visible_fen);
-  ctx.hypothetical = !!ctx.visible && hypothetical(question, ctx.lang);
+  const proposed = ctx.problem ? null : castleProposal(question);
+  // Older clients sometimes sent only a fully replayable shown line. Do not
+  // infer a board from a castling-shaped arrangement of king and rook alone.
+  if (proposed && !ctx.visible && ctx.shown && ctx.shown.last > ctx.shown.first) {
+    setVisible(ctx, ctx.fens[ctx.shown.last]);
+  }
+  ctx.fork = castleAlternative(ctx, proposed);
+  if (proposed && !ctx.fork) {
+    throw Object.assign(new Error("no consta la posición exacta anterior al enroque"), { status: 422 });
+  }
+  ctx.hypothetical = !!ctx.visible && (ctx.fork !== null || hypothetical(question, ctx.lang));
   ctx.judged = ctx.problem ? null : input?.judged;
   const rating = Math.max(0, Math.min(3500, Math.round(Number(input?.rating) || 0)));
   const { system, user } = askPrompt(ctx, question, rating, input?.previous);
@@ -996,13 +1086,18 @@ export async function answerQuestion(input, env) {
     body: JSON.stringify(body),
   });
   const messages = [{ role: "user", content: user }];
+  if (ctx.fork) {
+    const f = ctx.fork;
+    const [trial, castle] = await Promise.all([f.proposed, f.castle].map((uci) => runTool({ desde: f.from, jugadas: [uci] }, ctx, env)));
+    messages[0].content += `\n\nVerificación automática de la alternativa (${f.proposed}):\n${trial.text}\n\nVerificación automática del enroque (${f.castle}):\n${castle.text}`;
+  }
   const base = { model: env.MODEL_TUTOR || "claude-sonnet-5-5", max_tokens: Number(env.MAX_TOKENS_ASK || 1000), system, tools: [ASK_TOOL] };
   let tools = 0;
   let retried = 0;
   let uso = null;
   for (let round = 0; round <= TOOL_ROUNDS + 2; round++) {
     // En la última vuelta ya no se ofrece la herramienta: tiene que contestar.
-    const body = { ...base, messages, ...(round >= TOOL_ROUNDS ? { tool_choice: { type: "none" } } : ctx.hypothetical && !ctx.proof.checked.some((c) => c.from === viewIndex(ctx) && c.moves.length > 0 && c.validated) ? { tool_choice: { type: "any" } } : {}) };
+    const body = { ...base, messages, ...(round >= TOOL_ROUNDS ? { tool_choice: { type: "none" } } : ctx.hypothetical && !ctx.proof.checked.some((c) => hypothesisConsult(ctx, c)) ? { tool_choice: { type: "any" } } : {}) };
     let r = await call({ ...body, thinking: { type: "disabled" } });
     if (r.status === 400 && !(await noCredit(r))) r = await call({ ...body, max_tokens: base.max_tokens + 2500 });
     if (!r.ok) throw (await noCredit(r)) ? noCreditError() : Object.assign(new Error(`api ${r.status}`), { status: 502 });
