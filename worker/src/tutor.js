@@ -1100,6 +1100,14 @@ export async function answerQuestion(input, env) {
     const body = { ...base, messages, ...(round >= TOOL_ROUNDS ? { tool_choice: { type: "none" } } : ctx.hypothetical && !ctx.proof.checked.some((c) => hypothesisConsult(ctx, c)) ? { tool_choice: { type: "any" } } : {}) };
     let r = await call({ ...body, thinking: { type: "disabled" } });
     if (r.status === 400 && !(await noCredit(r))) r = await call({ ...body, max_tokens: base.max_tokens + 2500 });
+    // Anthropic rechaza (400) forzar la herramienta con tool_choice en las preguntas hipotéticas
+    // (visto en producción el 20 dic 2026: toda pregunta «¿y si…?» con posición visible fallaba
+    // al momento). Sin forzarla, el modelo la usa igual y la evidencia se sigue exigiendo abajo.
+    if (r.status === 400 && body.tool_choice && !(await noCredit(r))) {
+      const { tool_choice, ...sinForzar } = body;
+      r = await call({ ...sinForzar, thinking: { type: "disabled" } });
+      if (r.status === 400 && !(await noCredit(r))) r = await call({ ...sinForzar, max_tokens: base.max_tokens + 2500 });
+    }
     if (!r.ok) throw (await noCredit(r)) ? noCreditError() : Object.assign(new Error(`api ${r.status}`), { status: 502 });
     const data = await r.json();
     uso = addUsage(uso, data.model || base.model, data.usage);

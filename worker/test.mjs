@@ -339,6 +339,28 @@ test("regresión: la hipótesis no se publica sin una consulta que juegue la pro
   await assert.rejects(ask({start:fen, moves:[], visible_fen:"fen roto", question:"¿Y ahora?"}, {ANTHROPIC_API_KEY:"k"}), (e) => e.status === 400);
 });
 
+test("regresión: si Anthropic rechaza forzar la herramienta (400), se reintenta sin forzarla", async () => {
+  const fen = "8/2b5/2P1k1p1/8/p4P2/1R2P3/rB5K/8 w - - 0 37";
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    if (!String(url).includes("anthropic")) {
+      return new Response(JSON.stringify({ move: "a4a3", centipawns: -300, continuationArr: ["a4a3"], depth: 18 }));
+    }
+    sent.push(body);
+    if (body.tool_choice) return new Response(JSON.stringify({ error: { message: "tool_choice not supported" } }), { status: 400 });
+    if (!sent.some((b) => !b.tool_choice && b.messages.length > 1)) {
+      return new Response(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "analizar", input: { jugadas: ["b3b4"] } }] }));
+    }
+    return new Response(JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ respuesta: "Con Tb4 defiendes el alfil de b2, pero las negras juegan a3 y lo atacan otra vez.", mostrar: null }) }] }));
+  };
+  const r = await ask({ start: fen, moves: [], visible_fen: fen, player: "w", question: "¿Qué hubiese pasado si blancas movieran la torre a b4?", language: "es" }, { ANTHROPIC_API_KEY: "k" });
+  assert.match(r.answer, /Tb4/);
+  assert.ok(sent.length >= 3);
+  assert.deepEqual(sent[0].tool_choice, { type: "any" });
+  assert.equal(sent.at(-1).tool_choice, undefined);
+});
+
 test("hechos de la lección: para el jaque y a la vez defiende el alfil (5.Cbd2 contra Db4+)", () => {
   // 1.e4 e6 2.d4 Cc6 3.Cf3 ... posición con Db4+ y el alfil de c4 atacado sin defensa.
   const fen = "r1b1kbnr/pppp1ppp/2n1p3/8/1qBPP3/5N2/PPP2PPP/RNBQK2R w KQkq - 4 5";
