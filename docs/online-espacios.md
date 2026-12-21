@@ -118,3 +118,19 @@ para cada jugada (sin reloj la jugada se escribe junto con su marca; si vino de 
 la recibe la sella al verla y la cuenta empieza entonces). Sin marca no se puede reclamar. No hace falta publicar
 reglas nuevas: `pulsos/<n>` ya se admite con la jugada presente. El «?» sin respuesta (app cerrada) sigue pudiendo
 ganar antes, como hasta ahora.
+
+## Prototipo Lichess (21 dic, rama feature/lichess)
+
+Si no hay nadie en el online propio, «Buscar en Lichess» juega contra un humano de Lichess en el
+tablero de la app, con la Board API oficial (`godot/core/lichess.gd`). Cuenta normal del jugador
+con OAuth 2.0 + PKCE (permiso solo `board:play`, sin secreto ni registro; la vuelta del navegador
+llega a un servidor local efímero en `localhost`, con pegado manual del código como reserva). El
+token vive solo en el dispositivo (`user://chessome_lichess.cfg`).
+
+- Búsquedas abiertas solo de rápidas en adelante: 10+0 o 10+5, con o sin puntos. Blitz, bullet y
+  sin reloj quedan para las apps de Lichess.
+- Stream de eventos abierto antes del seek; la conexión del seek se mantiene (cerrarla cancela).
+- Sin tutor, pistas ni deshacer (como el online propio con reloj): la partida es de Lichess y
+  cuenta para el rating de allí, no para el nivel de juego de la app (se anota como tipo
+  «lichess», sin puntuar aquí). Tablas y rendición por la API; sin gestos (la Board API no los da).
+- Salir de la partida en la app no la abandona en Lichess: sigue viva allí y el reloj corre.
