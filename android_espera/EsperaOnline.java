@@ -47,6 +47,17 @@ public class EsperaOnline extends GodotPlugin {
 		return "EsperaOnline";
 	}
 
+	/** Vuelta OAuth de Lichess (esquema propio de la app): URI pendiente, consumida una vez. */
+	@UsedByGodot
+	public String lichessCallback() {
+		return getActivity() == null ? "" : LichessCallback.consume(getActivity());
+	}
+
+	@UsedByGodot
+	public void lichessCallbackClear() {
+		if (getActivity() != null) LichessCallback.clear(getActivity());
+	}
+
 	@UsedByGodot
 	public void rivalAlerts(String json) {
 		if (getActivity() != null) RivalService.configure(getActivity(), json);

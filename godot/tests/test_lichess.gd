@@ -1,0 +1,115 @@
+extends SceneTree
+## Prueba de la parte pura del cliente de Lichess (core/lichess.gd): PKCE, URL de autorización,
+## vuelta OAuth, stream NDJSON, cuerpo del seek, estado de partida y relojes. Sin red ni cuentas:
+## la partida real se prueba con la cuenta del jugador.
+## Uso: godot --headless --path godot -s tests/test_lichess.gd
+
+var fallos := 0
+var hechos := 0
+
+
+func _init() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var verifier := Lichess.make_verifier(rng)
+	_ok(verifier.length() == 64, "verificador PKCE de 64 caracteres")
+	# Vector de la RFC 7636 (apéndice B).
+	_ok(Lichess.pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+		== "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "reto PKCE S256 (RFC 7636)")
+	var url := Lichess.auth_url("http://localhost:8765/callback", "reto", "estado1")
+	_ok(url.begins_with("https://lichess.org/oauth?response_type=code"), "URL de autorización")
+	_ok(url.contains("scope=board%3Aplay") and url.contains("code_challenge_method=S256")
+		and url.contains("state=estado1"), "URL con permiso board:play, PKCE y estado")
+
+	# Vuelta OAuth: petición HTTP del navegador y URL pegada a mano.
+	var p := Lichess.parse_query("GET /callback?code=abc123&state=estado1 HTTP/1.1")
+	_ok(str(p.get("code", "")) == "abc123" and str(p.get("state", "")) == "estado1", "código de la vuelta local")
+	_ok(Lichess.parse_query("sin interrogación").is_empty(), "sin parámetros")
+	_ok(str(Lichess.parse_query("http://localhost:8765/callback?error=access_denied").get("error", ""))
+		== "access_denied", "autorización denegada")
+	# Vuelta Android por el esquema propio de la app (la de localhost no completaba en móvil real).
+	var app_uri := Lichess.ANDROID_REDIRECT + "?code=xyz789&state=estado1"
+	_ok(Lichess.is_app_callback(app_uri), "vuelta por esquema propio reconocida")
+	_ok(not Lichess.is_app_callback("com.pabloprieto.chessome://otra?code=x")
+		and not Lichess.is_app_callback("https://lichess.org/oauth?code=x"),
+		"enlaces ajenos no son la vuelta OAuth")
+	var ap := Lichess.parse_query(app_uri)
+	_ok(str(ap.get("code", "")) == "xyz789" and str(ap.get("state", "")) == "estado1",
+		"código y estado de la vuelta por esquema propio")
+	var url_app := Lichess.auth_url(Lichess.ANDROID_REDIRECT, "reto", "estado1")
+	_ok(url_app.contains("redirect_uri=com.pabloprieto.chessome%3A%2F%2Flichess-callback"),
+		"URL de autorización con vuelta a la app")
+	# Página de vuelta local: código grande, botón copiar y sin dar la cuenta por conectada.
+	var page := Lichess.callback_page("abc<123")
+	_ok(page.contains("abc&lt;123") and page.contains("Copiar el código")
+		and page.contains("navigator.clipboard"), "página de vuelta enseña el código escapado")
+	_ok(not page.contains("está conectada"), "página de vuelta no da la cuenta por conectada")
+	# Regresión 0.1.555: en Android con complemento se elige el esquema propio SIN pasar por
+	# has_method (no enumera @UsedByGodot y en el móvil caía a localhost).
+	_ok(Lichess.use_app_redirect("Android", true), "Android con complemento: vuelta por esquema propio")
+	_ok(not Lichess.use_app_redirect("Android", false)
+		and not Lichess.use_app_redirect("Linux", true),
+		"sin complemento o fuera de Android: vuelta local")
+
+	# NDJSON en trozos, con líneas vacías de keep-alive.
+	var a := Lichess.ndjson_push("", "{\"type\":\"gameStart\",\"game\":{\"id\":\"x1\"}}\n\n{\"type\":\"gameSta")
+	_ok((a["lines"] as Array).size() == 1, "NDJSON: primer objeto, resto en el buffer")
+	var b := Lichess.ndjson_push(str(a["buffer"]), "te\",\"moves\":\"e2e4\"}\n")
+	_ok((b["lines"] as Array).size() == 1 and str(b["lines"][0]["moves"]) == "e2e4", "NDJSON: objeto partido en dos trozos")
+	_ok(str(b["buffer"]) == "", "NDJSON: buffer vacío al final")
+
+	# Seek: solo rápidas en adelante.
+	_ok(Lichess.seek_body(10, 0, true) == "rated=true&time=10&increment=0&color=random&variant=standard",
+		"seek 10+0 con puntos")
+	_ok(Lichess.seek_body(5, 3, false).contains("time=10&increment=3"), "seek por debajo de rápidas se corrige a 10")
+	_ok(Lichess.seek_body(10, 5, false).begins_with("rated=false"), "seek amistoso 10+5")
+
+	# gameFull: yo con negras, rival con su rating, reloj 10+5.
+	var full := {
+		"type": "gameFull", "id": "g1", "rated": true, "speed": "rapid",
+		"clock": {"initial": 600000, "increment": 5000},
+		"white": {"id": "rivalx", "name": "RivalX", "rating": 1712},
+		"black": {"id": "pablo", "name": "Pablo", "rating": 1600},
+		"state": {"type": "gameState", "moves": "e2e4", "wtime": 598000, "btime": 600000,
+			"winc": 5000, "binc": 5000, "status": "started"},
+	}
+	var st := Lichess.parse_state(full, "Pablo")
+	_ok(int(st["my_color"]) == 1 and str(st["rival"]) == "RivalX" and int(st["rival_rating"]) == 1712,
+		"gameFull: mi color y el rival")
+	_ok(st["clock"] == [10, 5] and bool(st["rated"]), "gameFull: reloj y con puntos")
+	_ok(st["moves"] == ["e2e4"] and st["left"] == [598000.0, 600000.0], "gameFull: jugadas y relojes")
+	_ok(not Lichess.is_over(str(st["status"])), "partida en curso")
+
+	# gameState: oferta de tablas de blancas y fin por rendición de negras.
+	var gs := {"type": "gameState", "moves": "e2e4 e7e5 g1f3", "wtime": 590000, "btime": 595000,
+		"status": "started", "wdraw": true}
+	var st2 := Lichess.parse_state(gs, "Pablo")
+	_ok((st2["moves"] as Array).size() == 3 and st2["draw"] == [true, false], "gameState: jugadas y oferta de tablas")
+	var end := {"type": "gameState", "moves": "e2e4 e7e5", "wtime": 590000, "btime": 595000,
+		"status": "resign", "winner": "white"}
+	var st3 := Lichess.parse_state(end, "Pablo")
+	_ok(Lichess.is_over(str(st3["status"])) and int(st3["winner"]) == 0, "fin por rendición: ganan blancas")
+	var draw := {"type": "gameState", "moves": "", "wtime": 600000, "btime": 600000, "status": "draw"}
+	_ok(int(Lichess.parse_state(draw, "Pablo")["winner"]) == -1, "tablas sin ganador")
+	_ok(Lichess.is_over("aborted") and Lichess.is_over("outoftime") and not Lichess.is_over("created"),
+		"estados de fin")
+
+	# Relojes: tras e4 le toca a negras y su reloj baja; terminado, no baja ninguno.
+	_ok(Lichess.clock_left([598000.0, 600000.0], 1, 1000, 11000, false) == [598000.0, 590000.0],
+		"reloj de negras corriendo")
+	_ok(Lichess.clock_left([598000.0, 600000.0], 1, 1000, 11000, true) == [598000.0, 600000.0],
+		"reloj parado al terminar")
+	_ok(Lichess.clock_left([5000.0, 600000.0], 2, 0, 9000, false) == [0.0, 600000.0],
+		"reloj a cero sin bajar de cero")
+
+	print("test_lichess: %d comprobaciones, %d fallos" % [hechos, fallos])
+	if fallos == 0:
+		print("TODO OK")
+	quit(1 if fallos > 0 else 0)
+
+
+func _ok(cond: bool, what: String) -> void:
+	hechos += 1
+	if not cond:
+		fallos += 1
+		printerr("FALLO: " + what)

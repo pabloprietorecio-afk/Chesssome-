@@ -249,6 +249,12 @@ var game_war := false
 var game_bot: Bot
 ## Partida online (core/online.gd): el cliente de Firebase, si se está buscando rival, y el aviso de la pantalla.
 var online: Online
+## Partida contra un humano de Lichess (core/lichess.gd, Board API): cliente, ritmo elegido y aviso.
+var lichess: Lichess
+var lichess_clock := [10, 0]
+var lichess_rated := true
+var lichess_status := ""
+var _lichess_code_edit: LineEdit
 var online_busy := false
 var _wait_ad_foreground := true
 var _wait_ad_pad: MarginContainer = null
@@ -1267,6 +1273,17 @@ func _ready() -> void:
 	online.matched.connect(_online_matched)
 	online.ready_offer.connect(_online_ready_offer)
 	online.retry.connect(_online_retry)
+	lichess = Lichess.new()
+	add_child(lichess)
+	lichess.account_changed.connect(_lichess_account_changed)
+	lichess.auth_completed.connect(_lichess_auth_completed)
+	lichess.auth_failed.connect(_lichess_auth_failed)
+	lichess.started.connect(_lichess_started)
+	lichess.move_received.connect(_lichess_move)
+	lichess.draw_changed.connect(_lichess_draw_changed)
+	lichess.opponent_gone.connect(_lichess_opponent_gone)
+	lichess.ended.connect(_lichess_ended)
+	lichess.failed.connect(_lichess_failed)
 	Premium.load_state()
 	coach = CoachAI.new()
 	add_child(coach)
@@ -6536,6 +6553,8 @@ func _go_home() -> void:
 
 func _go_home_now() -> void:
 	CampeonatoUI.ambient_stop()
+	if lichess.phase in ["seeking", "playing"]:
+		lichess.leave()
 	if not online.parked:
 		if online.phase != "idle":
 			online.leave()
@@ -7501,6 +7520,9 @@ func _open_online() -> void:
 		body.add_child(_spacer(20.0))
 		body.add_child(_option_button("trend", "mint", "Mis partidas", "Rivales, resultados y estadísticas.", _open_my_games_from.bind("online")))
 		body.add_child(_spacer(16.0))
+		body.add_child(_option_button("users", "sky", "Buscar en Lichess",
+			"Si no hay nadie aquí, juega contra un humano de Lichess (10+0 o 10+5).", _open_lichess_page))
+		body.add_child(_spacer(16.0))
 		body.add_child(_card_button("Cambiar mi nombre", _change_online_name, _c("field"), _c("ink"), F_SUB, "sliders"))
 		if avatar == "foto" and _avatar_photo() != null:
 			body.add_child(_spacer(10.0))
@@ -8263,6 +8285,266 @@ func _online_retry() -> void:
 		_open_online()
 
 
+# ---------------------------------------------------------------- Lichess (Board API)
+## Prototipo (21/12/2026): si no hay nadie en el online propio, rival humano de Lichess en el
+## tablero de la app. Cuenta normal del jugador (OAuth), rápidas 10+0/10+5, sin tutor ni pistas:
+## la partida es de Lichess y cuenta para su rating allí, no para el nivel de juego de la app.
+
+func _open_lichess_page() -> void:
+	if Edicion.demo():
+		_open_full_app("online")
+		return
+	var page := _page("lichess")
+	var body: VBoxContainer = page["body"]
+	var footer: VBoxContainer = page["footer"]
+	body.add_child(_spacer(10.0, true))
+	body.add_child(_centered(_para("Jugar en Lichess", F_LARGE, _c("ink"), font_display)))
+	body.add_child(_spacer(10.0))
+	body.add_child(_centered(_para("Contra un humano de Lichess, en tu tablero. La partida cuenta para tu rating de Lichess; el tutor y las pistas se apagan, como en una partida de verdad.", F_BODY + 2, _c("quiet"), font_medium)))
+	if lichess_status != "":
+		body.add_child(_spacer(20.0))
+		body.add_child(_centered(_para(lichess_status, F_BODY, _c("bad"), font_medium)))
+	body.add_child(_spacer(30.0))
+	if lichess.phase == "seeking":
+		body.add_child(_centered(_para(Loc.f("Buscando rival en Lichess · %d+%d%s…",
+			[lichess_clock[0], lichess_clock[1], " · con puntos" if lichess_rated else ""]), F_BODY, _c("accent_text"), font_semibold)))
+		body.add_child(_spacer(26.0))
+		var rose := _tint("rose")
+		body.add_child(_button("close", "Cancelar búsqueda", _lichess_cancel_seek, rose[0], rose[1],
+			{"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
+	elif not lichess.connected():
+		body.add_child(_para("Conecta tu cuenta de Lichess: se abre el navegador para autorizar solo el permiso de jugar partidas. Tu contraseña no pasa por la app.", F_BODY, _c("quiet"), font_regular))
+		body.add_child(_spacer(20.0))
+		var mint := _tint("mint")
+		body.add_child(_button("users", "Conectar Lichess", _lichess_connect, mint[0], mint[1],
+			{"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
+		if lichess.phase == "auth":
+			body.add_child(_spacer(20.0))
+			body.add_child(_para("1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:", F_SUB, _c("quiet"), font_regular))
+			body.add_child(_spacer(12.0))
+			_lichess_code_edit = LineEdit.new()
+			_lichess_code_edit.placeholder_text = Loc.t("Código de Lichess")
+			_lichess_code_edit.custom_minimum_size = Vector2(0, 96)
+			body.add_child(_lichess_code_edit)
+			body.add_child(_spacer(12.0))
+			body.add_child(_card_button("Usar este código", _lichess_submit_code, _c("field"), _c("ink"), F_SUB, "check"))
+	else:
+		body.add_child(_centered(_para(Loc.f("Conectado como «%s»", lichess.username), F_BODY, _c("ink"), font_semibold)))
+		body.add_child(_spacer(26.0))
+		body.add_child(_caption("Ritmo"))
+		body.add_child(_segments(["10+0", "10+5"], 1 if lichess_clock[1] > 0 else 0, _lichess_pick_clock, ["clock", "clock"]))
+		body.add_child(_spacer(16.0))
+		body.add_child(_switch_row("trend", "mint", "Con puntos", "La partida cuenta para tu rating de Lichess.", lichess_rated, _lichess_set_rated))
+		body.add_child(_spacer(26.0))
+		var go := _tint("mint")
+		body.add_child(_button("play", "Buscar rival en Lichess", _lichess_seek, go[0], go[1],
+			{"font_size": F_BODY, "height": 112.0, "icon": 52.0, "font": font_semibold}))
+		body.add_child(_spacer(16.0))
+		body.add_child(_card_button("Desconectar Lichess", _lichess_disconnect, _c("field"), _c("ink"), F_SUB, "close"))
+	body.add_child(_spacer(10.0, true))
+	footer.add_child(_button("home", "Volver", _open_online, _c("field"), _c("ink"),
+		{"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
+
+
+func _lichess_connect() -> void:
+	lichess_status = ""
+	lichess.connect_account()
+	_open_lichess_page()
+
+
+func _lichess_submit_code() -> void:
+	if _lichess_code_edit != null and is_instance_valid(_lichess_code_edit):
+		lichess.submit_code(_lichess_code_edit.text)
+
+
+func _lichess_disconnect() -> void:
+	lichess.disconnect_account()
+	_open_lichess_page()
+
+
+func _lichess_pick_clock(i: int) -> void:
+	lichess_clock = [10, 5] if i == 1 else [10, 0]
+	_open_lichess_page()
+
+
+func _lichess_set_rated(on: bool) -> void:
+	lichess_rated = on
+	_open_lichess_page()
+
+
+func _lichess_seek() -> void:
+	lichess_status = ""
+	online_rival = {}
+	_rival_tex = null
+	lichess.seek(int(lichess_clock[0]), int(lichess_clock[1]), lichess_rated)
+	_open_lichess_page()
+
+
+func _lichess_cancel_seek() -> void:
+	lichess.cancel_seek()
+	_open_lichess_page()
+
+
+func _lichess_account_changed() -> void:
+	lichess_status = ""
+	if progress_kind == "lichess":
+		_open_lichess_page()
+
+
+func _lichess_auth_completed() -> void:
+	lichess_status = ""
+	_open_lichess_page()
+
+
+func _lichess_auth_failed(message: String) -> void:
+	lichess_status = message
+	if progress_kind == "lichess":
+		_open_lichess_page()
+
+
+func _lichess_failed(message: String) -> void:
+	if mode == "game" and bool(game.get("lichess", false)):
+		game_note = message
+		_refresh()
+		return
+	lichess_status = message
+	if progress_kind == "lichess":
+		_open_lichess_page()
+
+
+func _lichess_started(color: int) -> void:
+	online_rival = {"nombre": lichess.rival_name if lichess.rival_name != "" else "Lichess", "nivel": -1}
+	_rival_tex = null
+	_start_game({"variant": "", "level": 0, "title": "Partida en Lichess", "text": "", "kids": "",
+		"unit": "", "clock": lichess.clock, "online": true, "lichess": true}, color)
+	game_note = Loc.f("Partida de Lichess contra %s%s. Sin tutor ni pistas.",
+		[lichess.rival_name, Loc.f(" (%d)", lichess.rival_rating) if lichess.rival_rating > 0 else ""])
+	_refresh()
+
+
+## Jugada del rival de Lichess: como la del online propio, pero sin esperar pulsación de reloj.
+func _lichess_move(uci: String) -> void:
+	if mode != "game" or not bool(game.get("lichess", false)) or game_state != "think":
+		return
+	if game_back > 0:
+		_online_pending.append(uci)
+		_game_browse(-99)
+		return
+	var pos := view.board.chess.copy()
+	var m := pos.find_uci(uci)
+	if m < 0:
+		return
+	var san := SanEs.san(pos, m)
+	view.show_move(uci)
+	game_history.append(view.board.chess.fen())
+	game_moves.append(uci)
+	game_note = Loc.f("El rival ha jugado %s.", san)
+	if _game_check_end(pos, m):
+		return
+	if view.board.chess.in_check():
+		game_note = Loc.f("El rival ha jugado %s: tu rey está en jaque.", san)
+	game_state = "play"
+	game_clock_side = game_color
+	view.interactive = true
+	_refresh()
+
+
+func _lichess_draw_changed() -> void:
+	if mode != "game" or not bool(game.get("lichess", false)) or game_state == "over":
+		return
+	if lichess.draw_offer[1 - game_color] and not lichess.draw_offer[game_color]:
+		game_note = Loc.t("Tu rival te ofrece tablas.")
+	elif lichess.draw_offer[game_color] and not lichess.draw_offer[1 - game_color]:
+		game_note = Loc.t("Has ofrecido tablas. Esperando respuesta…")
+	_refresh()
+
+
+func _lichess_opponent_gone(claim_secs: int) -> void:
+	if mode != "game" or not bool(game.get("lichess", false)) or game_state == "over":
+		return
+	if claim_secs >= 0:
+		game_note = Loc.t("Tu rival se ha desconectado de Lichess.")
+	_refresh()
+
+
+func _lichess_ended(reason: String, winner: int) -> void:
+	if mode != "game" or not bool(game.get("lichess", false)) or game_state == "over":
+		return
+	if game_back > 0:
+		game_back = 0
+		_online_pending = []
+		view.set_fen(str(game_history[game_history.size() - 1]))
+	_close_idle_popups()
+	game_state = "over"
+	view.interactive = false
+	game_won = 0 if winner < 0 else (1 if winner == game_color else -1)
+	match reason:
+		"mate":
+			game_result = "¡Jaque mate! Has ganado." if game_won > 0 else "Jaque mate: gana el rival."
+		"resign":
+			game_result = "Tu rival se ha rendido: ¡has ganado!" if game_won > 0 else "Te has rendido."
+		"timeout", "outoftime":
+			game_result = "Al rival se le ha acabado el tiempo: ¡has ganado!" if game_won > 0 else "Se te ha acabado el tiempo."
+		"stalemate":
+			game_result = "Ahogado: el rey no está en jaque y no puede mover. Tablas."
+		"draw":
+			game_result = "Tablas acordadas."
+		"aborted", "noStart":
+			game_won = 0
+			game_result = "La partida se anuló en Lichess."
+		_:
+			game_result = "La partida ha terminado en Lichess."
+	_refresh()
+
+
+## Fila bajo el reloj en Lichess: rival y tablas (ofrecer, aceptar o rechazar). Sin gestos:
+## en Lichess no hay chat de gestos por la Board API.
+func _lichess_tools() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var side := 120.0
+	var parts: Array[Control] = []
+	parts.append(_rival_badge(side))
+	var sky := _tint("sky")
+	var rival_offer: bool = lichess.draw_offer[1 - game_color] and not lichess.draw_offer[game_color]
+	if rival_offer:
+		parts.append(_round_button("check", _lichess_accept_draw, side, sky[0], sky[1], false))
+		var rose := _tint("rose")
+		parts.append(_round_button("close", _lichess_decline_draw, side, rose[0], rose[1], false))
+	else:
+		parts.append(_round_button("info", _lichess_offer_draw, side, sky[0], sky[1], false))
+	if lichess.claim_secs >= 0:
+		var mint := _tint("mint")
+		parts.append(_round_button("flag", _lichess_claim, side, mint[0], mint[1], false))
+	for p: Control in parts:
+		var cell := CenterContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cell.add_child(p)
+		row.add_child(cell)
+	return row
+
+
+func _lichess_offer_draw() -> void:
+	lichess.offer_draw()
+	game_note = Loc.t("Has ofrecido tablas. Esperando respuesta…")
+	_refresh()
+
+
+func _lichess_accept_draw() -> void:
+	lichess.offer_draw()
+
+
+func _lichess_decline_draw() -> void:
+	lichess.decline_draw()
+	game_note = ""
+	_refresh()
+
+
+func _lichess_claim() -> void:
+	lichess.claim_victory()
+
+
 func _online_started(color: int) -> void:
 	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	_ping_at = -1
@@ -8701,10 +8983,14 @@ func _record_game() -> void:
 		return
 	game_recorded = true
 	var is_online := bool(game.get("online", false))
+	var is_lichess := bool(game.get("lichess", false))
 	var rid := ""
 	var rname := ""
 	var rival_info := {}
-	if is_online:
+	if is_lichess:
+		rid = "lichess:" + str(online_rival.get("nombre", ""))
+		rname = str(online_rival.get("nombre", "Rival de Lichess"))
+	elif is_online:
 		rid = online.rival_uid if online.rival_uid != "" else "online:?"
 		rival_info = online_rival.duplicate()
 		rname = str(online_rival.get("nombre", "Rival anónimo"))
@@ -8716,7 +9002,7 @@ func _record_game() -> void:
 			rname = Loc.f("%s (bot) · %s", [str(game.get("rival_nombre", "")), Loc.t(str(Campeonato.tournament(str(game["campeonato"])).get("name", "")))])
 	var g := {
 		"fecha": int(Time.get_unix_time_from_system()),
-		"tipo": "online" if is_online else "ordenador",
+		"tipo": "lichess" if is_lichess else ("online" if is_online else "ordenador"),
 		"rival_id": rid,
 		"rival_nombre": rname,
 		"rival_nivel": int(rival_info.get("nivel", -1)),
@@ -8737,7 +9023,7 @@ func _record_game() -> void:
 			g["rival_elo"] = float(lcfg["elo"])
 			g["rival_rd"] = float(lcfg.get("rd", 60.0))
 	GameLog.add(_log(), g, rival_info)
-	_game_rated = GameLog.rated_online(g) if is_online else (not game_helped and g.has("rival_elo"))
+	_game_rated = false if is_lichess else (GameLog.rated_online(g) if is_online else (not game_helped and g.has("rival_elo")))
 	if _game_rated:
 		_rating_after = roundi(float(GameLog.game_rating(_log()).r))
 	GameLog.save_log(_log())
@@ -9722,7 +10008,7 @@ var _rival_clock_notice: PanelContainer
 
 func _waiting_for_rival_clock() -> bool:
 	return mode == "game" and game_clocked and game_state == "think" and game_back == 0 \
-			and bool(game.get("online", false)) and view.board.chess.turn == game_color \
+			and bool(game.get("online", false)) and not bool(game.get("lichess", false)) and view.board.chess.turn == game_color \
 			and not online.my_turn_open()
 
 
@@ -9768,7 +10054,10 @@ func _game_browse(delta: int) -> void:
 		var pending := _online_pending.duplicate()
 		_online_pending = []
 		for uci: String in pending:
-			_online_move(uci)
+			if bool(game.get("lichess", false)):
+				_lichess_move(uci)
+			else:
+				_online_move(uci)
 	else:
 		view.interactive = false
 	_actions_mode = ""
@@ -9921,7 +10210,9 @@ func _game_move(uci: String) -> void:
 	if WarChess.is_break_move(m) and (view.board.chess as WarChess).is_armored(Chess.move_to(m)):
 		game_note = Loc.f("Has agrietado el blindaje del peón de %s: un golpe más y cae.", Chess.sq_name(Chess.move_to(m)))
 	var is_online := bool(game.get("online", false))
-	if is_online:
+	if bool(game.get("lichess", false)):
+		lichess.play(uci)
+	elif is_online:
 		# Con reloj y pulsado automático, la jugada y la pulsación van juntas; a mano, la pulsación va después.
 		online.play(uci, game_clocked and not press_clock)
 	if str(game.get("campeonato", "")) != "" and m >= 0:
@@ -9930,7 +10221,7 @@ func _game_move(uci: String) -> void:
 		return
 	_coach_move(str(game_history[game_history.size() - 2]), uci, game_history.size() - 2)
 	_wait_bot_react(str(game_history[game_history.size() - 2]), str(game_history[-1]), uci)
-	if is_online and not (game_clocked and press_clock):
+	if is_online and (bool(game.get("lichess", false)) or not (game_clocked and press_clock)):
 		game_clock_side = 1 - game_color
 		game_state = "think"
 		view.interactive = false
@@ -10171,9 +10462,12 @@ func _process(delta: float) -> void:
 		var top := view.get_global_rect().position.y + view.board_top()
 		if absf(top - _camp_tag_top) > 1.5:
 			_sync_camp_tag()
-	if mode == "game" and bool(game.get("online", false)) and game_state in ["play", "think", "press"]:
+	if mode == "game" and bool(game.get("online", false)) and not bool(game.get("lichess", false)) and game_state in ["play", "think", "press"]:
 		_online_idle_tick()
 	if mode != "game" or not game_clocked or not (game_state in ["play", "think", "press"]):
+		return
+	if bool(game.get("lichess", false)):
+		_lichess_clock_tick(delta)
 		return
 	if bool(game.get("online", false)):
 		_online_clock_tick(delta)
@@ -10221,6 +10515,16 @@ func _online_clock_tick(delta: float) -> void:
 		online.claim_time(side)
 	if game_state == "press" and press_reminder and not _press_warned and Time.get_ticks_msec() - _press_since > int(PRESS_REMINDER * 1000.0):
 		_press_nag()
+	_show_clocks()
+
+
+## Reloj de Lichess: lo que dice su servidor en cada gameState; el fin por tiempo lo anuncia él.
+func _lichess_clock_tick(delta: float) -> void:
+	var now: Dictionary = lichess.clock_now()
+	var left: Array = now["left"]
+	game_clock = [maxf(0.0, float(left[0])), maxf(0.0, float(left[1]))]
+	game_clock_side = int(now["side"])
+	clock_up = move_toward(clock_up, 1.0 if game_clock_side == game_color else 0.0, delta / 0.12)
 	_show_clocks()
 
 
@@ -13207,7 +13511,7 @@ func _game_check_end(before: Chess, m: int) -> bool:
 			return false
 	game_state = "over"
 	view.interactive = false
-	if bool(game.get("online", false)):
+	if bool(game.get("online", false)) and not bool(game.get("lichess", false)):
 		online.finish()
 	game_won = 0 if winner < 0 else (1 if winner == game_color else -1)
 	_wait_bot_farewell()
@@ -13534,7 +13838,9 @@ func _close_confirm() -> void:
 func _game_resign() -> void:
 	if game_state == "over":
 		return
-	if bool(game.get("online", false)):
+	if bool(game.get("lichess", false)):
+		lichess.resign()
+	elif bool(game.get("online", false)):
 		online.leave()
 	_stop_game_thread()
 	run_id += 1
@@ -13550,6 +13856,10 @@ func _game_again() -> void:
 	if str(game.get("campeonato", "")) != "":
 		_campeonato_after_game()
 		return
+	if bool(game.get("lichess", false)):
+		lichess.leave()
+		_open_lichess_page()
+		return
 	if bool(game.get("online", false)):
 		online.leave()
 		online_status = ""
@@ -13560,7 +13870,9 @@ func _game_again() -> void:
 
 func _leave_game() -> void:
 	CampeonatoUI.ambient_stop()
-	if bool(game.get("online", false)):
+	if bool(game.get("lichess", false)):
+		lichess.leave()
+	elif bool(game.get("online", false)):
 		online.leave()
 	_stop_game_thread()
 	run_id += 1
@@ -13724,7 +14036,9 @@ func _build_game_card() -> void:
 		var who := str(online_rival.get("nombre", "")) if is_online else (str(game["rival_nombre"]).split(" ")[0] if game.has("rival_nombre") else Bot.level_name(int(game.get("level", 0))))
 		chess_clock.labels = ["TÚ", who.to_upper().left(14) if who != "" else "RIVAL"]
 		card_body.add_child(chess_clock)
-		if is_online:
+		if bool(game.get("lichess", false)):
+			card_body.add_child(_lichess_tools())
+		elif is_online:
 			# Debajo del reloj y grandes (Pablo, 16 nov): la insignia del rival, los gestos, «¡Tu tiempo!» y «…».
 			card_body.add_child(_rival_tools())
 		_show_clocks()
