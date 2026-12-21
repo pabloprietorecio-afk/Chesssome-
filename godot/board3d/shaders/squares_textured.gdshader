@@ -26,11 +26,14 @@ uniform float normal_depth = 0.6;
 uniform float joint_dark : hint_range(0.0, 1.0) = 0.5;
 uniform vec4 c_last : source_color = vec4(1.0, 0.62, 0.12, 1.0);
 uniform vec4 c_select : source_color = vec4(0.96, 0.8, 0.2, 1.0);
+uniform vec4 c_premove : source_color = vec4(0.0, 0.65, 0.65, 1.0);
 uniform vec4 c_check : source_color = vec4(0.86, 0.16, 0.14, 1.0);
 uniform vec4 c_hint_dark : source_color = vec4(0.16, 0.09, 0.05, 1.0);
 uniform vec4 c_hint_light : source_color = vec4(0.98, 0.93, 0.8, 1.0);
-// R: 1 = origen de la última jugada, 2 = destino, 3 = seleccionada, 4 = rey en jaque.
-// G: 1 = destino libre (punto), 2 = destino con captura (anillo).  B: 255 = casilla ocupada.
+// R: 1 = origen de la última jugada, 2 = destino, 3 = seleccionada, 4 = rey en jaque,
+// 5 = origen de la jugada preparada, 6 = su destino (turquesa).
+// G: 1 = destino libre (punto), 2 = destino con captura (anillo), 4/5 = lo mismo preparando
+// la próxima jugada (turquesa).  B: 255 = casilla ocupada.
 // War Chess. A: 255 normal, 128 = pieza blindada (tinte rojo suave). G = 3: ataque que solo rompe un blindaje.
 uniform vec4 c_armor : source_color = vec4(0.93, 0.2, 0.2, 1.0);
 uniform sampler2D state : filter_nearest, repeat_disable;
@@ -104,6 +107,10 @@ void fragment() {
 		col = mix(col, c_select.rgb, 0.5);
 	} else if (hi == 4) {
 		col = mix(col, c_check.rgb, (1.0 - smoothstep(0.08, 0.68, d)) * 0.92);
+	} else if (hi == 5) {
+		col = mix(col, c_premove.rgb, 0.55);
+	} else if (hi == 6) {
+		col = mix(col, c_premove.rgb, 0.5);
 	}
 	// Sombra de contacto bajo cada pieza.
 	if (st.b > 0.5) {
@@ -122,6 +129,11 @@ void fragment() {
 	} else if (mark == 2) {
 		float ring = smoothstep(0.38 - aa, 0.38 + aa, d) * (1.0 - smoothstep(0.47 - aa, 0.47 + aa, d));
 		col = mix(col, hint, ring * (hint_alpha + 0.1));
+	} else if (mark == 4) {
+		col = mix(col, c_premove.rgb, (1.0 - smoothstep(0.15 - aa, 0.15 + aa, d)) * 0.55);
+	} else if (mark == 5) {
+		float ring5 = smoothstep(0.38 - aa, 0.38 + aa, d) * (1.0 - smoothstep(0.47 - aa, 0.47 + aa, d));
+		col = mix(col, c_premove.rgb, ring5 * 0.7);
 	}
 	ALBEDO = col;
 	// Los resaltados y las marcas son pintura sobre el material: ahí no brilla como metal.

@@ -1,5 +1,6 @@
 {
   "Volver al menú": "メニューに戻る",
+"La jugada preparada ya no era legal y se ha cancelado.": "用意していた手は指せなくなったため、取り消されました。",
   "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "対戦相手の検索は続きます。相手が参加したらお知らせします。",
   "Cancelar búsqueda": "検索をキャンセル",
   "Espacio %s · Ver búsqueda": "%s の部屋・検索を表示",

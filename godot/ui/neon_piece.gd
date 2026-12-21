@@ -16,7 +16,7 @@ const SPREAD := 26.0
 const SIZE := 0.74
 const PIECE_INDEX := {Chess.PAWN: 0, Chess.KNIGHT: 1, Chess.BISHOP: 2, Chess.ROOK: 3, Chess.QUEEN: 4, Chess.KING: 5}
 
-## Gris azulado, discreto: se lee sobre las casillas claras y las oscuras sin llamar la atención.
+## Color del contorno: el de la pieza que se enseña (Premove.COLORS).
 var neon := Color("707f9e")
 ## Sin animaciones: aparece y desaparece de golpe.
 var still := false
@@ -47,6 +47,8 @@ func show_piece(type: int) -> void:
 		hide_piece()
 		return
 	piece = type
+	neon = Premove.color_of(type)
+	(material as ShaderMaterial).set_shader_parameter("neon", neon)
 	visible = true
 	queue_redraw()
 	if _tween != null:
@@ -119,16 +121,19 @@ uniform vec4 neon : source_color = vec4(0.44, 0.5, 0.62, 1.0);
 uniform float spread = 26.0;
 uniform float line_px = 2.6;
 uniform float glow_px = 5.0;
-uniform float strength = 0.5;
+uniform float strength = 0.78;
 void fragment() {
 	float d = (texture(TEXTURE, UV).a - 0.5) * 2.0 * spread;
 	float ad = abs(d);
 	float aa = max(fwidth(d), 0.001);
-	// Una línea fina en el borde y un halo muy suave alrededor, todo a media opacidad: se nota sin tapar el tablero.
+	// Una línea fina del color de la pieza en el borde, con un halo claro más ancho detrás: el halo hace
+	// que hasta el peón negro se lea sobre una casilla oscura, y el color sobre una clara.
 	float core = 1.0 - smoothstep(line_px - aa, line_px + aa, ad);
+	float halo = 1.0 - smoothstep(line_px + 2.2 - aa, line_px + 2.2 + aa, ad);
 	float glow = exp(-ad / (d > 0.0 ? glow_px * 0.45 : glow_px));
-	float a = max(core, glow * 0.3) * strength;
-	COLOR = vec4(neon.rgb, a * COLOR.a);
+	float a = max(max(core, halo * 0.55), glow * 0.3) * strength;
+	vec3 rgb = mix(vec3(1.0), neon.rgb, core);
+	COLOR = vec4(rgb, a * COLOR.a);
 }
 """
 	return _shader

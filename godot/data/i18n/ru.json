@@ -1,5 +1,6 @@
 {
   "Volver al menú": "Вернуться в меню",
+"La jugada preparada ya no era legal y se ha cancelado.": "Подготовленный ход больше не был допустимым и был отменён.",
   "Seguimos buscando rival. Te avisaremos cuando entre alguien.": "Поиск продолжится. Мы сообщим, когда соперник присоединится.",
   "Cancelar búsqueda": "Отменить поиск",
   "Espacio %s · Ver búsqueda": "Комната %s · Открыть поиск",
