@@ -2600,5 +2600,11 @@
 "Últimas partidas": "हाल की बाज़ियाँ",
 "Única jugada": "एकमात्र चाल",
 "Única jugada posible": "एकमात्र संभव चाल",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…और कई बोर्ड: लकड़ी, संगमरमर, धातु और चित्रित।"
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…और कई बोर्ड: लकड़ी, संगमरमर, धातु और चित्रित।",
+"Mueve o perderás por abandono en %s.": "चाल चलें, वरना %s में परित्याग से हार जाएँगे।",
+"Tu rival perderá por abandono en %s si no mueve.": "यदि आपका प्रतिद्वंद्वी चाल नहीं चलता तो %s में परित्याग से हार जाएगा।",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "आपका प्रतिद्वंद्वी पहले ही परित्याग से जीत सकता है। अभी चाल चलें।",
+"Tu rival no mueve": "आपका प्रतिद्वंद्वी चाल नहीं चल रहा है",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "वह 4 मिनट से चाल नहीं चला है। आप परित्याग से खेल जीत सकते हैं या प्रतीक्षा जारी रख सकते हैं।",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "यदि आप जारी नहीं रख सकते, तो प्रतिद्वंद्वी को प्रतीक्षा कराने के बजाय हार मान लें। यदि आपकी बारी है, आप चाल नहीं चलते और «क्या आप अभी भी वहाँ हैं?» का उत्तर नहीं देते, तो आपका प्रतिद्वंद्वी परित्याग से खेल जीत सकता है। बिना घड़ी वाले खेलों में, यदि आप 4 मिनट तक चाल नहीं चलते, तो आपका प्रतिद्वंद्वी परित्याग से जीत सकता है।"
 }

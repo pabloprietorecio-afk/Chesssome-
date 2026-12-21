@@ -2600,5 +2600,11 @@
 "Últimas partidas": "Últimas partidas",
 "Única jugada": "Lance único",
 "Única jugada posible": "Único lance possível",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…e vários tabuleiros: madeira, mármore, metal e ilustrado."
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…e vários tabuleiros: madeira, mármore, metal e ilustrado.",
+"Mueve o perderás por abandono en %s.": "Jogue ou perderá por abandono em %s.",
+"Tu rival perderá por abandono en %s si no mueve.": "O seu adversário perderá por abandono em %s se não jogar.",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "O seu adversário já pode ganhar por abandono. Jogue agora.",
+"Tu rival no mueve": "O seu adversário não joga",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "Não joga há 4 minutos. Pode ganhar a partida por abandono ou continuar a esperar.",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "Se não puder continuar, desista em vez de deixar o adversário à espera. Se for a sua vez, não jogar e não responder a «Ainda aí está?», o seu adversário pode ganhar a partida por abandono. Em partidas sem relógio, se ficar 4 minutos sem jogar, o seu adversário pode ganhar por abandono."
 }

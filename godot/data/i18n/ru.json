@@ -2600,5 +2600,11 @@
 "Últimas partidas": "Последние партии",
 "Única jugada": "Единственный ход",
 "Única jugada posible": "Единственный возможный ход",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…и несколько досок: дерево, мрамор, металл и рисованная."
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…и несколько досок: дерево, мрамор, металл и рисованная.",
+"Mueve o perderás por abandono en %s.": "Сделайте ход, иначе через %s проиграете из-за оставления партии.",
+"Tu rival perderá por abandono en %s si no mueve.": "Ваш соперник проиграет из-за оставления партии через %s, если не сделает ход.",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "Ваш соперник уже может выиграть из-за оставления партии. Сделайте ход сейчас.",
+"Tu rival no mueve": "Ваш соперник не делает ход",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "Он не делает ход уже 4 минуты. Вы можете выиграть партию из-за оставления или продолжить ждать.",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "Если не можете продолжать, сдайтесь, а не заставляйте соперника ждать. Если ваш ход, вы не ходите и не отвечаете на «Вы ещё здесь?», соперник может выиграть партию из-за оставления. В партиях без часов, если вы 4 минуты не делаете ход, соперник может выиграть из-за оставления."
 }

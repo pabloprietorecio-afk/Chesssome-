@@ -87,6 +87,20 @@ func _init() -> void:
 	_ok(Online.press_unconfirmed(1, 1) and Online.press_unconfirmed(1, 0), "pulsación que no consta en el servidor")
 	_ok(not Online.press_unconfirmed(1, 2) and not Online.press_unconfirmed(-1, 0), "pulsación confirmada o ninguna pendiente")
 
+	# Abandono sin reloj (21/12/2026): 4 minutos sin mover, aviso en el último minuto, mover reinicia
+	var ab0 := Online.untimed_abandon_state({"listo": 1000000}, 1000000.0 + 239000.0)
+	_ok(int(ab0["side"]) == 0 and bool(ab0["warn"]) and not bool(ab0["claimable"]), "primera jugada: a los 3:59 avisa pero aún no se puede reclamar")
+	var ab1 := Online.untimed_abandon_state({"listo": 1000000}, 1000000.0 + 240000.0)
+	_ok(bool(ab1["claimable"]) and int(ab1["side"]) == 0, "primera jugada: a los 4:00 negras pueden reclamar")
+	var ab2 := Online.untimed_abandon_state({"listo": 1000000, "jugadas": {"0": "e2e4"}, "pulsos": {"0": 1100000}}, 1100000.0 + 180000.0)
+	_ok(int(ab2["side"]) == 1 and bool(ab2["warn"]) and not bool(ab2["claimable"]), "tras e4 le toca a negras: aviso a los 3 minutos de su turno")
+	var ab3 := Online.untimed_abandon_state({"listo": 1000000, "jugadas": {"0": "e2e4", "1": "e7e5"}, "pulsos": {"0": 1100000, "1": 1400000}}, 1400000.0 + 1000.0)
+	_ok(int(ab3["side"]) == 0 and not bool(ab3["warn"]) and not bool(ab3["claimable"]) and float(ab3["left_ms"]) > 230000.0, "mover reinicia la cuenta")
+	var ab4 := Online.untimed_abandon_state({"listo": 1000000, "jugadas": {"0": "e2e4"}}, 9999999.0)
+	_ok(not bool(ab4["known"]) and not bool(ab4["claimable"]), "jugada de app antigua sin marca: no se reclama hasta sellarla")
+	var ab5 := Online.untimed_abandon_state({"jugadas": ["e2e4", "e7e5"], "pulsos": [1100000, 1200000]}, 1200000.0 + 240000.0)
+	_ok(bool(ab5["claimable"]) and int(ab5["side"]) == 0, "marcas como array también valen")
+
 	# Quién espera en cada espacio
 	var rows := {
 		"20261116-100000-aaaaaa": {"creador": "u1", "latido": 990000, "ritmo": "5+3"},

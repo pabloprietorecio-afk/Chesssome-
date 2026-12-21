@@ -103,3 +103,18 @@ Problema: quien deja la app sin rendirse obliga al rival a esperar hasta que se 
   jugada, y vale también sin reloj).
 - Como «tiempo», «abandono» lo apunta la app de quien gana: sin Cloud Functions se podría falsear (igual que hoy).
 - Reglas: `sigo/$uid` (solo el propio, `now`, antes del fin), `fin.tipo` «tiempo» o «abandono», gesto «tiempo».
+
+## Abandono sin reloj en 4 minutos (21 dic)
+
+Pablo: en «Sin reloj» un rival que no quiere mover dejaba la partida sin acabar (contestar «Sigo aquí» reiniciaba
+la cuenta). Ahora, sin reloj, quien lleva **4 minutos sin mover** pierde por abandono si su rival lo reclama,
+conteste o no. En el último minuto las dos pantallas enseñan la cuenta atrás («Mueve o perderás por abandono en
+0:59» / «Tu rival perderá por abandono en 0:59 si no mueve», con vibración a quien le toca); mover reinicia la
+cuenta. «Seguir esperando» pospone la oferta un minuto. La primera jugada también cuenta desde «listo»; sin
+jugadas la partida no se anota ni cuenta para el rating, como hasta ahora.
+
+La cuenta sale de marcas del servidor, igual en los dos móviles: «listo» para la primera jugada y `pulsos/<n>`
+para cada jugada (sin reloj la jugada se escribe junto con su marca; si vino de una app antigua sin marca, quien
+la recibe la sella al verla y la cuenta empieza entonces). Sin marca no se puede reclamar. No hace falta publicar
+reglas nuevas: `pulsos/<n>` ya se admite con la jugada presente. El «?» sin respuesta (app cerrada) sigue pudiendo
+ganar antes, como hasta ahora.
