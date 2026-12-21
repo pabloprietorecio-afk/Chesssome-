@@ -29,7 +29,10 @@ func _initialize() -> void:
 	var node: Node3D = board._pieces[g1]
 	_ok(is_equal_approx(float(node.get_meta("lift", 0.0)), 1.0), "y el caballo se levanta")
 	_ok(absf(node.position.y - (Board3D.sq_pos(g1).y + Board3D.LIFT_UP)) < 0.02, "a la altura de LIFT_UP (%.2f)" % node.position.y)
-	_ok(node.transform.basis.get_scale().y > Board3D.PIECE_SCALE * 1.1, "y se agranda (×%.2f)" % node.transform.basis.get_scale().y)
+	# Con fichas simples (defecto desde el 21 dic) el tamaño va en el recortable «Plano», no en el nodo.
+	var flat := node.get_node_or_null("Plano") as Node3D
+	var escala: float = flat.transform.basis.get_scale().y if flat != null else node.transform.basis.get_scale().y
+	_ok(escala > (board._flat_size if flat != null else Board3D.PIECE_SCALE) * 1.1, "y se agranda (×%.2f)" % escala)
 
 	# Otra pieza: cambia el contorno, la anterior se posa.
 	var e2 := Chess.sq_index("e2")
@@ -76,6 +79,9 @@ func _initialize() -> void:
 		board.deselect()
 		_ok(not view.neon.visible, "y se apaga de golpe")
 	demo._stop_game_thread()
+	root.remove_child(demo)
+	demo.free()
+	await _frames(2)
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
 		print("TODO OK")

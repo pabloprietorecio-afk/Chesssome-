@@ -411,6 +411,9 @@ func _initialize() -> void:
 	_ok(demo.board_style == "marmol" and demo.game_moves.size() >= 1 and str(demo.game_moves[-1]) == "f3f4", "pone el mármol y juega f4")
 	_ok(demo.ask_state == "" and demo.confirm_node == null, "hecho sin más: la ventana se cierra sola")
 	await _until(func() -> bool: return demo.game_state == "play")
+	# Con fichas simples (defecto desde el 21 dic) no hay inclinación: para probar el límite, figuras.
+	demo._set_pieces_index(0)
+	await _frames(2)
 	demo._open_assistant()
 	demo.ask_text = "inclina el tablero 20 grados"
 	demo._send_question()
