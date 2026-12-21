@@ -12,6 +12,8 @@ func _initialize() -> void:
 	demo.use_settings = false
 	root.add_child(demo)
 	await _frames(4)
+	# Por defecto (Pablo, 21 dic): tablero ilustrado con fichas simples.
+	_ok(demo.board_style == "ilustrado" and demo.piece_set == "simple", "por defecto, tablero ilustrado con fichas simples (%s, %s)" % [demo.board_style, demo.piece_set])
 	demo.game_war = false
 	demo.game_pick_color = 0
 	demo.game_tc_pick = 0

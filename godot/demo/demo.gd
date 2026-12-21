@@ -89,12 +89,12 @@ var top_view := false
 ## Acabado del tablero (ver Board3D.FINISHES). El contorno de las piezas va puesto por defecto en toda la app.
 const STYLES := ["madera", "marmol", "metal", "ilustrado"]
 const STYLE_NAMES := ["Madera", "Mármol", "Metal", "Ilustrado"]
-var board_style := "madera"
+var board_style := "ilustrado"
 var board_outline := true
 ## Juego de piezas: figuras o fichas planas con el icono en relieve (Board3D.PIECE_SETS).
 const SETS := ["clasico", "fichas", "simple"]
 const SET_NAMES := ["Figuras", "Fichas", "Simple"]
-var piece_set := "clasico"
+var piece_set := "simple"
 ## Gama baja detectada (core/device_profile.gd): tablero simple, sin vídeo de intro, animaciones
 ## mínimas y render reducido, salvo que el jugador fuerce el 3D tras el aviso (low_end_3d_ok).
 var device: Dictionary = {}
@@ -1519,8 +1519,11 @@ func _load_version() -> void:
 # ---------------------------------------------------------------- ajustes guardados
 
 func _load_settings() -> void:
-	# Por defecto (decisión de Pablo, 14 nov): fichas y tablero visto desde arriba, en toda la app.
-	piece_set = "fichas"
+	# Por defecto (decisión de Pablo, 21 dic): tablero ilustrado con fichas simples y visto
+	# desde arriba, en toda la app. Quien ya eligió otro acabado o piezas lo conserva:
+	# lo guardado en ajustes manda sobre este defecto (ver más abajo).
+	piece_set = "simple"
+	board_style = "ilustrado"
 	top_view = true
 	# Demo web (decisión de Pablo, 30 nov): piezas sencillas sobre tablero de metal.
 	if Edicion.demo():
