@@ -296,11 +296,19 @@ func connect_account() -> void:
 	OS.shell_open(auth_url(_redirect, pkce_challenge(_verifier), _state))
 
 
+## En Android con el complemento presente, la vuelta es por el esquema propio de la app.
+## OJO: no comprobar bridge.has_method("lichessCallback"): los métodos @UsedByGodot se
+## resuelven al llamar y has_method no los enumera (ver demo.gd), así que esa comprobación
+## daba siempre falso en el móvil y la 0.1.555 seguía abriendo Lichess con vuelta a
+## http://localhost. El Java va en el mismo APK que este script: si está el complemento,
+## tiene lichessCallback.
+static func use_app_redirect(os_name: String, has_bridge: bool) -> bool:
+	return os_name == "Android" and has_bridge
+
+
 func _android_bridge() -> Object:
-	if OS.get_name() == "Android" and Engine.has_singleton("EsperaOnline"):
-		var bridge: Object = Engine.get_singleton("EsperaOnline")
-		if bridge.has_method("lichessCallback"):
-			return bridge
+	if use_app_redirect(OS.get_name(), Engine.has_singleton("EsperaOnline")):
+		return Engine.get_singleton("EsperaOnline")
 	return null
 
 

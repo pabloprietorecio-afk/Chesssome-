@@ -44,6 +44,12 @@ func _init() -> void:
 	_ok(page.contains("abc&lt;123") and page.contains("Copiar el código")
 		and page.contains("navigator.clipboard"), "página de vuelta enseña el código escapado")
 	_ok(not page.contains("está conectada"), "página de vuelta no da la cuenta por conectada")
+	# Regresión 0.1.555: en Android con complemento se elige el esquema propio SIN pasar por
+	# has_method (no enumera @UsedByGodot y en el móvil caía a localhost).
+	_ok(Lichess.use_app_redirect("Android", true), "Android con complemento: vuelta por esquema propio")
+	_ok(not Lichess.use_app_redirect("Android", false)
+		and not Lichess.use_app_redirect("Linux", true),
+		"sin complemento o fuera de Android: vuelta local")
 
 	# NDJSON en trozos, con líneas vacías de keep-alive.
 	var a := Lichess.ndjson_push("", "{\"type\":\"gameStart\",\"game\":{\"id\":\"x1\"}}\n\n{\"type\":\"gameSta")
