@@ -25,6 +25,8 @@ signal retry
 signal move_received(uci: String)
 ## Cambió el reloj de la partida (una pulsación nueva).
 signal clock_changed
+## Mi pulsación no llegó al servidor tras los reintentos: hay que volver a pulsar.
+signal press_failed
 signal ended(reason: String, winner: int)
 signal failed(message: String)
 ## Lo que enseña el rival (nivel, icono, foto en base64), cuando llega.
@@ -64,6 +66,9 @@ const SPACES := ["0+0", "5+3", "10+5", "15+10", "20+0", "30+0"]
 const RHYTHM_RE := "^w?(0\\+0|([1-9]|[1-9][0-9]|1[0-7][0-9]|180)\\+([0-9]|[1-5][0-9]|60))$"
 ## Al rival que no pulsa a tiempo se le da por perdido este margen después (su pulsación puede venir de camino).
 const FLAG_GRACE_MS := 3000.0
+## Reintentos de escritura de jugada/pulsación: una pulsación perdida dejaba a los dos clientes en desacuerdo
+## sobre a quién le toca (21/12/2026). Espera creciente entre intentos; el PUT/PATCH es idempotente por ruta.
+const WRITE_TRIES := 8
 ## Lo que se espera a que vuelva quien esperaba con la app minimizada.
 const JOIN_WAIT_MS := 60000.0
 const READY_MS := 30000.0
@@ -94,6 +99,10 @@ var inc_ms := 0.0
 var blocked := {}
 var _clock := {}
 var _my_press := {"n": -1, "at": 0.0}
+## Jugada propia aún sin confirmar por el servidor (para reenviarla al pulsar si el PATCH se perdió).
+var _pending_play := {}
+var _press_sending := false
+var _press_watch_t := 0.0
 var _ended_sent := false
 var _offset_fine := false
 ## Partidas de las que me fui porque quien esperaba no volvió (no me vuelvo a unir a ellas).
@@ -744,6 +753,13 @@ func _process(delta: float) -> void:
 		if _scan_t >= SCAN and not _scan_busy and not parked:
 			_scan_t = 0.0
 			_scan_older()
+	if phase == "playing" and not _press_sending and press_unconfirmed(int(_my_press["n"]), int(_clock.get("presses", 0))):
+		_press_watch_t += delta
+		if _press_watch_t >= 4.0:
+			_press_watch_t = 0.0
+			_resend_press()
+	else:
+		_press_watch_t = 0.0
 	_sse_tick(delta)
 
 
@@ -1006,6 +1022,16 @@ func _end_with(loser: int, reason: String) -> void:
 		await request(HTTPClient.METHOD_DELETE, "partidas/" + id)
 
 
+## Espera antes del reintento nº `attempt` (0-based) de una escritura: 0,5 s, 1 s, 2 s… hasta 8 s.
+static func write_backoff_s(attempt: int) -> float:
+	return minf(8.0, 0.5 * pow(2.0, float(maxi(0, attempt))))
+
+
+## ¿Sigue sin verse en el servidor mi pulsación nº `n`? (presses = pulsaciones que constan)
+static func press_unconfirmed(n: int, presses: int) -> bool:
+	return n >= 0 and presses <= n
+
+
 ## Cuánto puede estar sin jugar quien mueve antes de «¿Sigues ahí?»: la quinta parte del tiempo de cada uno, entre
 ## 1 y 5 minutos (5+3 → 1 min, 10+5 → 2, 15+10 → 3, 20 → 4, 30 → 5); sin reloj, 3 minutos.
 static func idle_limit_ms(base: float) -> float:
@@ -1121,8 +1147,45 @@ func _fire(method: HTTPClient.Method, path: String) -> void:
 	await request(method, path)
 
 
+## Escritura con reintentos y espera creciente hasta que el servidor la confirma (200).
+func _write_retry(method: HTTPClient.Method, path: String, body: Variant) -> Dictionary:
+	var r := {"status": 0}
+	for attempt in WRITE_TRIES:
+		r = await request(method, path, body)
+		if int(r["status"]) == 200 or phase != "playing":
+			return r
+		if attempt + 1 < WRITE_TRIES and is_inside_tree():
+			await get_tree().create_timer(write_backoff_s(attempt)).timeout
+	return r
+
+
+## Reenvía mi pulsación si el servidor aún no la muestra (vigilante de _process).
+func _resend_press() -> void:
+	if _press_sending or phase != "playing":
+		return
+	var n := int(_my_press["n"])
+	if not press_unconfirmed(n, int(_clock.get("presses", 0))):
+		return
+	_press_sending = true
+	var r: Dictionary
+	if not _pending_play.is_empty() and int(_pending_play.get("n", -1)) == n:
+		r = await _write_retry(HTTPClient.METHOD_PATCH, "partidas/" + game_id, {"jugadas/%d" % n: str(_pending_play["uci"]), "pulsos/%d" % n: {".sv": "timestamp"}})
+	else:
+		r = await _write_retry(HTTPClient.METHOD_PUT, "partidas/%s/pulsos/%d" % [game_id, n], {".sv": "timestamp"})
+	_press_sending = false
+	if int(r["status"]) == 200:
+		_pending_play = {}
+		if r["json"] is Dictionary:
+			_calibrate((r["json"] as Dictionary).get("pulsos/%d" % n, r["json"]), float(r["sent"]), float(r["recv"]))
+	elif int(_my_press["n"]) == n and phase == "playing":
+		# Sin confirmación tras los reintentos: no darla por buena; que el jugador vuelva a pulsar.
+		_my_press = {"n": -1, "at": 0.0}
+		press_failed.emit()
+		clock_changed.emit()
+
+
 ## Jugada propia (UCI). Con reloj y `press`, pulsa el reloj a la vez (pulsado automático). Devuelve true si se
-## escribió.
+## escribió. Reintenta hasta que el servidor confirma; si no, queda pendiente y se avisa (press_failed).
 func play(uci: String, press: bool = false) -> bool:
 	if phase != "playing":
 		return false
@@ -1132,24 +1195,46 @@ func play(uci: String, press: bool = false) -> bool:
 	var r: Dictionary
 	if press and base_ms > 0.0:
 		_my_press = {"n": n, "at": _server_now()}
-		r = await request(HTTPClient.METHOD_PATCH, "partidas/" + game_id, {"jugadas/%d" % n: uci, "pulsos/%d" % n: {".sv": "timestamp"}})
-		if int(r["status"]) == 200 and r["json"] is Dictionary:
-			_calibrate((r["json"] as Dictionary).get("pulsos/%d" % n), float(r["sent"]), float(r["recv"]))
+		_pending_play = {"n": n, "uci": uci}
+		_press_sending = true
+		r = await _write_retry(HTTPClient.METHOD_PATCH, "partidas/" + game_id, {"jugadas/%d" % n: uci, "pulsos/%d" % n: {".sv": "timestamp"}})
+		_press_sending = false
+		if int(r["status"]) == 200:
+			_pending_play = {}
+			if r["json"] is Dictionary:
+				_calibrate((r["json"] as Dictionary).get("pulsos/%d" % n), float(r["sent"]), float(r["recv"]))
+		elif phase == "playing":
+			_my_press = {"n": -1, "at": 0.0}
+			press_failed.emit()
+			clock_changed.emit()
 	else:
-		r = await request(HTTPClient.METHOD_PUT, "partidas/%s/jugadas/%d" % [game_id, n], uci)
+		r = await _write_retry(HTTPClient.METHOD_PUT, "partidas/%s/jugadas/%d" % [game_id, n], uci)
 	return int(r["status"]) == 200
 
 
-## Pulso mi reloj tras mi última jugada (pulsado a mano).
+## Pulso mi reloj tras mi última jugada (pulsado a mano). Si la jugada automática quedó sin confirmar,
+## se reenvía junto con la pulsación.
 func press() -> bool:
 	if phase != "playing" or base_ms <= 0.0 or _applied == 0 or (_applied - 1) % 2 != my_color:
 		return false
 	var n := _applied - 1
 	_my_press = {"n": n, "at": _server_now()}
 	_track_turn()
-	var r := await request(HTTPClient.METHOD_PUT, "partidas/%s/pulsos/%d" % [game_id, n], {".sv": "timestamp"})
+	_press_sending = true
+	var r: Dictionary
+	if not _pending_play.is_empty() and int(_pending_play.get("n", -1)) == n:
+		r = await _write_retry(HTTPClient.METHOD_PATCH, "partidas/" + game_id, {"jugadas/%d" % n: str(_pending_play["uci"]), "pulsos/%d" % n: {".sv": "timestamp"}})
+	else:
+		r = await _write_retry(HTTPClient.METHOD_PUT, "partidas/%s/pulsos/%d" % [game_id, n], {".sv": "timestamp"})
+	_press_sending = false
 	if int(r["status"]) == 200:
-		_calibrate(r["json"], float(r["sent"]), float(r["recv"]))
+		_pending_play = {}
+		if r["json"] is Dictionary:
+			_calibrate((r["json"] as Dictionary).get("pulsos/%d" % n, r["json"]), float(r["sent"]), float(r["recv"]))
+	elif int(_my_press["n"]) == n and phase == "playing":
+		_my_press = {"n": -1, "at": 0.0}
+		press_failed.emit()
+		clock_changed.emit()
 	return int(r["status"]) == 200
 
 

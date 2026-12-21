@@ -81,6 +81,12 @@ func _init() -> void:
 	var c4 := Online.clock_state({"unidoEn": 0, "pulsos": {"0": 10000, "2": 20000}}, base, inc)
 	_ok(int(c4["presses"]) == 1, "pulsaciones sin huecos")
 
+	# Pulsación perdida (21/12/2026): reintentos con espera creciente y detección de no confirmada
+	_ok(Online.write_backoff_s(0) == 0.5 and Online.write_backoff_s(1) == 1.0 and Online.write_backoff_s(2) == 2.0, "espera creciente entre reintentos")
+	_ok(Online.write_backoff_s(10) == 8.0 and Online.WRITE_TRIES >= 5, "espera con tope y reintentos de sobra")
+	_ok(Online.press_unconfirmed(1, 1) and Online.press_unconfirmed(1, 0), "pulsación que no consta en el servidor")
+	_ok(not Online.press_unconfirmed(1, 2) and not Online.press_unconfirmed(-1, 0), "pulsación confirmada o ninguna pendiente")
+
 	# Quién espera en cada espacio
 	var rows := {
 		"20261116-100000-aaaaaa": {"creador": "u1", "latido": 990000, "ritmo": "5+3"},

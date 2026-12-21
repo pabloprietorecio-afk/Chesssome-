@@ -25,6 +25,7 @@
 "0 jugadas": "0 mosse",
 "Partida sin puntuación": "Partita non classificata",
 "Tu rival aún no ha pulsado su reloj.": "Il tuo avversario non ha ancora premuto l’orologio.",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "La pressione dell’orologio non è arrivata al server. Controlla la connessione e premi di nuovo.",
 "Avísame": "Avvisami",
 "Cuando haya un rival disponible": "Quando c’è un avversario",
 "Rival disponible": "Avversario disponibile",

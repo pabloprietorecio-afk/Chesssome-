@@ -1263,6 +1263,7 @@ func _ready() -> void:
 	online.rival_profile.connect(_online_rival_profile)
 	online.gesture.connect(_online_gesture)
 	online.clock_changed.connect(_online_clock_changed)
+	online.press_failed.connect(_online_press_failed)
 	online.matched.connect(_online_matched)
 	online.ready_offer.connect(_online_ready_offer)
 	online.retry.connect(_online_retry)
@@ -8306,6 +8307,7 @@ func _online_move(uci: String) -> void:
 		game_state = "think"
 		view.interactive = false
 		_refresh()
+		_warn_rival_clock_later(game_moves.size())
 		return
 	game_state = "play"
 	game_clock_side = game_color
@@ -8322,6 +8324,26 @@ func _online_clock_changed() -> void:
 		game_clock_side = game_color
 		view.interactive = true
 	_refresh()
+
+
+## Mi pulsación no llegó al servidor tras los reintentos: volver a pedir pulsar, con aviso.
+func _online_press_failed() -> void:
+	if mode != "game" or not bool(game.get("online", false)) or not game_clocked or game_state == "over":
+		return
+	game_state = "press"
+	game_clock_side = game_color
+	view.interactive = false
+	_press_since = Time.get_ticks_msec()
+	_press_warned = false
+	game_note = Loc.t("No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.")
+	_refresh()
+
+
+## Si el rival tarda en pulsar tras su jugada, avisar sin que haya que tocar el tablero.
+func _warn_rival_clock_later(moves: int) -> void:
+	await get_tree().create_timer(4.0).timeout
+	if game_moves.size() == moves and _waiting_for_rival_clock() and not is_instance_valid(_rival_clock_notice):
+		_rival_clock_notice = _board_bubble("clock", "Tu rival aún no ha pulsado su reloj.", "peach", true, 2.5)
 
 
 func _online_ended(reason: String, winner: int) -> void:

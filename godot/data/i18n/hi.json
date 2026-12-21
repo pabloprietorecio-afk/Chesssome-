@@ -25,6 +25,7 @@
 "0 jugadas": "0 चालें",
 "Partida sin puntuación": "बिना रेटिंग की बाज़ी",
 "Tu rival aún no ha pulsado su reloj.": "आपके प्रतिद्वंद्वी ने अभी तक अपनी घड़ी नहीं दबाई है।",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "आपका घड़ी दबाना सर्वर तक नहीं पहुँचा। अपना कनेक्शन जाँचें और फिर से दबाएँ।",
 "Avísame": "सूचित करें",
 "Cuando haya un rival disponible": "जब कोई प्रतिद्वंद्वी उपलब्ध हो",
 "Rival disponible": "प्रतिद्वंद्वी उपलब्ध है",
