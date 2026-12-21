@@ -38,7 +38,8 @@ signal ended(reason: String, winner: int)
 signal failed(message: String)
 
 const HOST := "https://lichess.org"
-const CLIENT_ID := "achessway.com"
+## Nombre visible en la pantalla de autorización de Lichess («Allow A Chess Way…»).
+const CLIENT_ID := "A Chess Way"
 const SCOPE := "board:play"
 const SAVE_PATH := "user://chessome_lichess.cfg"
 const CALLBACK_PORTS := [8765, 8766, 8767, 8768]

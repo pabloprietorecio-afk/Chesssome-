@@ -1341,6 +1341,7 @@ func _ready() -> void:
 	view = BoardView3D.new()
 	view.move_played.connect(_on_move_played)
 	view.tapped.connect(_on_view_tapped)
+	view.premove_cancelled.connect(_on_premove_cancelled)
 	view.view_gesture.connect(_on_view_gesture)
 	# El tablero se construye tras el primer fotograma (inicio/sello ya visibles), no bloqueando el
 	# arranque; si el jugador entra antes en una partida, ensure_built lo construye al momento.
@@ -1350,6 +1351,7 @@ func _ready() -> void:
 	add_child(view)
 	view.armor_text = Loc.t("Blindar")
 	view.armor_font = font_semibold
+	view.piece_font = font_semibold
 	view.set_piece_set(_shown_set())
 	view.set_sound_enabled(sound_on)
 	view.set_view_locked(_saved_lock)
@@ -2528,7 +2530,29 @@ func _tone_color(e: Dictionary) -> Color:
 
 
 ## Pone los textos y los botones que corresponden a la fase del problema.
+## Jugada preparada (premove): solo mientras piensa el rival en una partida (máquina, online o Lichess),
+## mirando el directo. En el estado «press» no: primero hay que pulsar el reloj, como en una partida real.
+func _sync_premove() -> void:
+	if view == null:
+		return
+	view.premove_color = game_color
+	view.premove_enabled = mode == "game" and game_state == "think" and game_back == 0
+
+
+## Al abrirse el turno, la jugada preparada se juega sola si sigue siendo legal (y pulsa el reloj online
+## como una jugada normal, porque entra por _game_move). Si no, la vista avisa y no se juega nada.
+func _try_premove_now() -> void:
+	_sync_premove()
+	if mode == "game" and game_state == "play" and game_back == 0:
+		view.execute_premove()
+
+
+func _on_premove_cancelled() -> void:
+	_note("La jugada preparada ya no era legal y se ha cancelado.")
+
+
 func _refresh(animate: bool = true) -> void:
+	_sync_premove()
 	_war_sync_seen()
 	if card_body == null or not is_instance_valid(card_body):
 		return
@@ -8450,6 +8474,7 @@ func _lichess_move(uci: String) -> void:
 	game_clock_side = game_color
 	view.interactive = true
 	_refresh()
+	_try_premove_now()
 
 
 func _lichess_draw_changed() -> void:
@@ -8598,17 +8623,22 @@ func _online_move(uci: String) -> void:
 	game_clock_side = game_color
 	view.interactive = true
 	_refresh()
+	_try_premove_now()
 
 
 ## Ha cambiado el reloj online (una pulsación): si el rival ya ha pulsado tras su jugada, me toca.
 func _online_clock_changed() -> void:
 	if mode != "game" or not bool(game.get("online", false)) or not game_clocked:
 		return
+	var opened := false
 	if game_state == "think" and game_back == 0 and view.board.chess.turn == game_color and online.my_turn_open():
 		game_state = "play"
 		game_clock_side = game_color
 		view.interactive = true
+		opened = true
 	_refresh()
+	if opened:
+		_try_premove_now()
 
 
 ## Mi pulsación no llegó al servidor tras los reintentos: volver a pedir pulsar, con aviso.
@@ -10157,6 +10187,7 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	if str(cfg.get("variant", "")) == "war" and not WarChess.is_war_fen(fen):
 		fen = WarChess.start_fen(fen)
 	view.armor_text = Loc.t("Blindar")
+	view.clear_premove()
 	view.board.set_arrows([])
 	view.board.set_goals([])
 	view.board.only_square = -1
@@ -10654,6 +10685,7 @@ func _game_bot_done(pos: Chess, m: int, my_run: int, started: int) -> void:
 		game_note = _kid_line("inCheck") if kids else Loc.f("El rival ha jugado %s: tu rey está en jaque.", san)
 		_say([_kid_line("inCheck")])
 	_refresh()
+	_try_premove_now()
 
 
 ## War Chess: qué ha hecho el rival si ha blindado o ha roto (o agrietado) un blindaje; "" si no. `pos`, antes de su
@@ -13514,6 +13546,7 @@ func _game_check_end(before: Chess, m: int) -> bool:
 			return false
 	game_state = "over"
 	view.interactive = false
+	view.clear_premove()
 	if bool(game.get("online", false)) and not bool(game.get("lichess", false)):
 		online.finish()
 	game_won = 0 if winner < 0 else (1 if winner == game_color else -1)
@@ -13588,6 +13621,7 @@ func _game_undo() -> void:
 		return
 	game_history = game_history.slice(0, keep + 1)
 	game_moves = game_moves.slice(0, keep)
+	view.clear_premove()
 	view.set_fen(str(game_history[keep]))
 	view.board.set_arrows([])
 	game_state = "play"
@@ -13848,6 +13882,7 @@ func _game_resign() -> void:
 	_stop_game_thread()
 	run_id += 1
 	game_state = "over"
+	view.clear_premove()
 	game_won = -1
 	game_result = "Te has rendido."
 	_wait_bot_farewell()
@@ -13880,6 +13915,7 @@ func _leave_game() -> void:
 	_stop_game_thread()
 	run_id += 1
 	view.interactive = false
+	view.clear_premove()
 	view.board.set_arrows([])
 	var unit := str(game.get("unit", ""))
 	game_state = ""

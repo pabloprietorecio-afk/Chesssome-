@@ -20,6 +20,8 @@ func _init() -> void:
 	_ok(url.begins_with("https://lichess.org/oauth?response_type=code"), "URL de autorización")
 	_ok(url.contains("scope=board%3Aplay") and url.contains("code_challenge_method=S256")
 		and url.contains("state=estado1"), "URL con permiso board:play, PKCE y estado")
+	_ok(Lichess.CLIENT_ID == "A Chess Way" and url.contains("client_id=A%20Chess%20Way"),
+		"nombre visible al autorizar: A Chess Way")
 
 	# Vuelta OAuth: petición HTTP del navegador y URL pegada a mano.
 	var p := Lichess.parse_query("GET /callback?code=abc123&state=estado1 HTTP/1.1")

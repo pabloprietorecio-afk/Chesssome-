@@ -6,10 +6,13 @@ uniform vec4 light_sq : source_color = vec4(0.91, 0.94, 0.98, 1.0);
 uniform vec4 dark_sq : source_color = vec4(0.56, 0.65, 0.79, 1.0);
 uniform vec4 c_last : source_color = vec4(1.0, 0.6, 0.18, 1.0);
 uniform vec4 c_select : source_color = vec4(0.49, 0.36, 0.98, 1.0);
+uniform vec4 c_premove : source_color = vec4(0.0, 0.65, 0.65, 1.0);
 uniform vec4 c_check : source_color = vec4(0.9, 0.28, 0.3, 1.0);
 uniform vec4 c_hint : source_color = vec4(0.1, 0.14, 0.25, 1.0);
-// R: 1 = origen de la última jugada, 2 = destino, 3 = seleccionada, 4 = rey en jaque.
-// G: 1 = destino libre (punto), 2 = destino con captura (anillo).  B: 255 = casilla ocupada.
+// R: 1 = origen de la última jugada, 2 = destino, 3 = seleccionada, 4 = rey en jaque,
+// 5 = origen de la jugada preparada, 6 = su destino (turquesa).
+// G: 1 = destino libre (punto), 2 = destino con captura (anillo), 4/5 = lo mismo preparando
+// la próxima jugada (turquesa).  B: 255 = casilla ocupada.
 // War Chess. A: 255 normal, 128 = pieza blindada (tinte rojo suave). G = 3: ataque que solo rompe un blindaje.
 uniform vec4 c_armor : source_color = vec4(0.93, 0.2, 0.2, 1.0);
 uniform sampler2D state : filter_nearest, repeat_disable;
@@ -55,6 +58,10 @@ void fragment() {
 		col = mix(col, c_select.rgb, 0.5);
 	} else if (hi == 4) {
 		col = mix(col, c_check.rgb, (1.0 - smoothstep(0.08, 0.66, d)) * 0.9);
+	} else if (hi == 5) {
+		col = mix(col, c_premove.rgb, 0.55);
+	} else if (hi == 6) {
+		col = mix(col, c_premove.rgb, 0.5);
 	}
 	// Sombra de contacto bajo cada pieza (B = casilla ocupada): la asienta y la separa de la casilla.
 	if (st.b > 0.5) {
@@ -71,6 +78,11 @@ void fragment() {
 	} else if (mark == 2) {
 		float ring = smoothstep(0.38 - aa, 0.38 + aa, d) * (1.0 - smoothstep(0.47 - aa, 0.47 + aa, d));
 		col = mix(col, c_hint.rgb, ring * 0.5);
+	} else if (mark == 4) {
+		col = mix(col, c_premove.rgb, (1.0 - smoothstep(0.15 - aa, 0.15 + aa, d)) * 0.55);
+	} else if (mark == 5) {
+		float ring5 = smoothstep(0.38 - aa, 0.38 + aa, d) * (1.0 - smoothstep(0.47 - aa, 0.47 + aa, d));
+		col = mix(col, c_premove.rgb, ring5 * 0.7);
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

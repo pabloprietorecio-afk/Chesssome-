@@ -23,6 +23,8 @@ signal tapped(kind: String)
 ## El jugador ha movido la vista con los dedos: "zoom" (ampliar), "twist" (girar), "orbit" (inclinar y rodear)
 ## o "pan" (desplazar el tablero ampliado). Se avisa una vez por gesto, cuando se reconoce.
 signal view_gesture(kind: String)
+## La jugada preparada dejó de ser legal al llegar el turno y se ha cancelado sin jugar nada.
+signal premove_cancelled
 
 const DRAG_THRESHOLD := 18.0
 ## Recorrido de los dos dedos a partir del cual se decide qué gesto es.
@@ -57,6 +59,17 @@ var board: Board3D
 ## Sonidos de la partida (ver BoardSounds). Se apagan con set_sound_enabled.
 var sounds: BoardSounds
 var interactive := true
+## Preparar la próxima jugada durante el turno rival (premove): la pantalla lo enciende en las partidas
+## mientras piensa el rival y dice de qué bando es el jugador. Al llegar el turno, la pantalla llama a
+## execute_premove().
+var premove_enabled := false
+var premove_color := 0
+## Fuente del nombre de la pieza bajo el tablero (la de la app); sin ella, la del tema.
+var piece_font: Font:
+	set(value):
+		piece_font = value
+		if _piece_label != null and value != null:
+			_piece_label.add_theme_font_override("font", value)
 ## La vista sigue al móvil.
 var tilt_enabled := false
 ## Giro fijado: ni el móvil ni los dedos giran o inclinan la vista (ampliar y desplazar siguen funcionando).
@@ -92,6 +105,15 @@ var _empty_press := false
 var _panning := false
 var _pan_last := Vector2.ZERO
 var _drag_from := -1
+var _drag_premove := false
+var _premove_tap := false
+var _premove_repick := false
+var _promo_premove := false
+var _premove_type := 0
+var _piece_pill: PanelContainer
+var _piece_dot: Panel
+var _piece_label: Label
+var _piece_dark := false
 var _press_pos := Vector2.ZERO
 var _dragging := false
 var _press_same := false
@@ -140,6 +162,7 @@ func _init() -> void:
 	add_child(sounds)
 	board.sound.connect(sounds.play)
 	board.selection_changed.connect(_on_selection_changed)
+	board.premove_changed.connect(_on_premove_changed)
 
 
 func _ready() -> void:
@@ -149,6 +172,8 @@ func _ready() -> void:
 	add_child(neon)
 	_build_promotion_panel()
 	_build_armor_button()
+	_build_piece_label()
+	_sync_piece_label()
 	get_viewport().size_changed.connect(_sync_surface)
 	_sync_surface()
 
@@ -234,6 +259,7 @@ func set_fen(fen: String) -> void:
 	_hide_promotion()
 	_reset_touch()
 	board.set_fen(fen)
+	_sync_piece_label()
 
 
 func set_orientation(o: int) -> void:
@@ -247,6 +273,7 @@ func show_move(uci: String) -> bool:
 	if m < 0:
 		return false
 	board.play_move(m)
+	_sync_piece_label()
 	return true
 
 
@@ -259,6 +286,8 @@ func set_board_theme(theme_name: String, backdrop: Color = Color(0, 0, 0, 0)) ->
 	board.set_theme(theme_name)
 	_style_promotion(theme_name == "dark")
 	_style_armor_button(theme_name == "dark")
+	_piece_dark = theme_name == "dark"
+	_sync_piece_label()
 
 
 ## Acabado del tablero y de las piezas: "madera", "marmol" o "metal" (realistas, con texturas fotográficas)
@@ -315,6 +344,33 @@ func set_tilt_enabled(on: bool) -> void:
 func set_view_locked(on: bool) -> void:
 	view_locked = on
 	_tilt_ref_set = false
+
+
+## Hay una jugada preparada esperando el turno.
+func has_premove() -> bool:
+	return board.has_premove()
+
+
+## Cancela la jugada preparada y la selección para prepararla, sin aviso.
+func clear_premove() -> void:
+	_premove_type = 0
+	board.clear_premove()
+	_sync_piece_label()
+
+
+## Llega el turno: juega la jugada preparada si sigue siendo legal (como una jugada normal, con su
+## move_played) y devuelve true. Si dejó de serlo, la cancela, avisa con premove_cancelled y no juega nada.
+func execute_premove() -> bool:
+	if not board.has_premove():
+		return false
+	var uci := board.premove_uci()
+	var m := Premove.resolve(board.chess, uci)
+	clear_premove()
+	if m < 0:
+		premove_cancelled.emit()
+		return false
+	_commit(m, false)
+	return true
 
 
 # ---------------------------------------------------------------- toques
@@ -445,6 +501,9 @@ func _two_finger_update() -> void:
 
 func _reset_touch() -> void:
 	_drag_from = -1
+	_drag_premove = false
+	_premove_tap = false
+	_premove_repick = false
 	_dragging = false
 	_press_same = false
 	_empty_press = false
@@ -459,13 +518,25 @@ func _cancel_piece_drag() -> void:
 
 ## Neón: se enciende con la pieza que toca el jugador y se apaga al soltarla, al mover o con otra selección.
 func _on_selection_changed(square: int) -> void:
-	if neon == null:
-		return
-	neon.still = board.anim_mode == Board3D.Anim.NONE
-	if square >= 0 and _user_pick and show_neon:
-		neon.show_piece(Chess.type_of(board.chess.b[square]))
-	elif neon.shown() or square < 0:
-		neon.hide_piece()
+	if neon != null:
+		neon.still = board.anim_mode == Board3D.Anim.NONE
+		if square >= 0 and _user_pick and show_neon:
+			neon.show_piece(Chess.type_of(board.chess.b[square]))
+		elif neon.shown() or square < 0:
+			neon.hide_piece()
+	_sync_piece_label()
+
+
+## Al elegir pieza para preparar la jugada se enciende su silueta, como en el turno propio; al dejar la
+## jugada preparada se apaga y queda la flecha turquesa con el nombre bajo el tablero.
+func _on_premove_changed() -> void:
+	if neon != null:
+		neon.still = board.anim_mode == Board3D.Anim.NONE
+		if board.pre_selected >= 0 and show_neon:
+			neon.show_piece(Chess.type_of(board.chess.b[board.pre_selected]))
+		elif board.pre_selected < 0 and not interactive:
+			neon.hide_piece()
+	_sync_piece_label()
 
 
 func _on_press(pos: Vector2) -> void:
@@ -473,6 +544,9 @@ func _on_press(pos: Vector2) -> void:
 		_hide_promotion()
 		board.cancel_drag()
 		board.deselect()
+		if _promo_premove:
+			_promo_premove = false
+			board.select_premove(-1, premove_color)
 		return
 	_reset_touch()
 	if interactive:
@@ -504,6 +578,49 @@ func _on_press(pos: Vector2) -> void:
 			_press_pos = pos
 			_dragging = false
 			return
+	if not interactive and premove_enabled:
+		# Turno rival: se puede preparar la próxima jugada. Tocar una pieza propia la elige (y cancela la
+		# jugada que hubiera preparada); tocar la misma la cancela; tocar un destino la deja preparada.
+		board.finish_animations()
+		var pk := board.pick(local_to_view(pos))
+		if board.pre_selected >= 0:
+			var dest := -1
+			if pk.y >= 0 and board.is_premove_target(pk.y):
+				dest = pk.y
+			elif pk.x >= 0 and board.is_premove_target(pk.x):
+				dest = pk.x
+			if dest >= 0:
+				_premove_tap = true
+				_try_premove(dest)
+				return
+		var own := -1
+		if pk.y >= 0 and board.is_own_color(pk.y, premove_color):
+			own = pk.y
+		elif pk.x >= 0 and board.is_own_color(pk.x, premove_color):
+			own = pk.x
+		if own >= 0:
+			_premove_tap = true
+			_press_same = own == board.pre_selected or (board.pre_selected < 0 and own == board.premove_from)
+			if _press_same and board.pre_selected < 0:
+				# Tocar la pieza de la jugada preparada: soltar sin arrastrar la cancela; arrastrar a otro
+				# destino la cambia. Mientras, la jugada preparada sigue marcada.
+				_premove_repick = true
+				board.select_premove(own, premove_color)
+			elif not _press_same:
+				clear_premove()
+				board.select_premove(own, premove_color)
+				tapped.emit("select")
+			_drag_from = own
+			_drag_premove = true
+			_press_pos = pos
+			_dragging = false
+			return
+		if board.pre_selected >= 0:
+			# Toque en vacío preparando: se suelta la pieza elegida (la jugada preparada, si la hay, se queda).
+			_premove_tap = true
+			board.select_premove(-1, premove_color)
+			tapped.emit("deselect")
+			return
 	# Aquí no hay nada que seleccionar (o ahora no se puede jugar). Qué era el toque se decide al soltar:
 	# si el tablero está ampliado y el dedo se arrastra, lo desplaza; si no, es un toque en vacío.
 	_empty_press = true
@@ -530,7 +647,7 @@ func _on_drag(pos: Vector2) -> void:
 
 
 func _on_release(_pos: Vector2) -> void:
-	if not interactive and not _panning:
+	if not interactive and not _panning and not _premove_tap:
 		tapped.emit("locked")
 	if _empty_press:
 		# Toque en vacío con una pieza seleccionada: «ahí no» y se suelta la selección.
@@ -544,14 +661,27 @@ func _on_release(_pos: Vector2) -> void:
 		return
 	if _dragging:
 		var dest := board.drag_square()
-		if dest >= 0 and dest != _drag_from and board.is_target(dest):
+		if _drag_premove:
+			if dest >= 0 and dest != _drag_from and board.is_premove_target(dest):
+				board.cancel_drag()
+				_try_premove(dest)
+			else:
+				board.cancel_drag()
+				if _premove_repick:
+					board.select_premove(-1, premove_color)
+				if dest != _drag_from:
+					tapped.emit("illegal")
+		elif dest >= 0 and dest != _drag_from and board.is_target(dest):
 			_try_move(dest, true)
 		else:
 			board.cancel_drag()
 			if dest != _drag_from:
 				tapped.emit("illegal")
 	elif _press_same:
-		board.deselect()
+		if _drag_premove:
+			clear_premove()
+		else:
+			board.deselect()
 		tapped.emit("deselect")
 	_reset_touch()
 
@@ -568,7 +698,29 @@ func _try_move(dest: int, dropped: bool) -> void:
 	_commit(moves[0], dropped)
 
 
+## Deja preparada la jugada de la pieza elegida al destino; si corona, se elige la pieza ahora mismo.
+func _try_premove(dest: int) -> void:
+	var moves := board.premove_moves_to(dest)
+	if moves.is_empty():
+		return
+	if moves.size() > 1:
+		_promo_moves = moves
+		_promo_dropped = false
+		_promo_premove = true
+		_promo_panel.visible = true
+		return
+	_set_premove(moves[0])
+
+
+func _set_premove(m: int) -> void:
+	_premove_type = Chess.type_of(board.chess.b[Chess.move_from(m)])
+	board.set_premove(m)
+	tapped.emit("premove")
+	_sync_piece_label()
+
+
 func _commit(m: int, dropped: bool) -> void:
+	clear_premove()
 	var uci := Chess.uci(m)
 	board.play_move(m, dropped)
 	tapped.emit("move")
@@ -652,15 +804,21 @@ func _on_promotion_chosen(piece_type: int) -> void:
 		if Chess.move_promo(m) == piece_type:
 			chosen = m
 	var dropped := _promo_dropped
+	var premove := _promo_premove
+	_promo_premove = false
 	_hide_promotion()
 	if chosen >= 0:
-		_commit(chosen, dropped)
+		if premove:
+			_set_premove(chosen)
+		else:
+			_commit(chosen, dropped)
 
 
 # ---------------------------------------------------------------- la vista sigue al móvil
 
 func _process(delta: float) -> void:
 	_sync_armor_button()
+	_place_piece_label()
 	if not tilt_enabled or view_locked or not _touches.is_empty():
 		# Con un dedo en la pantalla la vista se queda quieta: el tablero no puede moverse bajo el dedo.
 		_tilt_ref_set = false
@@ -694,6 +852,109 @@ func _process(delta: float) -> void:
 	_tilt_yaw = lerpf(_tilt_yaw, want_yaw, k)
 	if absf(_tilt_pitch - board.cam_pitch) > 0.02 or absf(_tilt_yaw - board.cam_yaw) > 0.02:
 		board.set_view(_tilt_pitch, _tilt_yaw)
+
+
+# ---------------------------------------------------------------- nombre de la pieza elegida
+# Bajo el tablero, una pastilla con el nombre de la pieza elegida en su color (peón negro, alfil azul,
+# caballo verde, torre marrón, dama rojo, rey morado), para no mover la pieza que no era pensando que se
+# había tocado otra (Pablo, 21-12). Va superpuesta justo bajo el marco, sobre el aire que ya deja el
+# encuadre: no reserva hueco en la pantalla ni tapa el reloj ni los botones, y el tablero no salta al
+# aparecer o desaparecer. Con la jugada preparada enseña también el destino («Caballo g1 → f3»).
+
+func _build_piece_label() -> void:
+	_piece_pill = PanelContainer.new()
+	_piece_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_piece_pill.visible = false
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 16)
+	_piece_pill.add_child(row)
+	_piece_dot = Panel.new()
+	_piece_dot.custom_minimum_size = Vector2(26.0, 26.0)
+	_piece_dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_piece_dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_piece_dot)
+	_piece_label = Label.new()
+	_piece_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_piece_label.add_theme_font_size_override("font_size", 44)
+	if piece_font != null:
+		_piece_label.add_theme_font_override("font", piece_font)
+	row.add_child(_piece_label)
+	add_child(_piece_pill)
+
+
+## Qué pieza se enseña: la seleccionada en tu turno, la elegida para preparar o la de la jugada preparada.
+func _sync_piece_label() -> void:
+	if _piece_pill == null or board == null:
+		return
+	var sq := -1
+	var type := 0
+	var text := ""
+	if board.selected >= 0 and board.chess.b[board.selected] != 0:
+		sq = board.selected
+	elif board.pre_selected >= 0 and board.chess.b[board.pre_selected] != 0:
+		sq = board.pre_selected
+	if sq >= 0:
+		type = Chess.type_of(board.chess.b[sq])
+		text = "%s · %s" % [_piece_name(type), Chess.sq_name(sq)]
+	elif board.has_premove():
+		type = _premove_type
+		if type == 0 and board.chess.b[board.premove_from] != 0:
+			type = Chess.type_of(board.chess.b[board.premove_from])
+		if type != 0:
+			text = "%s · %s → %s" % [_piece_name(type), Chess.sq_name(board.premove_from),
+					Chess.sq_name(board.premove_to)]
+	if text == "" or type == 0:
+		_piece_pill.visible = false
+		return
+	var c := Premove.color_of(type)
+	# Sobre la pastilla oscura, el negro del peón (y el marrón) no se leerían: se aclaran solo ahí.
+	var ink := c
+	if _piece_dark and ink.get_luminance() < 0.35:
+		ink = ink.lerp(Color.WHITE, 0.55)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("151d36") if _piece_dark else Color.WHITE
+	sb.bg_color.a = 0.96
+	sb.set_corner_radius_all(36)
+	sb.content_margin_left = 30.0
+	sb.content_margin_right = 34.0
+	sb.content_margin_top = 10.0
+	sb.content_margin_bottom = 12.0
+	sb.border_color = ink
+	sb.set_border_width_all(4)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.4) if _piece_dark else Color(0.12, 0.2, 0.42, 0.25)
+	sb.shadow_size = 16
+	sb.shadow_offset = Vector2(0.0, 5.0)
+	_piece_pill.add_theme_stylebox_override("panel", sb)
+	var dot := StyleBoxFlat.new()
+	dot.bg_color = ink
+	dot.set_corner_radius_all(13)
+	_piece_dot.add_theme_stylebox_override("panel", dot)
+	_piece_label.text = text
+	_piece_label.add_theme_color_override("font_color", ink)
+	_piece_pill.visible = true
+	_place_piece_label()
+
+
+func _piece_name(type: int) -> String:
+	var noun := Loc.t(Premove.noun_of(type))
+	if noun == "":
+		return noun
+	return noun.substr(0, 1).to_upper() + noun.substr(1)
+
+
+## Centrada bajo el marco del tablero. Si el encuadre no deja aire debajo, se queda pegada al borde
+## inferior de la vista (que se sale del hueco del tablero hacia la tarjeta, sin llegar al reloj).
+func _place_piece_label() -> void:
+	if _piece_pill == null or not _piece_pill.visible:
+		return
+	_piece_pill.reset_size()
+	var w := _piece_pill.get_combined_minimum_size()
+	var y := board_bottom() + 8.0
+	y = minf(y, size.y - w.y - 4.0)
+	y = maxf(y, 0.0)
+	_piece_pill.position = Vector2((size.x - w.x) * 0.5, y)
+	_piece_pill.size = w
 
 
 # ---------------------------------------------------------------- War Chess: botón «Blindar»

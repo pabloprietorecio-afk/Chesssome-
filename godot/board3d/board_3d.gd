@@ -12,6 +12,8 @@ signal animations_finished
 signal sound(kind: String, amount: float)
 ## La pieza seleccionada ha cambiado (−1: ninguna). La vista enciende con ello el contorno de neón.
 signal selection_changed(square: int)
+## La selección para preparar la próxima jugada ha cambiado (−1: ninguna), o la jugada preparada.
+signal premove_changed
 
 enum Anim { FULL, FAST, MINIMAL, NONE }
 
@@ -161,6 +163,13 @@ var pan := Vector2.ZERO
 var last_from := -1
 var last_to := -1
 var selected := -1
+## Jugada preparada (premove, core/premove.gd): pieza elegida mientras piensa el rival, sus destinos
+## geométricos y la jugada ya preparada (origen, destino y promoción; −1/0 si no hay).
+var pre_selected := -1
+var _pre_targets := PackedInt32Array()
+var premove_from := -1
+var premove_to := -1
+var premove_promo := 0
 ## War Chess: la jugada de blindar la pieza seleccionada, si puede (−1 si no).
 var armor_option := -1
 
@@ -215,6 +224,7 @@ var _state_img: Image
 var _state_tex: ImageTexture
 var _pieces_root: Node3D
 var _arrows_root: Node3D
+var _premove_root: Node3D
 ## Lecciones: estrellas que recoger (casilla → nodo) y la única pieza que se puede mover (−1 = cualquiera propia).
 var _goals_root: Node3D
 ## Casillas señaladas por el profesor (set_focus): su marca en el suelo, las piezas teñidas y el parpadeo.
@@ -411,6 +421,8 @@ func _build() -> void:
 
 	_arrows_root = Node3D.new()
 	add_child(_arrows_root)
+	_premove_root = Node3D.new()
+	add_child(_premove_root)
 	_goals_root = Node3D.new()
 	add_child(_goals_root)
 	_focus_root = Node3D.new()
@@ -1262,6 +1274,8 @@ func set_fen(fen: String) -> void:
 		selected = -1
 		selection_changed.emit(-1)
 	selected = -1
+	pre_selected = -1
+	_pre_targets = PackedInt32Array()
 	_drag_sq = -1
 	_targets = PackedInt32Array()
 	if not _built:
@@ -1276,6 +1290,7 @@ func set_fen(fen: String) -> void:
 		if chess.b[s] != 0:
 			_pieces[s] = _make_piece(chess.b[s], s)
 	_refresh_state()
+	_sync_premove_arrow()
 	_sync_shields(false)
 
 
@@ -1307,6 +1322,12 @@ func _refresh_state() -> void:
 		hi[last_from] = 1
 	if last_to >= 0:
 		hi[last_to] = 2
+	if premove_from >= 0:
+		hi[premove_from] = 5
+	if premove_to >= 0:
+		hi[premove_to] = 6
+	if pre_selected >= 0:
+		hi[pre_selected] = 3
 	if selected >= 0:
 		hi[selected] = 3
 	if chess.in_check():
@@ -1317,6 +1338,9 @@ func _refresh_state() -> void:
 			mark[to] = 3
 		else:
 			mark[to] = 2 if chess.b[to] != 0 or Chess.move_flag(m) == Chess.F_EN_PASSANT else 1
+	for m in _pre_targets:
+		var to := Chess.move_to(m)
+		mark[to] = 5 if chess.b[to] != 0 else 4
 	var war := chess as WarChess
 	for s in 64:
 		# A: 255 normal; 128 = pieza blindada (War Chess): la casilla se tiñe de rojo.
@@ -1967,6 +1991,7 @@ func select(s: int) -> void:
 			var node: Node3D = _pieces[q]
 			_lift(node, q, 1.0 if q == s else 0.0)
 			_set_glow(node, 1.0 if q == s else 0.0)
+	_sync_select_color()
 	_refresh_state()
 	if s != prev:
 		selection_changed.emit(s)
@@ -1974,6 +1999,129 @@ func select(s: int) -> void:
 
 func deselect() -> void:
 	select(-1)
+
+
+## El resaltado de la casilla elegida va del color de la pieza (core/premove.gd), igual que su nombre
+## bajo el tablero y su silueta: así se conecta de un vistazo qué pieza se ha tocado.
+func _sync_select_color() -> void:
+	if not _built:
+		return
+	var sq := selected if selected >= 0 else pre_selected
+	if sq < 0 or chess.b[sq] == 0:
+		return
+	var c := Premove.color_of(Chess.type_of(chess.b[sq]))
+	# El peón, en negro, sobre casilla oscura apenas se vería mezclado: se aclara solo el resaltado.
+	if Chess.type_of(chess.b[sq]) == Chess.PAWN:
+		c = Color("4a5163")
+	_squares_mat.set_shader_parameter("c_select", c)
+	_squares_tex.set_shader_parameter("c_select", c)
+
+
+# ---------------------------------------------------------------- jugada preparada (premove)
+
+func is_own_color(s: int, color: int) -> bool:
+	return s >= 0 and chess.b[s] != 0 and Chess.color_of(chess.b[s]) == color
+
+
+## Elige una pieza propia para preparar su próxima jugada: destinos geométricos en turquesa, distintos
+## de los de una jugada normal, y la pieza se levanta como al seleccionarla en tu turno.
+func select_premove(s: int, color: int) -> void:
+	var prev := pre_selected
+	pre_selected = s if is_own_color(s, color) else -1
+	_pre_targets = Premove.moves(chess, pre_selected, color) if pre_selected >= 0 else PackedInt32Array()
+	for q: int in [prev, pre_selected]:
+		if q >= 0 and _pieces.has(q):
+			var node: Node3D = _pieces[q]
+			_lift(node, q, 1.0 if q == pre_selected else 0.0)
+			_set_glow(node, 1.0 if q == pre_selected else 0.0)
+	_sync_select_color()
+	_refresh_state()
+	premove_changed.emit()
+
+
+func is_premove_target(s: int) -> bool:
+	for m in _pre_targets:
+		if Chess.move_to(m) == s:
+			return true
+	return false
+
+
+## Jugadas preparables de la pieza elegida que acaban en s (varias si hay promoción).
+func premove_moves_to(s: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for m in _pre_targets:
+		if Chess.move_to(m) == s:
+			out.append(m)
+	return out
+
+
+## Deja la jugada preparada: flecha turquesa y origen/destino marcados hasta que llegue el turno.
+func set_premove(m: int) -> void:
+	var from := Chess.move_from(m)
+	if _pieces.has(from):
+		var node: Node3D = _pieces[from]
+		_lift(node, from, 0.0)
+		_set_glow(node, 0.0)
+	premove_from = from
+	premove_to = Chess.move_to(m)
+	premove_promo = Chess.move_promo(m)
+	pre_selected = -1
+	_pre_targets = PackedInt32Array()
+	_refresh_state()
+	_sync_premove_arrow()
+	premove_changed.emit()
+
+
+func clear_premove() -> void:
+	var had := premove_from >= 0 or pre_selected >= 0
+	if pre_selected >= 0 and _pieces.has(pre_selected):
+		var node: Node3D = _pieces[pre_selected]
+		_lift(node, pre_selected, 0.0)
+		_set_glow(node, 0.0)
+	premove_from = -1
+	premove_to = -1
+	premove_promo = 0
+	pre_selected = -1
+	_pre_targets = PackedInt32Array()
+	_refresh_state()
+	_sync_premove_arrow()
+	if had:
+		premove_changed.emit()
+
+
+func has_premove() -> bool:
+	return premove_from >= 0 and premove_to >= 0
+
+
+func premove_uci() -> String:
+	if not has_premove():
+		return ""
+	return Chess.uci(premove_from | (premove_to << 6) | (premove_promo << 12))
+
+
+## La flecha de la jugada preparada, en turquesa y sobre las piezas, para que no se confunda con las
+## flechas de las explicaciones (verde/rojo/morado) ni con la última jugada (naranja).
+func _sync_premove_arrow() -> void:
+	if _premove_root == null:
+		return
+	for n in _premove_root.get_children():
+		_premove_root.remove_child(n)
+		n.queue_free()
+	if not has_premove() or not _built:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _arrow_mesh(sq_pos(premove_from), sq_pos(premove_to), chess.b[premove_to] != 0)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(0.0, 0.65, 0.65, 0.88)
+	mat.no_depth_test = true
+	mat.render_priority = 2
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.position = Vector3(0.0, 0.016, 0.0)
+	_premove_root.add_child(mi)
 
 
 ## Sube o baja la pieza de su casilla (up: 0 posada, 1 levantada), con un tween propio y corto: no cuenta como
@@ -2191,6 +2339,8 @@ func play_move(m: int, dropped: bool = false) -> void:
 		selected = -1
 		selection_changed.emit(-1)
 	selected = -1
+	pre_selected = -1
+	_pre_targets = PackedInt32Array()
 	_drag_sq = -1
 	_targets = PackedInt32Array()
 	last_from = from
@@ -2218,6 +2368,7 @@ func play_move(m: int, dropped: bool = false) -> void:
 		if rook != null:
 			_pieces[rook_to] = rook
 	_refresh_state()
+	_sync_premove_arrow()
 	# War Chess: la pieza que se mueve deja su blindaje (o lo lleva, si las reglas lo dicen).
 	_sync_shields(anim_mode != Anim.NONE)
 	if mover == null:
