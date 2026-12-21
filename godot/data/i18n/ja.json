@@ -25,6 +25,7 @@
 "0 jugadas": "0手",
 "Partida sin puntuación": "レーティング対象外",
 "Tu rival aún no ha pulsado su reloj.": "相手がまだ対局時計を押していません。",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "時計を押したことがサーバーに届きませんでした。接続を確認して、もう一度押してください。",
 "Avísame": "通知する",
 "Cuando haya un rival disponible": "対戦相手が見つかったら",
 "Rival disponible": "対戦相手がいます",

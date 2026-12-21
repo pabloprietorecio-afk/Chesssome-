@@ -25,6 +25,7 @@
 "0 jugadas": "0 coup",
 "Partida sin puntuación": "Partie non classée",
 "Tu rival aún no ha pulsado su reloj.": "Ton adversaire n’a pas encore appuyé sur sa pendule.",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "Votre appui sur la pendule n’est pas parvenu au serveur. Vérifiez votre connexion et appuyez à nouveau.",
 "Avísame": "Préviens-moi",
 "Cuando haya un rival disponible": "Quand un adversaire est disponible",
 "Rival disponible": "Adversaire disponible",

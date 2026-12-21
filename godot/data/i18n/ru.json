@@ -25,6 +25,7 @@
 "0 jugadas": "0 ходов",
 "Partida sin puntuación": "Партия без рейтинга",
 "Tu rival aún no ha pulsado su reloj.": "Соперник ещё не нажал на часы.",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "Нажатие на часы не дошло до сервера. Проверьте соединение и нажмите ещё раз.",
 "Avísame": "Уведомить",
 "Cuando haya un rival disponible": "Когда найдётся соперник",
 "Rival disponible": "Есть соперник",

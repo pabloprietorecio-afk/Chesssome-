@@ -25,6 +25,7 @@
 "0 jugadas": "0 Züge",
 "Partida sin puntuación": "Ungewertete Partie",
 "Tu rival aún no ha pulsado su reloj.": "Dein Gegner hat die Uhr noch nicht gedrückt.",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "Dein Uhrendruck ist nicht beim Server angekommen. Prüfe deine Verbindung und drücke erneut.",
 "Avísame": "Benachrichtigen",
 "Cuando haya un rival disponible": "Wenn jemand spielen möchte",
 "Rival disponible": "Gegner verfügbar",

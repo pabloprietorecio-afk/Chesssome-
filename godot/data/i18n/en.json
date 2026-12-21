@@ -25,6 +25,7 @@
 "0 jugadas": "0 moves",
 "Partida sin puntuación": "Unrated game",
 "Tu rival aún no ha pulsado su reloj.": "Your opponent hasn’t pressed their clock yet.",
+"No se ha podido pulsar el reloj, revisa tu conexión y pulsa otra vez.": "Your clock press didn’t reach the server. Check your connection and press again.",
 "Avísame": "Notify me",
 "Cuando haya un rival disponible": "When an opponent is available",
 "Rival disponible": "Opponent available",
