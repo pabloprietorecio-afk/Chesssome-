@@ -408,7 +408,7 @@ jobs:
       SF_TAG: "sf_19"
       SF_COMMIT: "edb0d9db6731067ec50ce619ff372b463bc4dd5d"
       PLUGIN_VERSION: "6.0"
-      PLUGIN_SHA256: "806c85eafe8f4c8aa4ee37e0ed1ab551e85db8755f8aeb1c6302092f809725a3"
+      PLUGIN_SHA256: "cf5e6e18de1191c61c036e9f1ba1223349cc5f7cd0b1b6e6aeb1d081755234b5"
       # AdMob de Poing Studios (MIT): etiqueta v5.1.0 fijada por su commit; las librerías de Android, por su suma.
       ADMOB_COMMIT: "615974e9f66921a54e3c71c33db0856bdbf19d13"
       ADMOB_TEMPLATE_SHA256: "f7fdf644d50c0e231d8f02ae044057e489d0bcafcf50e908a4858477e7ee05ee"
