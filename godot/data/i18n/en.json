@@ -2600,5 +2600,11 @@
 "Últimas partidas": "Latest games",
 "Única jugada": "Only move",
 "Única jugada posible": "Only possible move",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…and several boards: wood, marble, metal and illustrated."
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…and several boards: wood, marble, metal and illustrated.",
+"Mueve o perderás por abandono en %s.": "Move or you'll lose by abandonment in %s.",
+"Tu rival perderá por abandono en %s si no mueve.": "Your opponent will lose by abandonment in %s if they don't move.",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "Your opponent can already win by abandonment. Move now.",
+"Tu rival no mueve": "Your opponent isn't moving",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "They haven't moved for 4 minutes. You can win the game by abandonment or keep waiting.",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "If you can't go on, resign instead of leaving your opponent waiting. If it's your turn and you don't move or answer “Are you still there?”, your opponent can win the game by abandonment. In games without a clock, if you go 4 minutes without moving, your opponent can win by abandonment."
 }

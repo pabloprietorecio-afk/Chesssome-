@@ -2600,5 +2600,11 @@
 "Últimas partidas": "最近の対局",
 "Única jugada": "唯一の手",
 "Única jugada posible": "唯一の手",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…盤も木、大理石、金属、イラストから選べます。"
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…盤も木、大理石、金属、イラストから選べます。",
+"Mueve o perderás por abandono en %s.": "%s 以内に指さないと、放棄負けになります。",
+"Tu rival perderá por abandono en %s si no mueve.": "相手が %s 以内に指さなければ、放棄負けになります。",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "相手はすでに放棄勝ちを主張できます。今すぐ指してください。",
+"Tu rival no mueve": "相手が指しません",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "相手は4分間指していません。放棄勝ちにするか、待ち続けることができます。",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "続けられない場合は、相手を待たせずに投了してください。あなたの番で指さず、「まだいますか？」にも答えない場合、相手は放棄勝ちにできます。時計のない対局では、4分間指さないと相手が放棄勝ちにできます。"
 }

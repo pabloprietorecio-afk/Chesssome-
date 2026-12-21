@@ -2600,5 +2600,11 @@
 "Últimas partidas": "Dernières parties",
 "Única jugada": "Coup unique",
 "Única jugada posible": "Seul coup possible",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…et plusieurs échiquiers : bois, marbre, métal et illustré."
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…et plusieurs échiquiers : bois, marbre, métal et illustré.",
+"Mueve o perderás por abandono en %s.": "Jouez ou vous perdrez par abandon dans %s.",
+"Tu rival perderá por abandono en %s si no mueve.": "Votre adversaire perdra par abandon dans %s s'il ne joue pas.",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "Votre adversaire peut déjà gagner par abandon. Jouez maintenant.",
+"Tu rival no mueve": "Votre adversaire ne joue pas",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "Il n'a pas joué depuis 4 minutes. Vous pouvez gagner la partie par abandon ou continuer à attendre.",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "Si vous ne pouvez pas continuer, abandonnez au lieu de laisser votre adversaire attendre. Si c'est votre tour, que vous ne jouez pas et ne répondez pas à « Vous êtes toujours là ? », votre adversaire peut gagner la partie par abandon. Dans les parties sans horloge, si vous restez 4 minutes sans jouer, votre adversaire peut gagner par abandon."
 }

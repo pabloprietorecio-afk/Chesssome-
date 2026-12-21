@@ -2600,5 +2600,11 @@
 "Últimas partidas": "Ultime partite",
 "Única jugada": "Unica mossa",
 "Única jugada posible": "Unica mossa possibile",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…e varie scacchiere: legno, marmo, metallo e illustrata."
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…e varie scacchiere: legno, marmo, metallo e illustrata.",
+"Mueve o perderás por abandono en %s.": "Muovi o perderai per abbandono tra %s.",
+"Tu rival perderá por abandono en %s si no mueve.": "Il tuo avversario perderà per abbandono tra %s se non muove.",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "Il tuo avversario può già vincere per abbandono. Muovi ora.",
+"Tu rival no mueve": "Il tuo avversario non muove",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "Non muove da 4 minuti. Puoi vincere la partita per abbandono o continuare ad aspettare.",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "Se non puoi continuare, arrenditi invece di lasciare l'avversario in attesa. Se tocca a te, non muovi e non rispondi a «Ci sei ancora?», il tuo avversario può vincere la partita per abbandono. Nelle partite senza orologio, se resti 4 minuti senza muovere, il tuo avversario può vincere per abbandono."
 }

@@ -50,6 +50,13 @@ const CLEANUP := 30.0
 const IDLE_ANSWER_MS := 30000.0
 const IDLE_GRACE_MS := 15000.0
 const IDLE_UNTIMED_MS := 180000.0
+## Sin reloj (0+0, Pablo 21/12/2026): quien lleva UNTIMED_ABANDON_MS sin mover pierde por abandono si su rival lo
+## reclama, conteste o no a «¿Sigues ahí?» (antes contestar reiniciaba la cuenta y la partida podía no acabar
+## nunca). Se avisa en ambas pantallas durante el último minuto. La cuenta sale de marcas del servidor: «listo»
+## para la primera jugada y pulsos/<n> (la hora del servidor de cada jugada, también sin reloj) para las demás;
+## si la jugada del rival vino de una app antigua sin marca, quien la recibe la sella al verla (_stamp_untimed).
+const UNTIMED_ABANDON_MS := 240000.0
+const UNTIMED_WARN_MS := 60000.0
 const MONTHS := {"Jan": 1, "Feb": 2, "Mar": 3, "Apr": 4, "May": 5, "Jun": 6, "Jul": 7, "Aug": 8, "Sep": 9, "Oct": 10, "Nov": 11, "Dec": 12}
 
 ## Gestos del chat: solo estos, sin texto libre.
@@ -101,6 +108,8 @@ var _clock := {}
 var _my_press := {"n": -1, "at": 0.0}
 ## Jugada propia aún sin confirmar por el servidor (para reenviarla al pulsar si el PATCH se perdió).
 var _pending_play := {}
+## Jugadas del rival sin reloj ya selladas por mí con la hora del servidor (apps antiguas sin marca).
+var _stamp_sent := {}
 var _press_sending := false
 var _press_watch_t := 0.0
 var _ended_sent := false
@@ -371,6 +380,36 @@ static func clock_state(doc: Variant, base: float, inc: float) -> Dictionary:
 	return {"left": left, "side": n % 2, "since": since, "presses": n, "flag": flag}
 
 
+## Abandono sin reloj: {side: a quién le toca, moves, since: hora del servidor en que empezó su turno (listo o la
+## marca de la última jugada), left_ms: lo que le queda antes de poder perder por abandono, known: si hay marca
+## del servidor, warn: último minuto, claimable: ya se puede reclamar}. Sin marca (jugada de una app antigua aún
+## sin sellar) no se puede reclamar: known = false.
+static func untimed_abandon_state(doc: Variant, server_now_ms: float) -> Dictionary:
+	var moves := moves_of(doc).size()
+	var side := moves % 2
+	var since := -1.0
+	if doc is Dictionary:
+		var d: Dictionary = doc
+		if moves == 0:
+			var listo: Variant = d.get("listo")
+			if listo is float or listo is int:
+				since = float(listo)
+		else:
+			var p: Variant = d.get("pulsos")
+			var t: Variant = null
+			if p is Dictionary:
+				t = (p as Dictionary).get(str(moves - 1))
+			elif p is Array and moves - 1 < (p as Array).size():
+				t = (p as Array)[moves - 1]
+			if t is float or t is int:
+				since = float(t)
+	if since < 0.0:
+		return {"side": side, "moves": moves, "since": since, "left_ms": -1.0, "known": false, "warn": false, "claimable": false}
+	var left := UNTIMED_ABANDON_MS - (server_now_ms - since)
+	return {"side": side, "moves": moves, "since": since, "left_ms": left, "known": true,
+		"warn": left > 0.0 and left <= UNTIMED_WARN_MS, "claimable": left <= 0.0}
+
+
 ## Partidas en espera por espacio: {ritmo: [ids, el más antiguo primero]}; sin las mías, las viejas, las de
 ## jugadores bloqueados y las de quien me ha bloqueado.
 static func spaces_of(rows: Variant, my_uid: String, server_now_ms: float, blocked_uids: Dictionary) -> Dictionary:
@@ -588,6 +627,8 @@ func _reset() -> void:
 	my_color = -1
 	_clock = {}
 	_my_press = {"n": -1, "at": 0.0}
+	_pending_play = {}
+	_stamp_sent = {}
 	_ended_sent = false
 	_doc_seen = false
 	_listo_sent = false
@@ -855,7 +896,7 @@ func _on_tree() -> void:
 		if _seen and phase == "playing":
 			# Si me tocaba y llevaba sin contestar más de lo que el rival tiene que esperar, lo más probable es que la
 			# diera por ganada (y la borrase) mientras yo no estaba; si no, se fue él.
-			var gone := on_move() == my_color and idle_ms(my_color) > idle_limit_ms(base_ms) + IDLE_ANSWER_MS
+			var gone := on_move() == my_color and idle_ms(my_color) > (UNTIMED_ABANDON_MS if base_ms <= 0.0 else idle_limit_ms(base_ms) + IDLE_ANSWER_MS)
 			phase = "ended"
 			if gone:
 				ended.emit("ausencia", 1 - my_color)
@@ -915,6 +956,8 @@ func _on_tree() -> void:
 			return
 	if base_ms > 0.0:
 		_check_clock(doc)
+	else:
+		_stamp_untimed(doc)
 	_track_turn()
 
 
@@ -1073,11 +1116,37 @@ func still_here() -> void:
 	await request(HTTPClient.METHOD_PUT, "partidas/%s/sigo/%s" % [game_id, uid], {".sv": "timestamp"})
 
 
+## Estado del abandono sin reloj en esta partida (ver untimed_abandon_state); vacío con reloj.
+func untimed_abandon() -> Dictionary:
+	if base_ms > 0.0 or phase != "playing":
+		return {}
+	return untimed_abandon_state(_sse_tree, _server_now())
+
+
+## Sin reloj: si la última jugada es del rival y no trae marca del servidor (app antigua), la sello al verla con
+## pulsos/<n> = hora del servidor. La cuenta de abandono de mi turno empieza entonces, igual en los dos móviles.
+func _stamp_untimed(doc: Variant) -> void:
+	var moves := moves_of(doc).size()
+	if moves == 0 or (moves - 1) % 2 == my_color or _stamp_sent.has(moves - 1):
+		return
+	if bool(untimed_abandon_state(doc, _server_now())["known"]):
+		return
+	_stamp_sent[moves - 1] = true
+	var r := await request(HTTPClient.METHOD_PUT, "partidas/%s/pulsos/%d" % [game_id, moves - 1], {".sv": "timestamp"})
+	if int(r["status"]) == 200:
+		_calibrate(r["json"], float(r["sent"]), float(r["recv"]))
+
+
 ## Mi rival no juega ni contesta: gano por abandono. Se apunta en «fin» (si las reglas aún no lo admiten, la
-## partida se borra igual y su app lo entiende al volver).
-func claim_abandon(loser: int) -> void:
+## partida se borra igual y su app lo entiende al volver). Sin reloj y sin `force`, solo si ya pasaron los 4
+## minutos desde la última marca del servidor; `force` es para el «?» sin respuesta (app cerrada), que ya existía.
+func claim_abandon(loser: int, force: bool = false) -> void:
 	if phase != "playing" or (loser != 0 and loser != 1):
 		return
+	if base_ms <= 0.0 and not force:
+		var st := untimed_abandon()
+		if st.is_empty() or not bool(st["claimable"]) or int(st["side"]) != loser:
+			return
 	await request(HTTPClient.METHOD_PUT, "partidas/%s/fin" % game_id, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
 	_end_with(loser, "ausencia")
 
@@ -1207,6 +1276,11 @@ func play(uci: String, press: bool = false) -> bool:
 			_my_press = {"n": -1, "at": 0.0}
 			press_failed.emit()
 			clock_changed.emit()
+	elif base_ms <= 0.0:
+		# Sin reloj, la jugada lleva también su marca del servidor: de ella sale la cuenta de abandono (4 min).
+		r = await _write_retry(HTTPClient.METHOD_PATCH, "partidas/" + game_id, {"jugadas/%d" % n: uci, "pulsos/%d" % n: {".sv": "timestamp"}})
+		if int(r["status"]) == 200 and r["json"] is Dictionary:
+			_calibrate((r["json"] as Dictionary).get("pulsos/%d" % n), float(r["sent"]), float(r["recv"]))
 	else:
 		r = await _write_retry(HTTPClient.METHOD_PUT, "partidas/%s/jugadas/%d" % [game_id, n], uci)
 	return int(r["status"]) == 200

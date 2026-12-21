@@ -7992,7 +7992,7 @@ func _open_online_rules(space: String, target: String = "") -> void:
 		["g_buena", "mint", "Respeto", "Juega con deportividad. Los gestos son para animar, no para molestar."],
 		["sliders", "sky", "Tu nombre", "Sin insultos, sin datos personales y sin hacerte pasar por otra persona."],
 		["bot", "peach", "Sin ayudas", "Nada de programas, motores ni otra persona que te diga las jugadas."],
-		["clock", "butter", "No hagas perder el tiempo", "Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono."],
+		["clock", "butter", "No hagas perder el tiempo", "Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono."],
 		["report", "rose", "Denuncias", "Puedes denunciar o bloquear a un rival desde su nombre, en la partida. Revisamos las denuncias y podemos impedir jugar online a quien no cumpla."],
 		["eye", "lilac", "Lo que se comparte", "Tu rival ve tu nombre, tu nivel, tu icono y tu foto si la enseñas. Las partidas se borran del servidor al terminar."],
 	]
@@ -8383,6 +8383,9 @@ func _online_idle_tick() -> void:
 	if online.phase != "playing":
 		return
 	_ping_tick()
+	if online.base_ms <= 0.0:
+		_untimed_abandon_tick()
+		return
 	var limit := Online.idle_limit_ms(online.base_ms)
 	var mover := online.on_move()
 	if _idle_ask_node != null and not is_instance_valid(_idle_ask_node):
@@ -8407,6 +8410,59 @@ func _online_idle_tick() -> void:
 			_offer_idle_win(idle2)
 		elif idle2 <= limit and _idle_offer_node != null and not _ping_offer:
 			_close_idle_offer()
+
+
+## Sin reloj (Pablo, 21/12/2026): a los 4 minutos sin mover se puede reclamar el abandono, conteste o no a
+## «¿Sigues ahí?». En el último minuto, cuenta atrás visible en las dos pantallas; mover reinicia la cuenta.
+var _abandon_note := ""
+var _game_note_label: Label = null
+var _abandon_warned_moves := -1
+
+
+func _untimed_abandon_tick() -> void:
+	var st := online.untimed_abandon()
+	if st.is_empty() or not bool(st["known"]):
+		return
+	var mover := int(st["side"])
+	var left := float(st["left_ms"])
+	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and not _ping_offer and not bool(st["claimable"]):
+		_close_idle_offer()  # el rival movió: la oferta ya no vale
+	if bool(st["warn"]) or (bool(st["claimable"]) and mover == game_color):
+		var secs := maxi(0, ceili(left / 1000.0))
+		var clock := "%d:%02d" % [secs / 60, secs % 60]
+		var text := Loc.f("Mueve o perderás por abandono en %s.", clock) if mover == game_color else Loc.f("Tu rival perderá por abandono en %s si no mueve.", clock)
+		if bool(st["claimable"]):
+			text = Loc.t("Tu rival ya puede ganar por abandono. Mueve ya.")
+		if text != _abandon_note:
+			var prev := _abandon_note
+			_abandon_note = text
+			game_note = text
+			# La cuenta atrás cambia cada segundo: se actualiza la etiqueta, sin reconstruir la tarjeta.
+			if prev != "" and _game_note_label != null and is_instance_valid(_game_note_label) and _game_note_label.text == prev:
+				_game_note_label.text = text
+			else:
+				_refresh()
+		if mover == game_color and _abandon_warned_moves != int(st["moves"]):
+			_abandon_warned_moves = int(st["moves"])
+			Input.vibrate_handheld(400)
+			_sfx("error")
+	elif _abandon_note != "" and game_note == _abandon_note:
+		_abandon_note = ""
+		game_note = ""
+		_refresh()
+	if bool(st["claimable"]) and mover != game_color and _idle_offer_node == null and Time.get_ticks_msec() >= _idle_snooze_until:
+		_offer_untimed_win()
+
+
+func _offer_untimed_win() -> void:
+	if confirm_node != null and is_instance_valid(confirm_node):
+		return
+	var column := _popup("Tu rival no mueve", "Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.")
+	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
+	column.add_child(_button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts))
+	column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
+	_idle_offer_node = confirm_node
+	Input.vibrate_handheld(200)
 
 
 func _ask_still_here() -> void:
@@ -8442,6 +8498,12 @@ func _claim_idle_win() -> void:
 	online.claim_abandon(1 - game_color)
 
 
+## Ganar tras el «?» sin respuesta (app cerrada): no espera a los 4 minutos de sin reloj.
+func _claim_ping_win() -> void:
+	_close_idle_offer()
+	online.claim_abandon(1 - game_color, true)
+
+
 func _keep_waiting() -> void:
 	_close_idle_offer()
 	_idle_snooze_until = Time.get_ticks_msec() + 60000
@@ -8464,6 +8526,8 @@ func _close_idle_popups() -> void:
 	_close_idle_ask()
 	_close_idle_offer()
 	_idle_snooze_until = 0
+	_abandon_note = ""
+	_abandon_warned_moves = -1
 
 
 ## Pide el nombre para jugar online: un campo de texto y «Guardar».
@@ -9574,7 +9638,7 @@ func _ping_tick() -> void:
 		_ping_told = true
 		var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión.") + " " + Loc.t("Puedes ganar la partida por abandono o seguir esperando."))
 		var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-		column.add_child(_button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts))
+		column.add_child(_button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts))
 		column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 		_idle_offer_node = confirm_node
 		_ping_offer = true
@@ -13732,8 +13796,10 @@ func _build_game_card() -> void:
 		return
 	if game_history.size() <= 2 and str(game.get("text", "")) != "":
 		card_body.add_child(_para(str(game.get("kids", "")) if kids and str(game.get("kids", "")) != "" else str(game["text"]), F_BODY, _c("ink"), font_regular))
+	_game_note_label = null
 	if game_note != "":
-		card_body.add_child(_para(game_note, F_BODY, _c("quiet"), font_medium))
+		_game_note_label = _para(game_note, F_BODY, _c("quiet"), font_medium)
+		card_body.add_child(_game_note_label)
 	# La valoración va en la leyenda de encima del tablero; aquí solo si la leyenda no cabe (o es «única jugada»,
 	# que no está en la leyenda).
 	if coach_verdict != "" and (not (COACH_LEGEND.has(coach_verdict) or coach_verdict == "brilliant" or coach_verdict == "miss") or not _coach_legend_shown()):

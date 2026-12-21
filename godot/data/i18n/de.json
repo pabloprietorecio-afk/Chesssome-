@@ -2600,5 +2600,11 @@
 "Últimas partidas": "Letzte Partien",
 "Única jugada": "Einziger Zug",
 "Única jugada posible": "Einziger möglicher Zug",
-"…y varios tableros: madera, mármol, metal e ilustrado.": "…und mehrere Bretter: Holz, Marmor, Metall und illustriert."
+"…y varios tableros: madera, mármol, metal e ilustrado.": "…und mehrere Bretter: Holz, Marmor, Metall und illustriert.",
+"Mueve o perderás por abandono en %s.": "Ziehen Sie, sonst verlieren Sie in %s durch Aufgabe.",
+"Tu rival perderá por abandono en %s si no mueve.": "Ihr Gegner verliert in %s durch Aufgabe, wenn er nicht zieht.",
+"Tu rival ya puede ganar por abandono. Mueve ya.": "Ihr Gegner kann bereits durch Aufgabe gewinnen. Ziehen Sie jetzt.",
+"Tu rival no mueve": "Ihr Gegner zieht nicht",
+"Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.": "Er hat seit 4 Minuten nicht gezogen. Sie können die Partie durch Aufgabe gewinnen oder weiter warten.",
+"Si no puedes seguir, ríndete en lugar de dejar al rival esperando. Si te toca, no juegas y no contestas a «¿Sigues ahí?», tu rival puede ganar la partida por abandono. En partidas sin reloj, si llevas 4 minutos sin mover, tu rival puede ganar por abandono.": "Wenn Sie nicht weiterspielen können, geben Sie auf, statt Ihren Gegner warten zu lassen. Wenn Sie am Zug sind, nicht ziehen und nicht auf „Sind Sie noch da?“ antworten, kann Ihr Gegner die Partie durch Aufgabe gewinnen. In Partien ohne Uhr kann Ihr Gegner durch Aufgabe gewinnen, wenn Sie 4 Minuten lang nicht ziehen."
 }
