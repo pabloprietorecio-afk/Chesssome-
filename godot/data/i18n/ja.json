@@ -2615,7 +2615,7 @@
 " · con puntos": " · レート戦",
 "Conecta tu cuenta de Lichess: se abre el navegador para autorizar solo el permiso de jugar partidas. Tu contraseña no pasa por la app.": "Lichessアカウントを接続します。ブラウザが開き、対局をプレイする権限だけを許可します。パスワードがアプリを通ることはありません。",
 "Conectar Lichess": "Lichessを接続",
-"Autoriza en el navegador y vuelve aquí. Si no vuelve sola, pega el código de la dirección del navegador:": "ブラウザで許可して、ここに戻ってください。自動で戻らない場合は、ブラウザのアドレスにあるコードを貼り付けてください：",
+"1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:": "1. ブラウザで許可してください。2. アプリが自動で再び開き、接続済みになります。戻らない場合は、開いたページの大きなコードをボタンでコピーし、ここに戻って貼り付けてください：",
 "Código de Lichess": "Lichessのコード",
 "Usar este código": "このコードを使う",
 "Conectado como «%s»": "«%s»として接続中",

@@ -2615,7 +2615,7 @@
 " · con puntos": " · berperingkat",
 "Conecta tu cuenta de Lichess: se abre el navegador para autorizar solo el permiso de jugar partidas. Tu contraseña no pasa por la app.": "Hubungkan akun Lichess-mu: browser akan terbuka untuk mengizinkan hanya izin bermain partai. Kata sandimu tidak melewati aplikasi.",
 "Conectar Lichess": "Hubungkan Lichess",
-"Autoriza en el navegador y vuelve aquí. Si no vuelve sola, pega el código de la dirección del navegador:": "Izinkan di browser lalu kembali ke sini. Kalau tidak kembali sendiri, tempel kode dari alamat browser:",
+"1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:": "1. Izinkan di browser. 2. Aplikasi akan terbuka lagi sendiri, sudah terhubung. Kalau tidak kembali, salin kode besar di halaman yang terbuka dengan tombolnya, kembali ke sini dan tempel:",
 "Código de Lichess": "Kode Lichess",
 "Usar este código": "Pakai kode ini",
 "Conectado como «%s»": "Terhubung sebagai «%s»",

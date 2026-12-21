@@ -2615,7 +2615,7 @@
 " · con puntos": " · रेटेड",
 "Conecta tu cuenta de Lichess: se abre el navegador para autorizar solo el permiso de jugar partidas. Tu contraseña no pasa por la app.": "अपना Lichess खाता जोड़ें: ब्राउज़र खुलेगा ताकि सिर्फ़ बाज़ी खेलने की अनुमति दी जा सके। आपका पासवर्ड ऐप से नहीं गुज़रता।",
 "Conectar Lichess": "Lichess जोड़ें",
-"Autoriza en el navegador y vuelve aquí. Si no vuelve sola, pega el código de la dirección del navegador:": "ब्राउज़र में अनुमति दें और यहाँ वापस आएँ। अगर अपने आप वापस न आए, तो ब्राउज़र के पते से कोड चिपकाएँ:",
+"1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:": "1. ब्राउज़र में अनुमति दें। 2. ऐप अपने आप फिर खुल जाएगा, पहले से जुड़ा हुआ। अगर वापस न आए, तो खुलने वाले पेज पर बड़े कोड को उसके बटन से कॉपी करें, यहाँ वापस आएँ और चिपकाएँ:",
 "Código de Lichess": "Lichess कोड",
 "Usar este código": "यह कोड इस्तेमाल करें",
 "Conectado como «%s»": "«%s» के रूप में जुड़े हैं",

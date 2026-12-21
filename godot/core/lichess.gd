@@ -5,10 +5,15 @@ extends Node
 ## propio, se busca rival en el lobby de Lichess.
 ##
 ## Cuenta: la normal del jugador, con OAuth 2.0 + PKCE (sin secreto de cliente ni registro de la
-## app: Lichess acepta cualquier client_id y cualquier redirect_uri). El navegador vuelve a un
-## servidor local efímero (http://localhost:PUERTO/callback) que esta clase escucha; si eso falla
-## en su móvil, el código se puede pegar a mano (submit_code). El token se guarda solo en el
-## dispositivo (user://chessome_lichess.cfg), nunca en el repo ni en los registros.
+## app: Lichess acepta cualquier client_id y cualquier redirect_uri). En Android el navegador
+## vuelve por el esquema propio de la app (com.pabloprieto.chessome://lichess-callback, actividad
+## LichessCallback en android_espera/): el retorno a http://localhost falló en un móvil real
+## (21/12/2026), porque depende de alcanzar un servidor dentro de una app en segundo plano.
+## Fuera de Android queda ese servidor local efímero, y en ambos casos el código se puede pegar
+## a mano (submit_code). El intento pendiente (verificador/estado) se guarda solo en el
+## dispositivo unos minutos para sobrevivir a que Android mate la app con el navegador abierto;
+## el token también vive solo en el dispositivo (user://chessome_lichess.cfg), nunca en el
+## repo ni en los registros.
 ## Permiso pedido: solo «board:play» (jugar partidas con la Board API).
 ##
 ## Límites de Lichess para clientes de terceros: las búsquedas abiertas (seek) son de rápidas en
@@ -22,6 +27,7 @@ extends Node
 ## Colores: 0 blancas, 1 negras (como en Chess).
 
 signal account_changed
+signal auth_completed
 signal auth_failed(message: String)
 signal started(color: int)
 signal move_received(uci: String)
@@ -36,6 +42,7 @@ const CLIENT_ID := "achessway.com"
 const SCOPE := "board:play"
 const SAVE_PATH := "user://chessome_lichess.cfg"
 const CALLBACK_PORTS := [8765, 8766, 8767, 8768]
+const ANDROID_REDIRECT := "com.pabloprieto.chessome://lichess-callback"
 const AUTH_TIMEOUT_MS := 300000
 const USER_AGENT := "A Chess Way (achessway.com)"
 
@@ -90,6 +97,15 @@ func _ready() -> void:
 		if _token != "" and _expires_at > 0.0 and _expires_at < Time.get_unix_time_from_system():
 			_token = ""
 			username = ""
+		_verifier = str(cfg.get_value("pendiente", "verificador", ""))
+		_state = str(cfg.get_value("pendiente", "estado", ""))
+		_redirect = str(cfg.get_value("pendiente", "vuelta", ""))
+		_auth_since = int(cfg.get_value("pendiente", "desde", 0))
+		if _verifier != "" and _state != "" and _redirect != "" \
+				and Time.get_unix_time_from_system() - float(_auth_since) < AUTH_TIMEOUT_MS / 1000.0:
+			phase = "auth"
+		else:
+			_clear_pending()
 
 
 func connected() -> bool:
@@ -138,6 +154,26 @@ static func parse_query(text: String) -> Dictionary:
 		if eq > 0:
 			out[pair.substr(0, eq).uri_decode()] = pair.substr(eq + 1).uri_decode()
 	return out
+
+
+## ¿Es la vuelta OAuth de la app (esquema propio) y no cualquier enlace?
+static func is_app_callback(uri: String) -> bool:
+	return uri.begins_with(ANDROID_REDIRECT + "?") or uri == ANDROID_REDIRECT
+
+
+## Página que sirve la vuelta local (fuera de Android): enseña el código grande con botón de
+## copiar, en vez de dar la cuenta por conectada antes de canjearlo. El código se escapa.
+static func callback_page(code: String) -> String:
+	var safe := code.xml_escape()
+	return "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\">" \
+		+ "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" \
+		+ "<title>A Chess Way</title><body style=\"font-family:sans-serif;text-align:center;padding:2em\">" \
+		+ "<h2>Vuelve a A Chess Way</h2>" \
+		+ "<p>Si la app no se conecta sola, copia este código y pégalo en la app:</p>" \
+		+ "<p id=\"codigo\" style=\"font-size:1.4em;word-break:break-all\"><b>" + safe + "</b></p>" \
+		+ "<button style=\"font-size:1.1em;padding:.6em 1.2em\" " \
+		+ "onclick=\"navigator.clipboard.writeText(document.getElementById('codigo').innerText)\">" \
+		+ "Copiar el código</button></body></html>"
 
 
 ## Trocea un stream NDJSON: devuelve {lines: [objetos], buffer: resto sin terminar}. Las líneas
@@ -236,20 +272,87 @@ func connect_account() -> void:
 	_stop_auth_server()
 	_verifier = make_verifier(_rng)
 	_state = make_verifier(_rng).left(24)
-	_auth_server = TCPServer.new()
-	var port := 0
-	for p in CALLBACK_PORTS:
-		if _auth_server.listen(p, "127.0.0.1") == OK:
-			port = p
-			break
-	if port == 0:
-		_auth_server = null
-		auth_failed.emit("No se pudo abrir el puerto local para la vuelta de Lichess.")
-		return
-	_redirect = "http://localhost:%d/callback" % port
-	_auth_since = Time.get_ticks_msec()
+	_auth_since = int(Time.get_unix_time_from_system())
+	if _android_bridge() != null:
+		# Android: esquema propio de la app; el navegador reabre A Chess Way con el código y la
+		# actividad de vuelta lo deja guardado para recogerlo aquí (ver _poll_app_callback).
+		_redirect = ANDROID_REDIRECT
+		_android_bridge().call("lichessCallbackClear")
+	else:
+		_auth_server = TCPServer.new()
+		var port := 0
+		for p in CALLBACK_PORTS:
+			if _auth_server.listen(p, "127.0.0.1") == OK:
+				port = p
+				break
+		if port == 0:
+			_auth_server = null
+			_clear_pending()
+			auth_failed.emit("No se pudo abrir el puerto local para la vuelta de Lichess.")
+			return
+		_redirect = "http://localhost:%d/callback" % port
+	_save_pending()
 	phase = "auth"
 	OS.shell_open(auth_url(_redirect, pkce_challenge(_verifier), _state))
+
+
+func _android_bridge() -> Object:
+	if OS.get_name() == "Android" and Engine.has_singleton("EsperaOnline"):
+		var bridge: Object = Engine.get_singleton("EsperaOnline")
+		if bridge.has_method("lichessCallback"):
+			return bridge
+	return null
+
+
+func _save_pending() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("pendiente", "verificador", _verifier)
+	cfg.set_value("pendiente", "estado", _state)
+	cfg.set_value("pendiente", "vuelta", _redirect)
+	cfg.set_value("pendiente", "desde", _auth_since)
+	cfg.save(SAVE_PATH)
+
+
+func _clear_pending() -> void:
+	_verifier = ""
+	_state = ""
+	_redirect = ""
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) == OK and cfg.has_section("pendiente"):
+		cfg.erase_section("pendiente")
+		cfg.save(SAVE_PATH)
+
+
+## Vuelta por el esquema de la app: la actividad Android guardó la URI entera; se consume una
+## sola vez y se canjea el código si el estado cuadra con el intento pendiente.
+func _poll_app_callback() -> void:
+	if phase != "auth" or _redirect != ANDROID_REDIRECT:
+		return
+	var bridge := _android_bridge()
+	if bridge == null:
+		return
+	var uri := str(bridge.call("lichessCallback"))
+	if uri == "":
+		return
+	if not is_app_callback(uri):
+		return
+	_handle_callback_params(parse_query(uri))
+
+
+func _handle_callback_params(params: Dictionary) -> void:
+	_stop_auth_server()
+	if str(params.get("state", "")) != _state:
+		phase = "idle"
+		_clear_pending()
+		auth_failed.emit("La vuelta de Lichess no cuadraba. Inténtalo otra vez.")
+		return
+	if params.has("error"):
+		phase = "idle"
+		_clear_pending()
+		auth_failed.emit("No se autorizó el acceso a Lichess.")
+		return
+	_exchange(str(params.get("code", "")))
 
 
 ## Código pegado a mano (la vuelta automática no llegó): vale el de la URL del navegador.
@@ -257,7 +360,11 @@ func submit_code(code: String) -> void:
 	var clean := code.strip_edges()
 	# Si pega la URL entera, se saca el código de ella.
 	if clean.contains("code="):
-		clean = str(parse_query(clean).get("code", ""))
+		var params := parse_query(clean)
+		if params.has("state") and str(params.get("state", "")) != _state:
+			auth_failed.emit("Ese código no es de este intento. Vuelve a pulsar «Conectar Lichess».")
+			return
+		clean = str(params.get("code", ""))
 	if clean == "" or _verifier == "":
 		auth_failed.emit("Ese código no vale. Vuelve a pulsar «Conectar Lichess».")
 		return
@@ -267,6 +374,7 @@ func submit_code(code: String) -> void:
 func cancel_auth() -> void:
 	if phase == "auth":
 		phase = "idle"
+	_clear_pending()
 	_stop_auth_server()
 
 
@@ -294,12 +402,16 @@ func _stop_auth_server() -> void:
 
 
 func _auth_tick() -> void:
-	if phase != "auth" or _auth_server == null:
+	if phase != "auth":
 		return
-	if Time.get_ticks_msec() - _auth_since > AUTH_TIMEOUT_MS:
+	if Time.get_unix_time_from_system() - float(_auth_since) > AUTH_TIMEOUT_MS / 1000.0:
 		phase = "idle"
+		_clear_pending()
 		_stop_auth_server()
 		auth_failed.emit("Lichess no contestó a tiempo. Inténtalo otra vez.")
+		return
+	_poll_app_callback()
+	if phase != "auth" or _auth_server == null:
 		return
 	if _auth_peer == null and _auth_server.is_connection_available():
 		_auth_peer = _auth_server.take_connection()
@@ -320,21 +432,10 @@ func _auth_tick() -> void:
 	if not _auth_buf.contains("\r\n\r\n") and not _auth_buf.contains("\n\n"):
 		return
 	var params := parse_query(_auth_buf.split("\n")[0])
-	var page := "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\">" \
-		+ "<title>A Chess Way</title><body style=\"font-family:sans-serif;text-align:center;padding:2em\">" \
-		+ "<h2>Ya puedes volver a A Chess Way</h2><p>Tu cuenta de Lichess está conectada.</p></body></html>"
+	var page := callback_page(str(params.get("code", "")))
 	var resp := "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s" % [page.to_utf8_buffer().size(), page]
 	_auth_peer.put_data(resp.to_utf8_buffer())
-	_stop_auth_server()
-	if str(params.get("state", "")) != _state:
-		phase = "idle"
-		auth_failed.emit("La vuelta de Lichess no cuadraba. Inténtalo otra vez.")
-		return
-	if params.has("error"):
-		phase = "idle"
-		auth_failed.emit("No se autorizó el acceso a Lichess.")
-		return
-	_exchange(str(params.get("code", "")))
+	_handle_callback_params(params)
 
 
 func _exchange(code: String) -> void:
@@ -343,12 +444,13 @@ func _exchange(code: String) -> void:
 		auth_failed.emit("Lichess no devolvió ningún código.")
 		return
 	phase = "auth"
+	_stop_auth_server()
 	var body := "grant_type=authorization_code&code=" + code.uri_encode() \
 		+ "&code_verifier=" + _verifier.uri_encode() \
 		+ "&redirect_uri=" + _redirect.uri_encode() + "&client_id=" + CLIENT_ID.uri_encode()
 	var r := await _http(HTTPClient.METHOD_POST, HOST + "/api/token", "",
 		"application/x-www-form-urlencoded", body)
-	_verifier = ""
+	_clear_pending()
 	if int(r["code"]) != 200:
 		phase = "idle"
 		auth_failed.emit("Lichess rechazó el código (¿caducado?). Inténtalo otra vez.")
@@ -374,6 +476,7 @@ func _exchange(code: String) -> void:
 	cfg.set_value("cuenta", "caduca", _expires_at)
 	cfg.save(SAVE_PATH)
 	account_changed.emit()
+	auth_completed.emit()
 
 
 # ---------------------------------------------------------------- buscar y jugar

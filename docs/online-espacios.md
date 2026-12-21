@@ -123,9 +123,15 @@ ganar antes, como hasta ahora.
 
 Si no hay nadie en el online propio, «Buscar en Lichess» juega contra un humano de Lichess en el
 tablero de la app, con la Board API oficial (`godot/core/lichess.gd`). Cuenta normal del jugador
-con OAuth 2.0 + PKCE (permiso solo `board:play`, sin secreto ni registro; la vuelta del navegador
-llega a un servidor local efímero en `localhost`, con pegado manual del código como reserva). El
-token vive solo en el dispositivo (`user://chessome_lichess.cfg`).
+con OAuth 2.0 + PKCE (permiso solo `board:play`, sin secreto ni registro). En Android la vuelta
+del navegador llega por el esquema propio de la app
+(`com.pabloprieto.chessome://lichess-callback`, actividad `LichessCallback` en `android_espera/`):
+tras autorizar, Android reabre A Chess Way y la app canjea el código sola. La vuelta a
+`http://localhost` no completaba en un móvil real (21 dic: Lichess autorizaba y no había código
+visible ni retorno), así que queda solo fuera de Android, con una página que enseña el código
+grande con botón de copiar; el pegado manual sigue como reserva explicado en pantalla. El intento
+pendiente se guarda unos minutos solo en el dispositivo, por si Android mata la app con el
+navegador abierto, y el token vive solo en el dispositivo (`user://chessome_lichess.cfg`).
 
 - Búsquedas abiertas solo de rápidas en adelante: 10+0 o 10+5, con o sin puntos. Blitz, bullet y
   sin reloj quedan para las apps de Lichess.

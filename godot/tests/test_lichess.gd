@@ -27,6 +27,23 @@ func _init() -> void:
 	_ok(Lichess.parse_query("sin interrogación").is_empty(), "sin parámetros")
 	_ok(str(Lichess.parse_query("http://localhost:8765/callback?error=access_denied").get("error", ""))
 		== "access_denied", "autorización denegada")
+	# Vuelta Android por el esquema propio de la app (la de localhost no completaba en móvil real).
+	var app_uri := Lichess.ANDROID_REDIRECT + "?code=xyz789&state=estado1"
+	_ok(Lichess.is_app_callback(app_uri), "vuelta por esquema propio reconocida")
+	_ok(not Lichess.is_app_callback("com.pabloprieto.chessome://otra?code=x")
+		and not Lichess.is_app_callback("https://lichess.org/oauth?code=x"),
+		"enlaces ajenos no son la vuelta OAuth")
+	var ap := Lichess.parse_query(app_uri)
+	_ok(str(ap.get("code", "")) == "xyz789" and str(ap.get("state", "")) == "estado1",
+		"código y estado de la vuelta por esquema propio")
+	var url_app := Lichess.auth_url(Lichess.ANDROID_REDIRECT, "reto", "estado1")
+	_ok(url_app.contains("redirect_uri=com.pabloprieto.chessome%3A%2F%2Flichess-callback"),
+		"URL de autorización con vuelta a la app")
+	# Página de vuelta local: código grande, botón copiar y sin dar la cuenta por conectada.
+	var page := Lichess.callback_page("abc<123")
+	_ok(page.contains("abc&lt;123") and page.contains("Copiar el código")
+		and page.contains("navigator.clipboard"), "página de vuelta enseña el código escapado")
+	_ok(not page.contains("está conectada"), "página de vuelta no da la cuenta por conectada")
 
 	# NDJSON en trozos, con líneas vacías de keep-alive.
 	var a := Lichess.ndjson_push("", "{\"type\":\"gameStart\",\"game\":{\"id\":\"x1\"}}\n\n{\"type\":\"gameSta")

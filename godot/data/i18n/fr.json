@@ -2615,7 +2615,7 @@
 " · con puntos": " · classée",
 "Conecta tu cuenta de Lichess: se abre el navegador para autorizar solo el permiso de jugar partidas. Tu contraseña no pasa por la app.": "Connecte ton compte Lichess : le navigateur s'ouvrira pour autoriser uniquement le droit de jouer des parties. Ton mot de passe ne passe pas par l'appli.",
 "Conectar Lichess": "Connecter Lichess",
-"Autoriza en el navegador y vuelve aquí. Si no vuelve sola, pega el código de la dirección del navegador:": "Autorise dans le navigateur et reviens ici. Si ça ne revient pas tout seul, colle le code de l'adresse du navigateur :",
+"1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:": "1. Autorise dans le navigateur. 2. L'appli se rouvrira toute seule, déjà connectée. Si elle ne revient pas, copie le grand code sur la page qui s'ouvre avec son bouton, reviens ici et colle-le :",
 "Código de Lichess": "Code Lichess",
 "Usar este código": "Utiliser ce code",
 "Conectado como «%s»": "Connecté comme «%s»",

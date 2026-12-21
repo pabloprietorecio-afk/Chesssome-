@@ -1276,6 +1276,7 @@ func _ready() -> void:
 	lichess = Lichess.new()
 	add_child(lichess)
 	lichess.account_changed.connect(_lichess_account_changed)
+	lichess.auth_completed.connect(_lichess_auth_completed)
 	lichess.auth_failed.connect(_lichess_auth_failed)
 	lichess.started.connect(_lichess_started)
 	lichess.move_received.connect(_lichess_move)
@@ -8319,7 +8320,7 @@ func _open_lichess_page() -> void:
 			{"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
 		if lichess.phase == "auth":
 			body.add_child(_spacer(20.0))
-			body.add_child(_para("Autoriza en el navegador y vuelve aquí. Si no vuelve sola, pega el código de la dirección del navegador:", F_SUB, _c("quiet"), font_regular))
+			body.add_child(_para("1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:", F_SUB, _c("quiet"), font_regular))
 			body.add_child(_spacer(12.0))
 			_lichess_code_edit = LineEdit.new()
 			_lichess_code_edit.placeholder_text = Loc.t("Código de Lichess")
@@ -8388,6 +8389,11 @@ func _lichess_account_changed() -> void:
 	lichess_status = ""
 	if progress_kind == "lichess":
 		_open_lichess_page()
+
+
+func _lichess_auth_completed() -> void:
+	lichess_status = ""
+	_open_lichess_page()
 
 
 func _lichess_auth_failed(message: String) -> void:

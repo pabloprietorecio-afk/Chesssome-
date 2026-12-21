@@ -2615,7 +2615,7 @@
 " · con puntos": " · рейтинговая",
 "Conecta tu cuenta de Lichess: se abre el navegador para autorizar solo el permiso de jugar partidas. Tu contraseña no pasa por la app.": "Подключи аккаунт Lichess: откроется браузер, чтобы разрешить только игру партий. Твой пароль через приложение не проходит.",
 "Conectar Lichess": "Подключить Lichess",
-"Autoriza en el navegador y vuelve aquí. Si no vuelve sola, pega el código de la dirección del navegador:": "Разреши в браузере и вернись сюда. Если само не вернётся, вставь код из адреса браузера:",
+"1. Autoriza en el navegador. 2. La app se reabrirá sola ya conectada. Si no vuelve, en la página que se abre copia el código grande con su botón, vuelve aquí y pégalo:": "1. Разреши в браузере. 2. Приложение само откроется снова, уже подключённое. Если не вернётся, скопируй большой код на открывшейся странице её кнопкой, вернись сюда и вставь:",
 "Código de Lichess": "Код Lichess",
 "Usar este código": "Использовать этот код",
 "Conectado como «%s»": "Подключено как «%s»",

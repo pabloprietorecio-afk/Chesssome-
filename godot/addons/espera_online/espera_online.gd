@@ -43,6 +43,10 @@ class AndroidExport extends EditorExportPlugin:
 			'<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />',
 			'<service android:name="com.pabloprieto.espera.RivalService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>',
 			'<activity android:name="com.pabloprieto.espera.RivalService$Open" android:exported="false" android:theme="@android:style/Theme.NoDisplay" />',
+			# Vuelta OAuth de Lichess por el esquema propio de la app (android_espera/LichessCallback.java):
+			# tras autorizar en el navegador, Android reabre A Chess Way con el código. El retorno a
+			# http://localhost no completaba en un móvil real (21/12/2026).
+			'<activity android:name="com.pabloprieto.espera.LichessCallback" android:exported="true" android:theme="@android:style/Theme.NoDisplay"><intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="com.pabloprieto.chessome" android:host="lichess-callback" /></intent-filter></activity>',
 			'<meta-data android:name="org.godotengine.plugin.v2.EsperaOnline" android:value="com.pabloprieto.espera.EsperaOnline" />',
 			'<service android:name="com.pabloprieto.espera.EsperaService" android:exported="false" android:foregroundServiceType="dataSync" />',
 			# Copia de seguridad: entrega el archivo a la app que se elige en el menú de compartir (BackupProvider.java).
