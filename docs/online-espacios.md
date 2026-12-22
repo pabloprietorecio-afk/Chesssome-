@@ -125,7 +125,7 @@ Si no hay nadie en el online propio, «Buscar en Lichess» juega contra un human
 tablero de la app, con la Board API oficial (`godot/core/lichess.gd`). Cuenta normal del jugador
 con OAuth 2.0 + PKCE (permiso solo `board:play`, sin secreto ni registro). En Android la vuelta
 del navegador llega por el esquema propio de la app
-(`achessway://lichess-callback`, actividad `LichessCallback` en `android_espera/`):
+(`com.achessway://lichess-callback`, actividad `LichessCallback` en `android_espera/`):
 tras autorizar, Android reabre A Chess Way y la app canjea el código sola. La vuelta a
 `http://localhost` no completaba en un móvil real (21 dic: Lichess autorizaba y no había código
 visible ni retorno), así que queda solo fuera de Android, con una página que enseña el código

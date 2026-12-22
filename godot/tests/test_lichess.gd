@@ -21,7 +21,7 @@ func _init() -> void:
 	_ok(url.contains("scope=board%3Aplay") and url.contains("code_challenge_method=S256")
 		and url.contains("state=estado1"), "URL con permiso board:play, PKCE y estado")
 	# Lichess rotula la autorización con el origen de la vuelta, no con el client_id
-	# (móvil real 22/12/2026): client_id es el dominio y la vuelta achessway://.
+	# (móvil real 22/12/2026): client_id es el dominio y la vuelta com.achessway://.
 	_ok(Lichess.CLIENT_ID == "achessway.com" and url.contains("client_id=achessway.com"),
 		"client_id de dominio: achessway.com")
 
@@ -34,9 +34,11 @@ func _init() -> void:
 	# Vuelta Android por el esquema propio de la app (la de localhost no completaba en móvil real).
 	var app_uri := Lichess.ANDROID_REDIRECT + "?code=xyz789&state=estado1"
 	_ok(Lichess.is_app_callback(app_uri), "vuelta por esquema propio reconocida")
-	_ok(Lichess.is_app_callback(Lichess.ANDROID_REDIRECT_LEGACY + "?code=viejo&state=estado1"),
-		"vuelta por el esquema antiguo aceptada por compatibilidad")
-	_ok(not Lichess.is_app_callback("achessway://otra?code=x")
+	_ok(Lichess.is_app_callback(Lichess.ANDROID_REDIRECT_LEGACY + "?code=viejo&state=estado1")
+		and Lichess.is_app_callback(Lichess.ANDROID_REDIRECT_EXOTIC + "?code=viejo&state=estado1"),
+		"vueltas por los esquemas antiguos aceptadas por compatibilidad")
+	_ok(not Lichess.is_app_callback("com.achessway://otra?code=x")
+		and not Lichess.is_app_callback("achessway://otra?code=x")
 		and not Lichess.is_app_callback("com.pabloprieto.chessome://otra?code=x")
 		and not Lichess.is_app_callback("https://lichess.org/oauth?code=x"),
 		"enlaces ajenos no son la vuelta OAuth")
@@ -44,9 +46,10 @@ func _init() -> void:
 	_ok(str(ap.get("code", "")) == "xyz789" and str(ap.get("state", "")) == "estado1",
 		"código y estado de la vuelta por esquema propio")
 	var url_app := Lichess.auth_url(Lichess.ANDROID_REDIRECT, "reto", "estado1")
-	_ok(url_app.contains("redirect_uri=achessway%3A%2F%2Flichess-callback")
+	_ok(Lichess.ANDROID_REDIRECT == "com.achessway://lichess-callback"
+		and url_app.contains("redirect_uri=com.achessway%3A%2F%2Flichess-callback")
 		and not url_app.contains("pabloprieto"),
-		"URL de autorización con vuelta achessway://, sin el nombre personal")
+		"URL de autorización con vuelta com.achessway:// (dominio invertido), sin el nombre personal")
 	# Página de vuelta local: código grande, botón copiar y sin dar la cuenta por conectada.
 	var page := Lichess.callback_page("abc<123")
 	_ok(page.contains("abc&lt;123") and page.contains("Copiar el código")

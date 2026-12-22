@@ -8,7 +8,7 @@ import android.os.Bundle;
 
 /**
  * Vuelta OAuth de Lichess por el esquema propio de la app
- * (achessway://lichess-callback?code=…&state=…).
+ * (com.achessway://lichess-callback?code=…&state=…).
  *
  * El retorno a http://localhost falló en un móvil real: el navegador no alcanzó el servidor
  * dentro de la app en segundo plano y el código quedó invisible en la dirección. Con el
@@ -24,9 +24,12 @@ public final class LichessCallback extends Activity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Uri data = getIntent() == null ? null : getIntent().getData();
-        // Esquema actual achessway:// (Lichess rotula la autorización con el origen de
-        // la vuelta: «Allow achessway://»); el antiguo se acepta por compatibilidad.
-        if (data != null && ("achessway".equals(data.getScheme())
+        // Esquema actual com.achessway:// (dominio invertido; Lichess rotula la
+        // autorización con el origen de la vuelta: «Allow com.achessway://», y
+        // rechaza achessway:// a secas por exótico). Los antiguos se aceptan por
+        // compatibilidad.
+        if (data != null && ("com.achessway".equals(data.getScheme())
+                || "achessway".equals(data.getScheme())
                 || "com.pabloprieto.chessome".equals(data.getScheme()))
                 && "lichess-callback".equals(data.getHost())) {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE)
