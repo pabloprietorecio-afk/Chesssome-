@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichess n'a pas accepté le coup. Vérifie ta connexion ; la partie continue sur Lichess.",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Ton accès à Lichess n'est plus valable. Reconnecte ton compte.",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "La recherche sur Lichess a expiré sans adversaire. Réessaie.",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess n'a pas accepté la recherche. Vérifie ta connexion et réessaie."
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess n'a pas accepté la recherche. Vérifie ta connexion et réessaie.",
+"Jugada del rival": "Coup de l'adversaire",
+"Jugadas del rival": "Coups de l'adversaire",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "Flèche rouge : le coup de l'adversaire. Violette : ta réponse. Verte : le meilleur coup.",
+"Si la hubiera jugado: %s": "S'il l'avait joué : %s",
+"Te deja un mate forzado.": "Il te laisse un mat forcé.",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "Il occupe le centre avec un pion, là où les pièces ont plus de cases.",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "Coup par coup : ce que vous avez bien fait tous les deux, ce qui n'allait pas et quel était le meilleur coup."
 }

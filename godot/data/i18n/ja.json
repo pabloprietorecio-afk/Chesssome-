@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichessがその手を認めませんでした。接続を確認してください。対局はLichessで続いています。",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Lichessへのアクセスはもう使えません。アカウントを接続し直してください。",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "Lichessの検索は相手が見つからないまま期限切れになりました。もう一度お試しください。",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichessが検索を受け付けませんでした。接続を確認して、もう一度お試しください。"
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichessが検索を受け付けませんでした。接続を確認して、もう一度お試しください。",
+"Jugada del rival": "相手の手",
+"Jugadas del rival": "相手の手",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "赤い矢印:相手の手。紫:あなたの応手。緑:最善手。",
+"Si la hubiera jugado: %s": "相手がそう指していたら:%s",
+"Te deja un mate forzado.": "詰みへの道を残しています。",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "ポーンで中央を占めています。駒の利きが広がる場所です。",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "一手ずつ:両者の良かった手、悪かった手、最善手。"
 }

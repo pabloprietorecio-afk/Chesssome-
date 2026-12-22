@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichess non ha accettato la mossa. Controlla la connessione; la partita continua su Lichess.",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Il tuo accesso a Lichess non è più valido. Ricollega l'account.",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "La ricerca su Lichess è scaduta senza avversario. Riprova.",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess non ha accettato la ricerca. Controlla la connessione e riprova."
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess non ha accettato la ricerca. Controlla la connessione e riprova.",
+"Jugada del rival": "Mossa dell'avversario",
+"Jugadas del rival": "Mosse dell'avversario",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "Freccia rossa: la mossa dell'avversario. Viola: la tua risposta. Verde: la migliore.",
+"Si la hubiera jugado: %s": "Se l'avesse giocata: %s",
+"Te deja un mate forzado.": "Ti lascia un matto forzato.",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "Occupa il centro con un pedone, dove i pezzi hanno più case.",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "Mossa per mossa: cosa avete fatto bene, cosa no e qual era la migliore."
 }

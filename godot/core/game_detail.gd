@@ -1,6 +1,6 @@
 class_name GameDetail
 extends RefCounted
-## Detalle de una partida, jugada a jugada: para cada jugada de quien aprende, qué tal era (la mejor, buena,
+## Detalle de una partida, jugada a jugada: para cada jugada de ambos bandos, qué tal era (la mejor, buena,
 ## imprecisión, error, error grave, única), qué hace, qué permite y cuál era la mejor, con flechas.
 ##
 ## Las cifras salen del rival de la app (core/bot.gd, sin ruido): no es un motor fuerte, así que los umbrales son
@@ -27,20 +27,19 @@ const NEAR_MATE := Bot.MATE - 300
 static func analyze(fens: Array, moves: Array, color: int, seconds: float = 0.6, progress: Callable = Callable()) -> Array:
 	var out: Array = []
 	var bot := Bot.new(4)
-	var mine: Array = []
-	for i in moves.size():
-		if i < fens.size() and Chess.from_fen(str(fens[i])).turn == color:
-			mine.append(i)
 	var done := 0
-	for i: int in mine:
+	for i in moves.size():
+		if i >= fens.size():
+			continue
 		var pos := Chess.from_fen(str(fens[i]))
 		var m := pos.find_uci(str(moves[i]))
 		done += 1
 		if progress.is_valid():
-			progress.call(done, mine.size())
+			progress.call(done, moves.size())
 		if m < 0:
 			continue
-		out.append(entry(bot, pos, m, color, i, seconds))
+		# Ambos bandos, con la mitad de tiempo por jugada: el total no crece respecto a valorar solo las propias.
+		out.append(entry(bot, pos, m, color, i, seconds * 0.5))
 	return out
 
 
@@ -50,7 +49,8 @@ static func analyze(fens: Array, moves: Array, color: int, seconds: float = 0.6,
 static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: float, pre: Dictionary = {}) -> Dictionary:
 	var san := SanEs.san(pos, m)
 	var legal := pos.legal_moves()
-	var e := {"ply": ply, "n": ply / 2 + 1, "san": san, "fen": pos.fen(), "uci": Chess.uci(m), "paras": [], "arrows": []}
+	var mine := pos.turn == color
+	var e := {"ply": ply, "n": ply / 2 + 1, "san": san, "fen": pos.fen(), "uci": Chess.uci(m), "paras": [], "arrows": [], "mine": mine, "side": pos.turn}
 	var from := Chess.move_from(m)
 	var to := Chess.move_to(m)
 	if legal.size() == 1:
@@ -96,7 +96,7 @@ static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: f
 	var played_why := MoveWhy.move_paras(pos, m, color)
 	if verdict == BEST or verdict == EXCELLENT or verdict == GOOD:
 		paras.append_array(_texts(played_why, 2))
-		var idea := principle(pos, m, ply)
+		var idea := principle(pos, m, ply, mine)
 		if idea != "":
 			paras.append(idea)
 		arrows.append({"from": from, "to": to, "tone": "good"})
@@ -115,7 +115,7 @@ static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: f
 				paras.append(Loc.f("Permite jaque mate: %s.", SanEs.san(after, mate)))
 				arrows.append({"from": Chess.move_from(mate), "to": Chess.move_to(mate), "tone": "info"})
 			else:
-				paras.append("Deja al rival un mate forzado.")
+				paras.append("Deja al rival un mate forzado." if mine else "Te deja un mate forzado.")
 		else:
 			var r := {"best": int(a["reply"])} if a.has("reply") and int(a["reply"]) >= 0 else ({} if a.has("reply") or bot == null else bot.analyse(after, -1, 3, seconds * 0.5))
 			if not r.is_empty():
@@ -135,7 +135,7 @@ static func entry(bot: Bot, pos: Chess, m: int, color: int, ply: int, seconds: f
 		if best_why.size() > 1 and btag == "" and not missed_mate:
 			# Esta frase cuenta cómo quedaría la posición con la mejor jugada, que no se jugó: hay que decirlo, o
 			# parece que habla de piezas que no están ahí («El peón de h4…» con el peón aún en h3; Pablo, 21-11).
-			paras.append(after_best(str((best_why[1] as Dictionary)["text"])))
+			paras.append(after_best(str((best_why[1] as Dictionary)["text"]), mine))
 		arrows.append({"from": Chess.move_from(best), "to": Chess.move_to(best), "tone": "good"})
 	e["paras"] = paras
 	e["arrows"] = arrows
@@ -178,12 +178,12 @@ static func _engine_score(e: Dictionary) -> int:
 
 
 ## Lo que se dice de la posición a la que llevaba la mejor jugada (que no se jugó).
-static func after_best(text: String) -> String:
-	return Loc.f("Si la hubieras jugado: %s", text)
+static func after_best(text: String, mine: bool = true) -> String:
+	return Loc.f("Si la hubieras jugado: %s", text) if mine else Loc.f("Si la hubiera jugado: %s", text)
 
 
 ## Principios de la apertura que cumple una jugada (en las primeras jugadas): centro, desarrollo, enroque.
-static func principle(pos: Chess, m: int, ply: int) -> String:
+static func principle(pos: Chess, m: int, ply: int, mine: bool = true) -> String:
 	if ply > 24:
 		return ""
 	var from := Chess.move_from(m)
@@ -195,8 +195,8 @@ static func principle(pos: Chess, m: int, ply: int) -> String:
 	var back := 0 if pos.turn == 0 else 7
 	if (t == Chess.KNIGHT or t == Chess.BISHOP) and (from >> 3) == back:
 		return "Desarrolla una pieza: sale de su casilla inicial y entra en juego."
-	if t == Chess.PAWN and Chess.sq_name(to) in ["e4", "d4", "e5", "d5"]:
-		return "Ocupa el centro, donde las piezas tienen más casillas."
+	if t == Chess.PAWN and Chess.sq_name(from) in ["e2", "d2", "e7", "d7"] and Chess.sq_name(to) in ["e4", "d4", "e5", "d5"]:
+		return "Ocupa el centro, donde las piezas tienen más casillas." if mine else "Ocupa el centro con un peón, donde las piezas tienen más casillas."
 	return ""
 
 
@@ -233,10 +233,13 @@ static func _clip(score: int) -> int:
 	return clampi(score, -2000, 2000)
 
 
-## Recuento por veredicto, para el resumen: {"best": n, "good": n, …}.
-static func counts(detail: Array) -> Dictionary:
+## Recuento por veredicto, para el resumen: {"best": n, "good": n, …}. `mine`: true solo las de quien
+## aprende, false solo las del rival, null todas.
+static func counts(detail: Array, mine: Variant = null) -> Dictionary:
 	var out := {}
 	for e: Dictionary in detail:
+		if mine != null and bool(e.get("mine", true)) != bool(mine):
+			continue
 		var v := str(e["verdict"])
 		out[v] = int(out.get(v, 0)) + 1
 	return out
