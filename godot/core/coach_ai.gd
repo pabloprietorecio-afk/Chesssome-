@@ -854,6 +854,15 @@ static func assistant_url(config: Dictionary) -> String:
 	return t.trim_suffix("/tutor") + "/asistente" if t != "" else ""
 
 
+## Respuesta válida del asistente: acciones y algo que decir o que hacer. Una respuesta vacía
+## (sin frase y sin acciones) se pintaba como ventana en blanco con «Otra cosa»/«Entendido»:
+## Pablo, 22 dic, preguntando en el análisis postpartida. Eso es un error, con reintento.
+static func assistant_ok(data: Dictionary) -> bool:
+	if not (data.get("actions") is Array):
+		return false
+	return str(data.get("say", "")).strip_edges() != "" or not (data["actions"] as Array).is_empty()
+
+
 ## El asistente: lo que pide el jugador y el estado de la app; vuelven una frase y acciones. Siempre emite `assisted`.
 func assist_remote(text: String, state: Dictionary, language: String, gen: int) -> void:
 	var url := assistant_url(cfg)
@@ -864,7 +873,7 @@ func assist_remote(text: String, state: Dictionary, language: String, gen: int) 
 	if hold_questions:
 		return
 	var data := await _post(url, {"cuenta": Premium.account_id(), "text": text.strip_edges().left(400), "state": state, "language": language}, float(cfg.get("ask_timeout_s", 60)))
-	if data.has("_error") or not (data.get("actions") is Array):
+	if data.has("_error") or not assistant_ok(data):
 		assisted.emit(gen, {"_error": int(data.get("_error", 502)), "_motivo": str(data.get("_motivo",""))})
 		return
 	assisted.emit(gen, data)

@@ -12013,6 +12013,11 @@ func _assistant_state() -> Dictionary:
 	if mode == "game" and not game.is_empty():
 		var g := {"titulo": str(game.get("title", "")), "online": bool(game.get("online", false)), "reloj": game_clocked, "color": "blancas" if game_color == 0 else "negras", "estado": game_state}
 		st["partida"] = g
+		# La posición que se ve: en el análisis postpartida el jugador pregunta sobre ese tablero
+		# («¿qué ocurriría si rey come torre en e7?») y el asistente no recibía ni el FEN.
+		st["fen"] = view.board.chess.fen()
+		if game_state in ["detail", "review"]:
+			st["analisis"] = true
 		if not bool(g.online) and game_state == "play" and game_back == 0 and not lesson_open:
 			var pos := view.board.chess
 			var legal: Array = []
@@ -12094,8 +12099,15 @@ func _on_assistant_reply(gen: int, data: Dictionary) -> void:
 			return
 	if gen != _ask_gen:
 		return
+	var answer := "\n\n".join(([say] if say != "" else []) + notes)
+	if answer.strip_edges() == "" and (data.get("actions", []) as Array).is_empty():
+		# Respuesta vacía del servidor: error con reintento, nunca una ventana en blanco.
+		ask_state = "error"
+		ask_error = 502
+		_build_ask_window()
+		return
 	ask_state = "answer"
-	ask_answer = {"answer": "\n\n".join(([say] if say != "" else []) + notes)}
+	ask_answer = {"answer": answer}
 	# Hecho sin nada más que contar: la ventana se cierra y la frase sale en un aviso breve. Solo si la frase es
 	# corta: una respuesta larga en el aviso se salía de la pantalla por los dos lados (Pablo, 22 nov); esa se queda
 	# en la ventana semitransparente, como las demás respuestas.
