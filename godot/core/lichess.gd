@@ -6,7 +6,7 @@ extends Node
 ##
 ## Cuenta: la normal del jugador, con OAuth 2.0 + PKCE (sin secreto de cliente ni registro de la
 ## app: Lichess acepta cualquier client_id y cualquier redirect_uri). En Android el navegador
-## vuelve por el esquema propio de la app (com.pabloprieto.chessome://lichess-callback, actividad
+## vuelve por el esquema propio de la app (com.achessway://lichess-callback, actividad
 ## LichessCallback en android_espera/): el retorno a http://localhost falló en un móvil real
 ## (21/12/2026), porque depende de alcanzar un servidor dentro de una app en segundo plano.
 ## Fuera de Android queda ese servidor local efímero, y en ambos casos el código se puede pegar
@@ -38,12 +38,25 @@ signal ended(reason: String, winner: int)
 signal failed(message: String)
 
 const HOST := "https://lichess.org"
-## Nombre visible en la pantalla de autorización de Lichess («Allow A Chess Way…»).
-const CLIENT_ID := "A Chess Way"
+## Identificador de cliente para Lichess: espera un dominio del cliente no registrado.
+## OJO: Lichess NO rotula la pantalla de autorización con el client_id, sino con el
+## origen del redirect_uri (comprobado en móvil el 22/12/2026: con client_id
+## «A Chess Way» y vuelta com.pabloprieto.chessome:// decía «Allow
+## com.pabloprieto.chessome://»). La vuelta Android es com.achessway:// (dominio
+## invertido de achessway.com) y la pantalla dice «Allow com.achessway://», sin el
+## nombre personal. OJO: achessway:// a secas lo rechaza Lichess («exotic
+## redirect_uri scheme not allowed», móvil real 22/12/2026, interna 0.1.569):
+## exige notación de dominio invertido tipo com.example://.
+const CLIENT_ID := "achessway.com"
 const SCOPE := "board:play"
 const SAVE_PATH := "user://chessome_lichess.cfg"
 const CALLBACK_PORTS := [8765, 8766, 8767, 8768]
-const ANDROID_REDIRECT := "com.pabloprieto.chessome://lichess-callback"
+const ANDROID_REDIRECT := "com.achessway://lichess-callback"
+## Esquemas anteriores: se siguen aceptando al recibir, por si una autorización
+## empezada con una versión vieja vuelve tras actualizar (hasta 0.1.566 el de
+## com.pabloprieto.chessome; la interna 0.1.569 usó achessway://, rechazado).
+const ANDROID_REDIRECT_LEGACY := "com.pabloprieto.chessome://lichess-callback"
+const ANDROID_REDIRECT_EXOTIC := "achessway://lichess-callback"
 const AUTH_TIMEOUT_MS := 300000
 const USER_AGENT := "A Chess Way (achessway.com)"
 
@@ -159,7 +172,10 @@ static func parse_query(text: String) -> Dictionary:
 
 ## ¿Es la vuelta OAuth de la app (esquema propio) y no cualquier enlace?
 static func is_app_callback(uri: String) -> bool:
-	return uri.begins_with(ANDROID_REDIRECT + "?") or uri == ANDROID_REDIRECT
+	for base in [ANDROID_REDIRECT, ANDROID_REDIRECT_LEGACY, ANDROID_REDIRECT_EXOTIC]:
+		if uri.begins_with(base + "?") or uri == base:
+			return true
+	return false
 
 
 ## Página que sirve la vuelta local (fuera de Android): enseña el código grande con botón de
