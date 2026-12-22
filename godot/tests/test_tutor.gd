@@ -422,6 +422,17 @@ func _initialize() -> void:
 	_ok(demo.ask_state == "answer" and _has_text(demo.confirm_node, "Lo más inclinado"), "si no se puede del todo, lo explica")
 	demo._close_confirm()
 	demo._set_style_index(0)
+	# Respuesta vacía del asistente (Pablo, 22 dic, análisis postpartida): error con reintento,
+	# nunca la ventana en blanco con «Otra cosa»/«Entendido». Y el estado lleva la posición visible.
+	_ok(not CoachAI.assistant_ok({"say": "", "actions": []}) and CoachAI.assistant_ok({"say": "Hecho.", "actions": []}) and CoachAI.assistant_ok({"say": "", "actions": [{"name": "mover", "input": {}}]}), "respuesta vacía del asistente no vale")
+	_ok(str(demo._assistant_state().get("fen", "")) == demo.view.board.chess.fen(), "el asistente recibe la posición visible")
+	demo._open_assistant()
+	demo.ask_text = "¿Qué ocurriría si rey come torre en e7?"
+	demo._send_question()
+	demo._on_assistant_reply(demo._ask_gen, {"say": "", "actions": []})
+	await _frames(2)
+	_ok(demo.ask_state == "error" and _has_text(demo.confirm_node, "Reintentar"), "respuesta vacía: error con reintento, no ventana en blanco")
+	demo._close_confirm()
 
 	# 6. El interruptor: apagar y encender sin ir a Opciones; en partidas con reloj, apagado y explica por qué.
 	demo._on_tutor_toggle()

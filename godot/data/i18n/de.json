@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichess hat den Zug nicht angenommen. Prüfe deine Verbindung; die Partie läuft auf Lichess weiter.",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Dein Lichess-Zugriff gilt nicht mehr. Verbinde das Konto erneut.",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "Die Suche auf Lichess ist ohne Gegner abgelaufen. Versuch es noch einmal.",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess hat die Suche nicht angenommen. Prüfe deine Verbindung und versuch es noch einmal."
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess hat die Suche nicht angenommen. Prüfe deine Verbindung und versuch es noch einmal.",
+"Jugada del rival": "Zug des Gegners",
+"Jugadas del rival": "Züge des Gegners",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "Roter Pfeil: der Zug des Gegners. Violett: deine Antwort. Grün: der beste Zug.",
+"Si la hubiera jugado: %s": "Hätte er ihn gespielt: %s",
+"Te deja un mate forzado.": "Er lässt dir ein erzwungenes Matt.",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "Er besetzt mit einem Bauern das Zentrum, wo die Figuren mehr Felder haben.",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "Zug für Zug: was ihr gut gemacht habt, was nicht, und was der beste Zug war."
 }

@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichess ने चाल स्वीकार नहीं की। अपना कनेक्शन जाँचें; बाज़ी Lichess पर जारी है।",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "आपकी Lichess पहुँच अब काम नहीं करेगी। खाता फिर से जोड़ें।",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "Lichess पर खोज बिना प्रतिद्वंद्वी के खत्म हो गई। फिर कोशिश करें।",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess ने खोज स्वीकार नहीं की। अपना कनेक्शन जाँचें और फिर कोशिश करें।"
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess ने खोज स्वीकार नहीं की। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+"Jugada del rival": "प्रतिद्वंद्वी की चाल",
+"Jugadas del rival": "प्रतिद्वंद्वी की चालें",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "लाल तीर: प्रतिद्वंद्वी की चाल। बैंगनी: आपका जवाब। हरा: सबसे अच्छी चाल।",
+"Si la hubiera jugado: %s": "अगर उन्होंने वह चाल खेली होती: %s",
+"Te deja un mate forzado.": "यह आपको जबरन मात का मौका देता है।",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "यह प्यादे से केंद्र पर कब्ज़ा करता है, जहाँ मोहरों के पास ज़्यादा खाने होते हैं।",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "चाल दर चाल: आप दोनों ने क्या अच्छा किया, क्या नहीं, और सबसे अच्छी चाल कौन-सी थी।"
 }

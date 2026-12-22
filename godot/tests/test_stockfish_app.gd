@@ -110,10 +110,10 @@ func _initialize() -> void:
 	await _frames(2)
 	_ok(demo.game_note.contains("Dd4"), "pista de Stockfish: %s" % demo.game_note)
 
-	# Análisis de la partida: con Stockfish, una entrada por jugada tuya.
+	# Análisis de la partida: con Stockfish, una entrada por jugada de ambos bandos.
 	demo._open_detail()
 	await _until(func() -> bool: return demo.detail_done)
-	_ok(demo.detail_done and demo.detail.size() == 1 and str(demo.detail[0]["uci"]) == "g1e2" and str(demo.detail[0]["verdict"]) != "", "análisis con Stockfish: %s" % str(demo.detail.map(func(x: Dictionary) -> String: return "%s %s" % [x["san"], x["verdict"]])))
+	_ok(demo.detail_done and demo.detail.size() == 2 and str(demo.detail[0]["uci"]) == "g1e2" and bool(demo.detail[1]["mine"]) == false and str(demo.detail[0]["verdict"]) != "", "análisis con Stockfish: %s" % str(demo.detail.map(func(x: Dictionary) -> String: return "%s %s" % [x["san"], x["verdict"]])))
 
 	# Pantalla encendida: en la partida sin reloj mientras se toca; a los 5 minutos sin tocar, ya no; en un menú, no.
 	var t0 := Time.get_ticks_msec()

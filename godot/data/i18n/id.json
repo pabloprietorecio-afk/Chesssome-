@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichess tidak menerima langkah itu. Periksa koneksimu; partai berlanjut di Lichess.",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Akses Lichess-mu sudah tidak berlaku. Hubungkan lagi akunnya.",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "Pencarian di Lichess kedaluwarsa tanpa lawan. Coba lagi.",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess tidak menerima pencarian itu. Periksa koneksimu dan coba lagi."
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess tidak menerima pencarian itu. Periksa koneksimu dan coba lagi.",
+"Jugada del rival": "Langkah lawan",
+"Jugadas del rival": "Langkah lawan",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "Panah merah: langkah lawan. Ungu: balasanmu. Hijau: langkah terbaik.",
+"Si la hubiera jugado: %s": "Jika lawan memainkannya: %s",
+"Te deja un mate forzado.": "Lawan memberimu peluang skakmat paksa.",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "Lawan menguasai tengah dengan pion, tempat bidak punya lebih banyak petak.",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "Langkah demi langkah: apa yang kalian lakukan dengan baik, yang tidak, dan langkah terbaiknya."
 }

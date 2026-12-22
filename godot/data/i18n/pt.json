@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "O Lichess não aceitou o lance. Verifique a sua conexão; a partida continua no Lichess.",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Seu acesso ao Lichess não vale mais. Conecte a conta outra vez.",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "A busca no Lichess expirou sem adversário. Tente outra vez.",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "O Lichess não aceitou a busca. Verifique a sua conexão e tente outra vez."
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "O Lichess não aceitou a busca. Verifique a sua conexão e tente outra vez.",
+"Jugada del rival": "Lance do adversário",
+"Jugadas del rival": "Lances do adversário",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "Seta vermelha: o lance do adversário. Roxa: a sua resposta. Verde: o melhor lance.",
+"Si la hubiera jugado: %s": "Se o adversário o tivesse jogado: %s",
+"Te deja un mate forzado.": "Deixa-lhe um mate forçado.",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "Ocupa o centro com um peão, onde as peças têm mais casas.",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "Lance a lance: o que ambos fizeram bem, o que não e qual era o melhor."
 }

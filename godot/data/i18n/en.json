@@ -2645,5 +2645,12 @@
 "Lichess no aceptó la jugada. Revisa tu conexión; la partida sigue en Lichess.": "Lichess didn't accept the move. Check your connection; the game continues on Lichess.",
 "Tu acceso a Lichess ya no vale. Vuelve a conectar la cuenta.": "Your Lichess access is no longer valid. Connect your account again.",
 "La búsqueda en Lichess caducó sin rival. Inténtalo otra vez.": "The Lichess search expired with no opponent. Try again.",
-"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess didn't accept the search. Check your connection and try again."
+"Lichess no aceptó la búsqueda. Revisa tu conexión e inténtalo otra vez.": "Lichess didn't accept the search. Check your connection and try again.",
+"Jugada del rival": "Opponent's move",
+"Jugadas del rival": "Opponent's moves",
+"Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.": "Red arrow: the opponent's move. Purple: your reply. Green: the best move.",
+"Si la hubiera jugado: %s": "If they had played it: %s",
+"Te deja un mate forzado.": "It leaves you a forced mate.",
+"Ocupa el centro con un peón, donde las piezas tienen más casillas.": "It takes the centre with a pawn, where pieces have more squares.",
+"Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.": "Move by move: what you both did well, what you didn't, and what the best was."
 }

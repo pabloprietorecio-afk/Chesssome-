@@ -10,7 +10,9 @@ var hechos := 0
 func _init() -> void:
 	var t0 := Time.get_ticks_msec()
 	var d1 := _run(["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6", "h5f7"], 1)
-	var nf6: Dictionary = d1[2]
+	_ok(d1.size() == 7, "una entrada por cada jugada de ambos bandos")
+	_ok(bool(d1[0]["mine"]) == false and bool(d1[1]["mine"]) == true, "marca de quién es cada jugada")
+	var nf6: Dictionary = d1[5]
 	_ok(nf6["san"] == "Cf6" and nf6["verdict"] == GameDetail.BLUNDER, "Cf6 es un error grave")
 	_ok(" ".join(nf6["paras"]).contains("Dxf7#"), "dice que permite Dxf7#")
 	# Blancas regalan el alfil: 1. e4 e5 2. Ac4 Cf6 3. Ab5?? (sin nada) … y 3… c6 lo ataca; mejor: el alfil a2 en d5
@@ -19,7 +21,12 @@ func _init() -> void:
 	for e: Dictionary in d2:
 		if e["verdict"] in [GameDetail.MISTAKE, GameDetail.BLUNDER, GameDetail.INACCURACY]:
 			bad += 1
-	_ok(d2.size() == 5, "una entrada por cada jugada propia")
+	_ok(d2.size() == 10, "una entrada por cada jugada de ambos bandos")
+	_ok(GameDetail.counts(d2, true).values().reduce(func(a: int, b: int) -> int: return a + b, 0) == 5, "recuento propio: 5")
+	_ok(GameDetail.counts(d2, false).values().reduce(func(a: int, b: int) -> int: return a + b, 0) == 5, "recuento del rival: 5")
+	# El fallo del rival también se valora: en d1, Dxf7# de blancas es de quien aprende… no: aprende negras,
+	# así que la jugada rival buena y el error grave propio conviven con su veredicto.
+	_ok(str(d1[6]["verdict"]) in [GameDetail.BEST, GameDetail.EXCELLENT, GameDetail.GOOD, GameDetail.ONLY], "la jugada buena del rival lleva valoración")
 	_ok(bad >= 1, "encuentra algún fallo")
 	print("ms total: %d" % (Time.get_ticks_msec() - t0))
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])

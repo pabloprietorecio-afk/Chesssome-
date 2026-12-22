@@ -12013,6 +12013,11 @@ func _assistant_state() -> Dictionary:
 	if mode == "game" and not game.is_empty():
 		var g := {"titulo": str(game.get("title", "")), "online": bool(game.get("online", false)), "reloj": game_clocked, "color": "blancas" if game_color == 0 else "negras", "estado": game_state}
 		st["partida"] = g
+		# La posición que se ve: en el análisis postpartida el jugador pregunta sobre ese tablero
+		# («¿qué ocurriría si rey come torre en e7?») y el asistente no recibía ni el FEN.
+		st["fen"] = view.board.chess.fen()
+		if game_state in ["detail", "review"]:
+			st["analisis"] = true
 		if not bool(g.online) and game_state == "play" and game_back == 0 and not lesson_open:
 			var pos := view.board.chess
 			var legal: Array = []
@@ -12094,8 +12099,15 @@ func _on_assistant_reply(gen: int, data: Dictionary) -> void:
 			return
 	if gen != _ask_gen:
 		return
+	var answer := "\n\n".join(([say] if say != "" else []) + notes)
+	if answer.strip_edges() == "" and (data.get("actions", []) as Array).is_empty():
+		# Respuesta vacía del servidor: error con reintento, nunca una ventana en blanco.
+		ask_state = "error"
+		ask_error = 502
+		_build_ask_window()
+		return
 	ask_state = "answer"
-	ask_answer = {"answer": "\n\n".join(([say] if say != "" else []) + notes)}
+	ask_answer = {"answer": answer}
 	# Hecho sin nada más que contar: la ventana se cierra y la frase sale en un aviso breve. Solo si la frase es
 	# corta: una respuesta larga en el aviso se salía de la pantalla por los dos lados (Pablo, 22 nov); esa se queda
 	# en la ventana semitransparente, como las demás respuestas.
@@ -15504,14 +15516,16 @@ func _show_review_page() -> void:
 	if not kids and game_moves.size() >= 2:
 		body.add_child(_spacer(10.0))
 		if detail_done and not detail.is_empty():
-			var c := GameDetail.counts(detail)
-			var parts: Array = []
-			for v: String in ["best", "excellent", "good", "only", "inaccuracy", "mistake", "blunder"]:
-				if int(c.get(v, 0)) > 0:
-					parts.append("%s: %d" % [str(GameDetail.LABELS[v]), int(c[v])])
-			body.add_child(_para(Loc.t("Tus jugadas") + " · " + " · ".join(parts), F_SUB, _c("quiet"), font_medium))
+			for side_mine: bool in [true, false]:
+				var c := GameDetail.counts(detail, side_mine)
+				var parts: Array = []
+				for v: String in ["best", "excellent", "good", "only", "inaccuracy", "mistake", "blunder"]:
+					if int(c.get(v, 0)) > 0:
+						parts.append("%s: %d" % [str(GameDetail.LABELS[v]), int(c[v])])
+				if not parts.is_empty():
+					body.add_child(_para(Loc.t("Tus jugadas" if side_mine else "Jugadas del rival") + " · " + " · ".join(parts), F_SUB, _c("quiet"), font_medium))
 			body.add_child(_spacer(10.0))
-		body.add_child(_option_button("line", "lilac", "Ver el detalle", "Jugada a jugada: qué hiciste bien, qué no y cuál era la mejor.", _open_detail, true))
+		body.add_child(_option_button("line", "lilac", "Ver el detalle", "Jugada a jugada: qué hicisteis bien, qué no y cuál era la mejor.", _open_detail, true))
 	body.add_child(_spacer(10.0, true))
 	if not kids:
 		footer.add_child(_para("Solo se señala lo que se puede comprobar con seguridad: piezas que quedan a tiro, capturas gratis y mates en una jugada. Otras ideas de la partida (planes, estructura) no se analizan todavía.", F_FOOT + 2, _c("quiet"), font_regular))
@@ -15657,7 +15671,7 @@ func _review_back() -> void:
 	_show_review_page()
 
 
-## «Ver el detalle»: calcula (una vez, en otro hilo) la valoración de cada jugada propia y la enseña en el tablero.
+## «Ver el detalle»: calcula (una vez, en otro hilo) la valoración de cada jugada de ambos bandos y la enseña.
 func _open_detail() -> void:
 	if detail_done:
 		if not detail.is_empty():
@@ -15686,18 +15700,18 @@ func _open_detail() -> void:
 ## Análisis jugada a jugada con Stockfish del móvil: cada posición de la partida se analiza una vez (la de después
 ## de tu jugada es la de antes de la del rival). Los textos salen igual que con el motor de la app (GameDetail).
 func _detail_with_sf(fens: Array, moves: Array, color: int, my_run: int) -> void:
-	var mine: Array = []
-	for i in moves.size():
-		if i < fens.size() and Chess.from_fen(str(fens[i])).turn == color:
-			mine.append(i)
+	# Ambos bandos sin más espera: cada posición se analiza una vez (la de después de una jugada es la de
+	# antes de la siguiente), igual que cuando solo se valoraban las propias.
 	var seen := {}
 	var found: Array = []
 	var done := 0
-	for i: int in mine:
+	for i in moves.size():
+		if i >= fens.size():
+			continue
 		var pos := Chess.from_fen(str(fens[i]))
 		var m := pos.find_uci(str(moves[i]))
 		done += 1
-		_detail_tick(done, mine.size())
+		_detail_tick(done, moves.size())
 		if m < 0:
 			continue
 		var after_fen := str(fens[i + 1]) if i + 1 < fens.size() else pos.after(m).fen()
@@ -15757,8 +15771,8 @@ func _detail_ready(found: Array, my_run: int) -> void:
 		_detail_show(0)
 
 
-## Una jugada del análisis, con movimiento: si venimos de la anterior, primero se juega la respuesta del rival;
-## después, tu jugada, y al caer la pieza aparecen su chapa (buena, la mejor, imprecisión…) y las flechas.
+## Una jugada del análisis, con movimiento: al caer la pieza aparecen su chapa (buena, la mejor,
+## imprecisión…) y las flechas. Las entradas son todas las jugadas, de ambos bandos, en orden.
 func _detail_show(i: int) -> void:
 	if i < 0 or i >= detail.size():
 		return
@@ -15820,6 +15834,7 @@ func _build_detail_card() -> void:
 	chips.add_theme_constant_override("h_separation", 12)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chips.add_child(_chip(Loc.f("Jugada %d", int(e.get("n", 0))), _c("field"), _c("ink")))
+	chips.add_child(_chip("Tu jugada" if bool(e.get("mine", true)) else "Jugada del rival", _c("field"), _c("ink")))
 	chips.add_child(_chip(Loc.f("%d de %d", [detail_at + 1, detail.size()]), _c("field"), _c("quiet")))
 	card_body.add_child(chips)
 	if not detail_line.is_empty():
@@ -15836,7 +15851,7 @@ func _build_detail_card() -> void:
 			card_body.add_child(see)
 	var bad := str(e.get("verdict", "")) in ["inaccuracy", "mistake", "blunder"]
 	if bad:
-		card_body.add_child(_para("Flecha roja: tu jugada. Violeta: la respuesta del rival. Verde: la mejor.", F_FOOT + 2, _c("quiet"), font_regular))
+		card_body.add_child(_para("Flecha roja: tu jugada. Violeta: la respuesta del rival. Verde: la mejor." if bool(e.get("mine", true)) else "Flecha roja: la jugada del rival. Violeta: tu respuesta. Verde: la mejor.", F_FOOT + 2, _c("quiet"), font_regular))
 
 
 ## «La mejor era…»: la mejor jugada y cómo seguiría la partida (el motor de la app, sin errores adrede, unas
@@ -15946,7 +15961,8 @@ func _add_detail_line(e: Dictionary) -> void:
 	card_body.add_child(_para("Jugadas del motor de la app: una idea de cómo seguiría, no la única.", F_FOOT, _c("quiet"), font_regular))
 
 
-## Siguiente jugada con imprecisión o error (−1 si no hay más).
+## Siguiente jugada con imprecisión o error, de cualquiera de los dos bandos (−1 si no hay más): ver el
+## fallo del rival también enseña, como en chess.com.
 func _next_detail_fault() -> int:
 	for i in range(detail_at + 1, detail.size()):
 		if str((detail[i] as Dictionary).get("verdict", "")) in ["inaccuracy", "mistake", "blunder"]:
