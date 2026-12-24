@@ -11584,6 +11584,12 @@ func _close_lesson() -> void:
 func _tutor_can_ask() -> bool:
 	if _train_can_ask():
 		return true
+	# En el análisis postpartida se pregunta sobre la posición visible aunque el tutor esté apagado
+	# o la partida fuera con reloj: ya no hay partida que ayudar a ganar (Pablo, 24 dic: preguntó al
+	# asistente en el análisis con el Tutor IA apagado y la delegación al tutor quedaba bloqueada).
+	if mode == "game" and not kids and not game.is_empty() and game_state in ["detail", "review"] \
+			and not bool(game.get("online", false)) and CoachAI.tutor_url(coach.cfg) != "":
+		return true
 	return mode == "game" and not kids and not game.is_empty() and game_state != "over" and CoachAI.tutor_url(coach.cfg) != "" \
 		and Premium.coach_applies(kids, bool(game.get("online", false)), game_clocked, str(game.get("variant", "")), game_serial)
 
