@@ -145,12 +145,26 @@ export function trimSay(say, acted) {
   return s.length > 120 ? "" : s;
 }
 
+// Pregunta de ajedrez en el análisis postpartida (Pablo, 24 dic: «¿Cómo continuarías en esta
+// posición? El alfil blanco se come el peón negro en D5» acabó en error genérico): no hace falta
+// que Haiku decida, va directa al tutor con el FEN visible. Sin llamada al modelo no hay respuesta
+// vacía ni 502 transitorio en este salto, y el tutor ya contesta con Stockfish sobre esa posición.
+// Las órdenes sin pregunta («pon el tablero de mármol») siguen pasando por el modelo.
+const CHESS_QUESTION = /[?¿]|\b(posición|posicion|jugada|alfil|peón|peon|caballo|torre|dama|rey|mate|jaque|continuar|qué pasaría|que pasaria|por qué|por que)\b/iu;
+export function analysisDelegation(text, state) {
+  if (!state?.analisis || !state?.fen || state?.partida?.online) return null;
+  if (!CHESS_QUESTION.test(text)) return null;
+  return { say: "", actions: [{ name: "preguntar_tutor", input: { pregunta: `${text} (posición visible del análisis, FEN: ${state.fen})`.slice(0, 400) } }], dropped: 0 };
+}
+
 export async function assist(input, env) {
   const text = String(input?.text ?? "").trim();
   if (text.length < 2) throw Object.assign(new Error("petición vacía"), { status: 400 });
-  if (!env.ANTHROPIC_API_KEY) throw Object.assign(new Error("falta la clave en el servidor"), { status: 500 });
   const language = String(input?.language ?? "es").slice(0, 5);
   const state = input?.state && typeof input.state === "object" ? input.state : {};
+  const delegated = analysisDelegation(text, state);
+  if (delegated) return delegated;
+  if (!env.ANTHROPIC_API_KEY) throw Object.assign(new Error("falta la clave en el servidor"), { status: 500 });
   const { system, user } = assistantPrompt(text, state, language);
   const available = state.acciones_v2 ? TOOLS : TOOLS.filter(t=>!extra.includes(t)).map(t=>{
     if (!["abrir","ajuste"].includes(t.name)) return t;
@@ -166,9 +180,22 @@ export async function assist(input, env) {
     body: JSON.stringify(body),
   });
   let r = await call({ ...base, thinking: { type: "disabled" }, tool_choice: { type: "any" } });
+  // Fallo transitorio de Anthropic (429/5xx): un reintento antes de dar el error genérico en la app.
+  if (r.status === 429 || r.status >= 500) r = await call({ ...base, thinking: { type: "disabled" }, tool_choice: { type: "any" } });
   if (r.status === 400 && !(await noCredit(r))) r = await call({ ...base, max_tokens: 3000 });
   if (!r.ok) throw (await noCredit(r)) ? noCreditError() : Object.assign(new Error(`api ${r.status}`), { status: 502 });
-  const data = await r.json();
+  let data = await r.json();
+  let parsed = parseAssist(data, state);
+  // Respuesta vacía (sin frase ni acciones; Pablo, 22 dic): un reintento sin forzar herramienta
+  // antes de devolverla, que la app la convierte en error con «Reintentar».
+  if (!parsed.say && !parsed.actions.length) {
+    const r2 = await call({ ...base, max_tokens: 3000 });
+    if (r2.ok) { data = await r2.json(); parsed = parseAssist(data, state); }
+  }
+  return parsed;
+}
+
+function parseAssist(data, state) {
   const content = data.content || [];
   const replies = content.filter((c) => c.type === "tool_use" && c.name === "responder").map((c) => String(c.input?.texto ?? "")).join(" ").trim();
   const loose = content.filter((c) => c.type === "text").map((c) => c.text).join(" ").trim();

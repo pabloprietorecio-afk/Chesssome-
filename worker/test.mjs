@@ -439,7 +439,7 @@ test("con Stockfish en el móvil: usa sus análisis; una chapa mala se confirma 
   assert.ok(r3.drop < 5);
 });
 
-import { assist, cleanAction, TOOLS, trimSay } from "./src/assistant.js";
+import { assist, analysisDelegation, cleanAction, TOOLS, trimSay } from "./src/assistant.js";
 
 test("asistente: acciones válidas; jugada solo si es legal; nombres o valores raros, fuera", async () => {
   const state = { acciones_v2:true, pantalla: "partida", legal: ["e4=e2e4", "Cf3=g1f3"] };
@@ -493,6 +493,40 @@ test("asistente: con acciones, un texto largo (razonamiento en voz alta) no se e
   assert.equal(trimSay(long, true), "");
   assert.equal(trimSay("Listo: piezas en figuras 3D.", true), "Listo: piezas en figuras 3D.");
   assert.equal(trimSay(long, false), long);
+});
+
+test("asistente: pregunta de ajedrez en el análisis va directa al tutor con el FEN, sin modelo", async () => {
+  const fen = "rnbqkbnr/ppp2ppp/4p3/3p4/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4";
+  const state = { acciones_v2: true, pantalla: "game", analisis: true, fen, partida: { online: false, estado: "detail" } };
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; return new Response("{}", { status: 500 }); };
+  const r = await assist({ text: "¿Cómo continuarías en esta posición? El alfil blanco se come el peón negro en D5.", state, language: "es" }, {});
+  assert.equal(calls, 0, "sin llamada a Anthropic en este salto");
+  assert.equal(r.actions[0].name, "preguntar_tutor");
+  assert.match(r.actions[0].input.pregunta, /alfil blanco/);
+  assert.match(r.actions[0].input.pregunta, new RegExp(fen.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  // Una orden en el análisis no se delega: sigue pasando por el modelo.
+  assert.equal(analysisDelegation("pon el tablero de mármol", state), null);
+  // Sin marca de análisis o sin FEN, tampoco.
+  assert.equal(analysisDelegation("¿cómo sigo?", { fen }), null);
+  assert.equal(analysisDelegation("¿cómo sigo?", { analisis: true }), null);
+});
+
+test("asistente: fallo transitorio y respuesta vacía se reintentan una vez", async () => {
+  let n = 0;
+  globalThis.fetch = async () => (++n === 1
+    ? new Response("overloaded", { status: 529 })
+    : new Response(JSON.stringify({ content: [{ type: "tool_use", id: "a", name: "responder", input: { texto: "Claro." } }] }), { status: 200 }));
+  let r = await assist({ text: "hola, ¿qué tal?", state: { pantalla: "inicio" }, language: "es" }, { ANTHROPIC_API_KEY: "k" });
+  assert.equal(r.say, "Claro.");
+  assert.equal(n, 2);
+  n = 0;
+  globalThis.fetch = async () => (++n === 1
+    ? new Response(JSON.stringify({ content: [] }), { status: 200 })
+    : new Response(JSON.stringify({ content: [{ type: "text", text: "Puedes entrenar en la pantalla Entrenar." }] }), { status: 200 }));
+  r = await assist({ text: "¿dónde entreno?", state: { pantalla: "inicio" }, language: "es" }, { ANTHROPIC_API_KEY: "k" });
+  assert.match(r.say, /Entrenar/);
+  assert.equal(n, 2);
 });
 
 import { transcribe } from "./src/voice.js";
