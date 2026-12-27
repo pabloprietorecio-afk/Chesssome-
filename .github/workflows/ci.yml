@@ -408,7 +408,8 @@ jobs:
       SF_TAG: "sf_19"
       SF_COMMIT: "edb0d9db6731067ec50ce619ff372b463bc4dd5d"
       PLUGIN_VERSION: "6.0"
-      PLUGIN_SHA256: "cf5e6e18de1191c61c036e9f1ba1223349cc5f7cd0b1b6e6aeb1d081755234b5"
+      # v6.0 reempaquetada por el autor con los iconos Android (asset 934761763, 2026-12-24).
+      PLUGIN_SHA256: "3f42680f8a52442bc1ca23e955ed1eed674cab95dc0e8bbc56faa1d7254dcce6"
       # AdMob de Poing Studios (MIT): etiqueta v5.1.0 fijada por su commit; las librerías de Android, por su suma.
       ADMOB_COMMIT: "615974e9f66921a54e3c71c33db0856bdbf19d13"
       ADMOB_TEMPLATE_SHA256: "f7fdf644d50c0e231d8f02ae044057e489d0bcafcf50e908a4858477e7ee05ee"
@@ -493,7 +494,11 @@ jobs:
           unzip -q plugin.zip
           mkdir -p $GITHUB_WORKSPACE/godot/addons
           cp -r res/addons/* $GITHUB_WORKSPACE/godot/addons/
-          cd $GITHUB_WORKSPACE
+          # El exportador del plugin copia estos drawables a android/build/res.
+          test -f res/assets/NotificationSchedulerPlugin/android/drawable-anydpi-v24/ic_default_notification.xml
+          mkdir -p "$GITHUB_WORKSPACE/godot/assets"
+          cp -r res/assets/NotificationSchedulerPlugin "$GITHUB_WORKSPACE/godot/assets/"
+          cd "$GITHUB_WORKSPACE"
           printf '\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/NotificationSchedulerPlugin/plugin.cfg", "res://addons/espera_online/plugin.cfg", "res://addons/tutor_voz/plugin.cfg", "res://addons/motor_stockfish/plugin.cfg", "res://addons/pagos_google/plugin.cfg", "res://addons/youtube_cine/plugin.cfg")\n' >> godot/project.godot
           tail -4 godot/project.godot
           ls godot/addons
@@ -692,6 +697,8 @@ jobs:
       - name: Publicar el registro en la rama ci-avisos
         if: always()
         run: |
+          mkdir -p build/avisos-log
+          printf 'Commit: %s\nEstado: %s\n' "$GITHUB_SHA" '${{ job.status }}' > build/avisos-log/estado.txt
           cp import.log build/avisos-log/ 2>/dev/null || true
           cd build/avisos-log
           git init -q
