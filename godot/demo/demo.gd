@@ -422,6 +422,9 @@ var lesson_open := false
 var lesson_line := "played"
 var lesson_step := 0
 var _lesson_token := 0
+## Respuesta que se está mostrando (otra pregunta no debe borrar esta línea) y retorno al análisis.
+var _lesson_answer: Dictionary = {}
+var _lesson_analysis_return: Dictionary = {}
 ## Solo en el APK de pruebas: qué ha decidido el profesor con la última jugada y por qué.
 var coach_debug := ""
 ## Valoración de la última jugada (GameDetail: best, good, inaccuracy, mistake, blunder) y su chapa en el tablero.
@@ -11479,7 +11482,8 @@ func _on_coach_lesson(run: int, gen: int, data: Dictionary) -> void:
 func _lesson_steps(line: String = "") -> Array:
 	var which := line if line != "" else lesson_line
 	if which == "answer":
-		var show: Variant = ask_answer.get("show")
+		var answer := _lesson_answer if line == "" and lesson_open else ask_answer
+		var show: Variant = answer.get("show")
 		return (show as Dictionary).get("steps", []) if show is Dictionary else []
 	if coach_lesson.is_empty():
 		return []
@@ -11567,6 +11571,12 @@ func _close_lesson() -> void:
 	lesson_open = false
 	_stop_tutor_speech()
 	_lesson_token += 1
+	_lesson_answer = {}
+	var analysis_return := _lesson_analysis_return
+	_lesson_analysis_return = {}
+	if not analysis_return.is_empty() and mode == "game" and game_state in ["detail", "review"]:
+		_restore_answer_analysis(analysis_return)
+		return
 	view.set_fen(str(game_history[-1]))
 	view.board.set_arrows([])
 	if not game_moves.is_empty():
@@ -11731,7 +11741,7 @@ func _build_ask_window() -> void:
 				column.add_child(listen)
 			if ask_mode == "tutor" and not _lesson_steps("answer").is_empty():
 				var show := _button("play", "Enséñamelo en el tablero", _open_answer_lesson, _c("accent"), _c("accent_ink"), btn)
-				show.disabled = not _train_can_ask() and game_state != "play"
+				show.disabled = not _answer_lesson_available()
 				column.add_child(show)
 			var row2 := HBoxContainer.new()
 			row2.add_theme_constant_override("separation", 16)
@@ -12603,21 +12613,57 @@ func _ask_column() -> VBoxContainer:
 	return null
 
 
-## La línea de la respuesta, en el tablero (como la lección): el tablero vuelve a la partida al terminar.
+## El botón y su acción comparten la misma comprobación. En el análisis ya terminó la partida.
+func _answer_lesson_available() -> bool:
+	if _lesson_steps("answer").is_empty():
+		return false
+	return _train_can_ask() or (mode == "game" and (game_state == "play" or (game_state in ["detail", "review"] and _tutor_can_ask())))
+
+
+## La línea de la respuesta, en el tablero. Al terminar, vuelve a la partida o al análisis que se estaba viendo.
 func _open_answer_lesson() -> void:
-	if _train_can_ask() and not _lesson_steps("answer").is_empty():
+	if not _answer_lesson_available():
+		return
+	if _train_can_ask():
 		_open_answer_line()
 		return
-	if _lesson_steps("answer").is_empty() or mode != "game" or game_state != "play":
-		return
+	if game_state in ["detail", "review"]:
+		if _lesson_analysis_return.is_empty():
+			_lesson_analysis_return = {"fen": view.board.chess.fen(), "from": view.board.last_from, "to": view.board.last_to, "selected": view.board.selected}
+		# Si la jugada del análisis aún estaba en animación, que no pise la demostración del tutor.
+		run_id += 1
 	_confirm_on_close = Callable()
 	_close_confirm()
 	view.board.set_focus([])
+	_lesson_answer = ask_answer.duplicate(true)
 	lesson_open = true
 	lesson_line = "answer"
 	game_back = 0
 	view.interactive = false
 	_lesson_show(0)
+
+
+## No ir a la posición final ni cerrar el análisis: se conserva su índice y, si había una variante, su paso.
+func _restore_answer_analysis(saved: Dictionary) -> void:
+	view.set_fen(str(saved["fen"]))
+	view.board.set_arrows([])
+	view.board.mark_last_move(int(saved["from"]), int(saved["to"]))
+	if int(saved["selected"]) >= 0:
+		view.board.select(int(saved["selected"]))
+	if game_state == "detail" and detail_line.is_empty() and detail_at >= 0 and detail_at < detail.size():
+		var e: Dictionary = detail[detail_at]
+		view.board.set_arrows(e.get("arrows", []))
+		_move_badge(str(e.get("uci", "")), _coach_badge_for(str(e.get("verdict", ""))))
+	elif game_state == "review" and review_at >= 0 and review_at < review.size():
+		var mo: Dictionary = review[review_at]
+		view.board.set_arrows(mo.get("arrows", []))
+		var at_ply := int(mo.get("ply", -1))
+		if at_ply >= 0 and at_ply < game_moves.size():
+			var how := str(mo.get("kind", ""))
+			_move_badge(str(game_moves[at_ply]), "blunder" if how == "allowed_mate" or how == "hang" else ("wrong" if how == "missed_mate" else "dubious"))
+	view.interactive = false
+	_actions_mode = ""
+	_refresh()
 
 
 ## En un problema, la línea de la respuesta del tutor se recorre como las variantes de la explicación (jugada a
@@ -12685,7 +12731,7 @@ func _build_lesson_card() -> void:
 	card_body.add_child(chips)
 	card_body.add_child(_para(_tutor_text(step), F_BODY, _c("ink"), font_medium))
 	if lesson_line == "answer":
-		card_body.add_child(_para(str(ask_answer.get("answer", "")), F_SUB, _c("accent_text"), font_semibold))
+		card_body.add_child(_para(str(_lesson_answer.get("answer", "")), F_SUB, _c("accent_text"), font_semibold))
 	elif bool(coach_lesson.get("asked", false)) and not bool(coach_lesson.get("ready", false)):
 		card_body.add_child(_para("El profesor está preparando la explicación…", F_SUB, _c("accent_text"), font_medium))
 	elif not _lesson_has_next() and str(coach_lesson.get("advice", "")) != "":
