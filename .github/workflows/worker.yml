@@ -24,7 +24,7 @@ jobs:
         run: |
           cd worker
           npm ci --no-audit --no-fund
-          node --test test.mjs
+          npm test
       - name: Comprobar los secretos
         id: secrets
         env:

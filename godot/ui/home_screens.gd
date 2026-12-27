@@ -1039,7 +1039,7 @@ static func _grid_items(d: Variant) -> Array:
 		items.append(["cap", "butter", "Test de nivel", "Descubre tu nivel", "Unos problemas para saber por dónde empezar.", Callable(d, "_open_experience")])
 		items.append(["target", "peach", "Entrenar", "Problemas a tu nivel", "Mates, ataques dobles, clavadas y más.", Callable(d, "_open_experience")])
 	items.append(["piece_knight", "mint", "Jugar una partida", "Contra el ordenador", Loc.f("%d niveles de dificultad.", d._app_level_count()), Callable(d, "_open_game_setup").bind(true)])
-	items.insert(2, ["users", "sky", "Jugar online", d._alert_label() if d._alerts_enabled() else "Contra otra persona", "Demuestra tu nivel en tiempo real.", Callable(d, "_open_online_home")])
+	items.insert(2, ["users", "sky", "Jugar online", d._alert_label() if d._alerts_enabled() else "Contra otra persona", "Compite por tu ELO online.", Callable(d, "_open_online_home")])
 	var lessons: Array = d._course_lessons()
 	var done := 0
 	for l: Dictionary in lessons:

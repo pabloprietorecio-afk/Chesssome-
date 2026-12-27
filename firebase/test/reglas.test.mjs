@@ -214,3 +214,36 @@ test('un rival de versión anterior entra por la ruta anterior sin impedir jugar
   await assertSucceeds(set(ref(db('a'), base + '/listo'), ts()));
   await assertFails(set(ref(db('b'), base + '/confirmarRival'), true));
 });
+
+test('ELO: autorización mutua, turno auténtico, rendición propia y evidencia persistente', async () => {
+  await env.clearDatabase();
+  const path='partidas/ranked';
+  await assertFails(update(ref(db('a'),path),{creador:'a',ritmo:'w5+3',ratedHost:true}));
+  await assertSucceeds(update(ref(db('a'),path),{creador:'a',ritmo:'5+3',ratedHost:true}));
+  await assertFails(set(ref(db('c'),path+'/ratedGuest'),true));
+  await assertSucceeds(update(ref(db('b'),path),{rival:'b',unidoEn:ts(),ratedGuest:true}));
+  await assertSucceeds(set(ref(db('a'),path+'/listo'),ts()));
+  await assertFails(get(ref(db('c'),path)));
+  const doc=(await get(ref(db('a'),path))).val();
+  const [white,black]=doc.unidoEn%2===0?['a','b']:['b','a'];
+  await assertFails(set(ref(db(black),path+'/jugadas/0'),'e2e4'));
+  await assertSucceeds(update(ref(db(white),path),{'jugadas/0':'e2e4','pulsos/0':ts()}));
+  await assertFails(set(ref(db(white),path+'/jugadas/1'),'e7e5'));
+  await assertSucceeds(update(ref(db(black),path),{'jugadas/1':'e7e5','pulsos/1':ts()}));
+  await assertFails(set(ref(db(white),path+'/fin'),{tipo:'rendicion',pierde:1,de:white,t:ts()}));
+  await assertFails(set(ref(db(black),path+'/fin'),{tipo:'abandono',pierde:1,de:black,t:ts()}));
+  await assertSucceeds(set(ref(db(white),path+'/claims/'+white),{tipo:'tiempo',pierde:1,de:white,t:ts()}));
+  await assertFails(set(ref(db(black),path+'/claims/'+white),{tipo:'tiempo',pierde:0,de:black,t:ts()}));
+  // An unverified claim does not lock the board.
+  await assertSucceeds(update(ref(db(white),path),{'jugadas/2':'g1f3','pulsos/2':ts()}));
+  await assertSucceeds(set(ref(db(black),path+'/fin'),{tipo:'rendicion',pierde:1,de:black,t:ts()}));
+  await assertFails(remove(ref(db(white),path)));
+  await assertFails(remove(ref(db(black),path+'/ratedGuest')));
+  await assertFails(remove(ref(db(white),path+'/jugadas/0')));
+  await assertFails(set(ref(db(white),path+'/fin'),{tipo:'rendicion',pierde:0,de:white,t:ts()}));
+  // Older clients can still join and leave a new client's room without a rated result.
+  await assertSucceeds(update(ref(db('a'),'partidas/compatible'),{creador:'a',ritmo:'5+3',ratedHost:true}));
+  await assertSucceeds(update(ref(db('b'),'partidas/compatible'),{rival:'b',unidoEn:ts()}));
+  await assertSucceeds(set(ref(db('a'),'partidas/compatible/listo'),ts()));
+  await assertSucceeds(remove(ref(db('b'),'partidas/compatible')));
+});

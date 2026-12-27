@@ -1266,6 +1266,7 @@ func _ready() -> void:
 	online = Online.new()
 	add_child(online)
 	online.started.connect(_online_started)
+	online.rating_changed.connect(_online_rating_changed)
 	online.move_received.connect(_online_move)
 	online.ended.connect(_online_ended)
 	online.failed.connect(_online_failed)
@@ -6316,7 +6317,7 @@ func _home_items() -> Array:
 	items.append(["piece_knight", "mint", "Jugar una partida", Loc.f("Contra el ordenador, %d niveles.", _app_level_count()), _open_game_setup.bind(true)])
 	if not kids:
 		items.append(["crown", "butter", "Campeonato", "Copa, liga, suizo…: de la escuela al gran hotel.", _open_campeonato])
-		items.insert(2, ["users", "sky", "Jugar online", _alert_label() if _alerts_enabled() else "Contra otra persona, en directo.", _open_online_home])
+		items.insert(2, ["users", "sky", "Jugar online", _alert_label() if _alerts_enabled() else "Compite por tu ELO online.", _open_online_home])
 	if not kids and not _has_player():
 		items.append(["cap", "lilac", "Test de nivel", "Unos problemas para saber por dónde empezar.", _open_experience])
 	if not kids and _has_player():
@@ -7450,12 +7451,124 @@ func _close_game_setup() -> void:
 
 # ---------------------------------------------------------------- partida online
 
+const RATING_POOLS := ["bullet", "blitz", "general"]
+const RATING_NAMES := ["Bala", "Blitz", "General"]
+var _rating_tab := 2
+var _rating_menu_loading := false
+var _rating_menu_generation := 0
+
+
+func _elo_value(data: Dictionary) -> String:
+	if not data.has("r"):
+		return "—"
+	return str(int(data["r"])) + ("?" if bool(data.get("provisional", true)) else "")
+
+
+func _online_rating_changed() -> void:
+	if mode == "game" and bool(game.get("ranked", false)) and progress_kind == "" and sheet_kind == "":
+		_refresh(false)
+
+
+func _elo_overview() -> Control:
+	var box := VBoxContainer.new()
+	box.name = "EloOverview"
+	box.add_theme_constant_override("separation", 14)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	for i in RATING_POOLS.size():
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_child(_centered(_para(RATING_NAMES[i], F_SUB, _c("quiet"), font_semibold)))
+		column.add_child(_centered(_para(_elo_value(online.rating_profiles.get(RATING_POOLS[i], {})), F_TITLE2, _c("ink"), font_display)))
+		row.add_child(column)
+	box.add_child(_centered(_para("ELO online", F_HEAD, _c("ink"), font_display)))
+	box.add_child(row)
+	var tint := _tint("lilac")
+	box.add_child(_button("trend", "Clasificación mundial", _open_rating.bind(2), tint[0], tint[1], {"height": 100.0, "font_size": F_SUB, "icon": 45.0}))
+	return box
+
+
+func _load_elo_overview() -> void:
+	if _rating_menu_loading or kids:
+		return
+	_rating_menu_loading = true
+	for pool: String in RATING_POOLS:
+		await online.rating_profile(pool)
+	_rating_menu_loading = false
+	if progress_kind == "online" and not online_busy:
+		_open_online()
+
+
+func _open_rating(index: int = 2) -> void:
+	_rating_tab = clampi(index, 0, 2)
+	_rating_menu_generation += 1
+	var gen := _rating_menu_generation
+	_render_rating({})
+	var data := await online.rating_profile(RATING_POOLS[_rating_tab])
+	if gen == _rating_menu_generation and progress_kind == "rating":
+		_render_rating(data, true)
+
+
+func _render_rating(data: Dictionary, loaded: bool = false) -> void:
+	var page := _page("rating")
+	var body: VBoxContainer = page["body"]
+	var footer: VBoxContainer = page["footer"]
+	body.add_child(_centered(_para("Clasificación mundial", F_TITLE, _c("ink"), font_display)))
+	body.add_child(_spacer(22.0))
+	body.add_child(_segments(RATING_NAMES, _rating_tab, _open_rating))
+	body.add_child(_centered(_para("Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.", F_SUB, _c("quiet"), font_medium)))
+	body.add_child(_spacer(28.0))
+	if not data.has("r"):
+		body.add_child(_centered(_para("Clasificación no disponible" if loaded else "Cargando…", F_BODY, _c("quiet"), font_medium)))
+		if loaded:
+			body.add_child(_button("refresh", "Volver a intentar", _open_rating.bind(_rating_tab), _c("field"), _c("ink"), {"font_size": F_SUB, "height": 96.0}))
+	else:
+		body.add_child(_centered(_para("ELO " + _elo_value(data), F_LARGE, _c("ink"), font_display)))
+		body.add_child(_centered(_para(Loc.f("%d partidas clasificadas", int(data.get("n", 0))), F_BODY, _c("quiet"), font_medium)))
+		if bool(data.get("provisional", true)):
+			body.add_child(_centered(_para("ELO provisional hasta 10 partidas", F_SUB, _c("quiet"), font_medium)))
+		elif data.get("rank") != null:
+			body.add_child(_centered(_para(Loc.f("Puesto mundial: %d", int(data["rank"])), F_HEAD, _c("accent_text"), font_semibold)))
+		var history: Array = data.get("history", [])
+		if history.size() >= 2:
+			body.add_child(_spacer(28.0))
+			body.add_child(_caption("Evolución del ELO"))
+			var chart := EvolutionChart.new()
+			chart.competitive = true
+			chart.values = history.map(func(h: Dictionary) -> int: return int(h["r"]))
+			chart.font = font_display
+			chart.small_font = font_medium
+			chart.ink = _c("ink")
+			chart.quiet = _c("quiet")
+			chart.line = _tint("lilac")[1]
+			chart.custom_minimum_size = Vector2(0, 260)
+			body.add_child(chart)
+		body.add_child(_spacer(28.0))
+		body.add_child(_caption("Clasificación mundial"))
+		var top: Array = data.get("top", [])
+		if top.is_empty():
+			body.add_child(_para("Aún no hay jugadores con ELO confirmado.", F_BODY, _c("quiet"), font_medium))
+		for item: Variant in top:
+			if item is Dictionary:
+				var rank_row := HBoxContainer.new()
+				rank_row.add_theme_constant_override("separation", 18)
+				rank_row.add_child(_text(str(item["rank"]), F_BODY, _c("quiet"), font_semibold))
+				var who := _text(str(item["name"]), F_BODY, _c("ink"), font_medium)
+				who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				rank_row.add_child(who)
+				rank_row.add_child(_text(str(item["r"]), F_TITLE2, _c("ink"), font_display))
+				body.add_child(rank_row)
+				body.add_child(_spacer(14.0))
+	footer.add_child(_button("back", "Volver", _open_online, _c("field"), _c("ink"), {"height": 104.0, "font_size": F_BODY}))
+
+
 func _open_online_home() -> void:
 	if Edicion.demo():
 		_open_full_app("online")
 		return
 	online_status = ""
 	_open_online()
+	_load_elo_overview()
 
 
 func _open_online() -> void:
@@ -7481,6 +7594,9 @@ func _open_online() -> void:
 		body.add_child(tile)
 		body.add_child(_spacer(24.0))
 	body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
+	if not online_busy and not kids:
+		body.add_child(_spacer(18.0))
+		body.add_child(_elo_overview())
 	var about := "Elige un ritmo. Si alguien espera en ese espacio, jugáis ya; si no, esperas tú a que entre un rival." if online_name != "" else ""
 	if online_busy:
 		about = Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
@@ -8201,6 +8317,7 @@ func _online_search(space: String = "", target: String = "") -> void:
 	online_rival = {}
 	_rival_tex = null
 	online.my_profile = _online_profile()
+	online.rating_opt_in = not kids
 	online.blocked = online_blocked
 	var gr := GameLog.game_rating(_log())
 	online.my_game_rating = {} if kids else {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
@@ -8442,11 +8559,19 @@ func _lichess_failed(message: String) -> void:
 		_open_lichess_page()
 
 
+func _lichess_elo(mine: bool) -> String:
+	var prefix := "lichess_mine" if mine else "lichess_rival"
+	var value := int(game.get(prefix + "_elo", 0))
+	return "—" if value <= 0 else str(value) + ("?" if bool(game.get(prefix + "_provisional", false)) else "")
+
+
 func _lichess_started(color: int) -> void:
 	online_rival = {"nombre": lichess.rival_name if lichess.rival_name != "" else "Lichess", "nivel": -1}
 	_rival_tex = null
 	_start_game({"variant": "", "level": 0, "title": "Partida en Lichess", "text": "", "kids": "",
-		"unit": "", "clock": lichess.clock, "online": true, "lichess": true}, color)
+		"unit": "", "clock": lichess.clock, "online": true, "lichess": true,
+		"lichess_rated": lichess.rated, "lichess_mine_elo": lichess.my_rating, "lichess_rival_elo": lichess.rival_rating,
+		"lichess_mine_provisional": lichess.my_provisional, "lichess_rival_provisional": lichess.rival_provisional}, color)
 	game_note = Loc.f("Partida de Lichess contra %s%s. Sin tutor ni pistas.",
 		[lichess.rival_name, Loc.f(" (%d)", lichess.rival_rating) if lichess.rival_rating > 0 else ""])
 	_refresh()
@@ -8585,7 +8710,7 @@ func _online_started(color: int) -> void:
 	_wait_gen += 1
 	var clock: Array = Online.rhythm_parts(online.rhythm)
 	var war := Online.is_war(online.rhythm)
-	_start_game({"variant": "war" if war else "", "level": 0, "title": "War Chess online" if war else "Partida online", "text": WAR_RULES if war else "", "kids": "", "unit": "", "clock": clock if int(clock[0]) > 0 else [], "online": true}, color)
+	_start_game({"variant": "war" if war else "", "level": 0, "title": "War Chess online" if war else "Partida online", "text": WAR_RULES if war else "", "kids": "", "unit": "", "clock": clock if int(clock[0]) > 0 else [], "online": true, "ranked": online.ranked, "rating_id": online.game_id}, color)
 
 
 ## Jugada del rival, que llega por la red.
@@ -8677,14 +8802,14 @@ func _online_ended(reason: String, winner: int) -> void:
 		_game_flag(1 - winner)
 		return
 	game_state = "over"
-	if reason == "ausencia" and winner != game_color:
+	if reason in ["ausencia", "rendicion"] and winner != game_color:
 		game_won = -1
-		game_result = "No contestabas y tu rival ha ganado por abandono."
+		game_result = "Te has rendido." if reason == "rendicion" else "No contestabas y tu rival ha ganado por abandono."
 		view.interactive = false
 		_refresh()
 		return
 	game_won = 1
-	game_result = "Tu rival no contestaba: has ganado por abandono." if reason == "ausencia" else "Tu rival ha abandonado la partida: ¡has ganado!"
+	game_result = "Tu rival se ha rendido." if reason == "rendicion" else ("Tu rival no contestaba: has ganado por abandono." if reason == "ausencia" else "Tu rival ha abandonado la partida: ¡has ganado!")
 	view.interactive = false
 	_refresh()
 
@@ -9051,6 +9176,9 @@ func _record_game() -> void:
 	}
 	if game_helped:
 		g["ayudas"] = true
+	if is_lichess:
+		g["lichess_rival_elo"] = int(game.get("lichess_rival_elo", 0))
+		g["lichess_mine_elo"] = int(game.get("lichess_mine_elo", 0))
 	if not is_online:
 		# La fuerza medida del nivel hoy: si mañana se vuelve a medir o se cambia, esta partida sigue contando por
 		# lo que era (GameLog.game_rating).
@@ -9061,7 +9189,7 @@ func _record_game() -> void:
 	GameLog.add(_log(), g, rival_info)
 	_game_rated = false if is_lichess else (GameLog.rated_online(g) if is_online else (not game_helped and g.has("rival_elo")))
 	if _game_rated:
-		_rating_after = roundi(float(GameLog.game_rating(_log()).r))
+		_rating_after = roundi(float((GameLog.game_rating(_log()) if is_online else GameLog.computer_rating(_log())).r))
 	GameLog.save_log(_log())
 	# Una partida que abandonas no cuenta para el reto del día (si abandona el rival, sí: tú la has jugado).
 	if not (game_won < 0 and GameLog.reason(g) == "abandono"):
@@ -9289,13 +9417,13 @@ func _levels_row(log: Dictionary) -> HBoxContainer:
 		defs.append(["target", "peach", "Táctica", Loc.f("Nivel %d · %d", [Assessment.level_of(r), roundi(r)]), "Sale de los problemas"])
 	else:
 		defs.append(["target", "peach", "Táctica", "Sin medir", "Haz el test de nivel"])
-	var gr := GameLog.game_rating(log)
+	var gr := GameLog.computer_rating(log)
 	if int(gr["n"]) == 0:
-		defs.append(["piece_knight", "sky", "Juego", "Sin medir", "Juega contra el ordenador"])
+		defs.append(["piece_knight", "sky", "ELO estimado", "Sin medir", "Juega contra el ordenador"])
 	elif bool(gr["provisional"]):
-		defs.append(["piece_knight", "sky", "Juego", Loc.f("%d (provisional)", roundi(float(gr["r"]))), Loc.f("%d de %d partidas", [int(gr["n"]), GameLog.RATED_MIN])])
+		defs.append(["piece_knight", "sky", "ELO estimado", Loc.f("%d (provisional)", roundi(float(gr["r"]))), Loc.f("%d de %d partidas", [int(gr["n"]), GameLog.RATED_MIN])])
 	else:
-		defs.append(["piece_knight", "sky", "Juego", "%d" % roundi(float(gr["r"])), "Sale de tus partidas"])
+		defs.append(["piece_knight", "sky", "ELO estimado", "%d" % roundi(float(gr["r"])), "Sale de tus partidas"])
 	for d: Array in defs:
 		var t := _tint(str(d[1]))
 		var panel := PanelContainer.new()
@@ -9718,7 +9846,11 @@ func _rival_line() -> String:
 	var who := str(online_rival.get("nombre", "Rival"))
 	var text := (Loc.f("%s · Táctica %d · %s", [who, lv, str(_rank(lv)[1])])) if lv >= 0 else Loc.f("%s · todavía sin nivel", who)
 	var rj: Variant = online_rival.get("juego", {})
-	if rj is Dictionary and (rj as Dictionary).has("r"):
+	if bool(game.get("lichess", false)):
+		text = who + " · ELO Lichess " + _lichess_elo(false)
+	elif bool(game.get("ranked", false)):
+		text = who + " · ELO " + _elo_value(online.rating_pair.get("rival", {}))
+	elif rj is Dictionary and (rj as Dictionary).has("r"):
 		text += Loc.f(" · Juego %d", int((rj as Dictionary)["r"]))
 	return text
 
@@ -10159,7 +10291,7 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	ask_history = []
 	_coach_prev_win = -1
 	# Las chapas miden los puntos esperados según el nivel del jugador (su Elo de juego; sin partidas, 1500).
-	var gr := GameLog.game_rating(_log())
+	var gr := GameLog.game_rating(_log()) if bool(cfg.get("online", false)) else GameLog.computer_rating(_log())
 	coach.player_elo = float(gr["r"]) if int(gr["n"]) > 0 else CoachAI.DEFAULT_ELO
 	game_serial += 1
 	_rating_before = roundi(float(gr.r))
@@ -10179,6 +10311,7 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	game = cfg
 	game_clocked = clock.size() == 2 and int(clock[0]) > 0
 	_flag_claimed = false
+	_rank_flag_claim_ms = -10000
 	game_clock = [float(clock[0]) * 60000.0, float(clock[0]) * 60000.0] if game_clocked else [0.0, 0.0]
 	game_inc_ms = float(clock[1]) * 1000.0 if game_clocked else 0.0
 	clock_up = 1.0 if game_color == 0 else 0.0
@@ -10534,6 +10667,7 @@ func _press_nag() -> void:
 ## Reloj online: lo que dicen las horas del servidor. Si se me acaba el tiempo, pierdo; si se le acaba al rival,
 ## se espera un margen por si su pulsación viene de camino y se apunta.
 var _flag_claimed := false
+var _rank_flag_claim_ms := -10000
 
 
 func _online_clock_tick(delta: float) -> void:
@@ -10543,6 +10677,18 @@ func _online_clock_tick(delta: float) -> void:
 	game_clock = [maxf(0.0, float(left[0])), maxf(0.0, float(left[1]))]
 	game_clock_side = side
 	clock_up = move_toward(clock_up, 1.0 if side == game_color else 0.0, delta / 0.12)
+	if bool(game.get("ranked", false)):
+		# The local clock is only a display: a ranked flag is final when the
+		# server confirms the recorded claim. Retry if the first claim was early.
+		if float(left[side]) <= 0.0 and side == game_color:
+			view.interactive = false
+		if float(left[side]) <= -Online.FLAG_GRACE_MS and Time.get_ticks_msec() - _rank_flag_claim_ms >= 5000:
+			_rank_flag_claim_ms = Time.get_ticks_msec()
+			online.claim_time(side)
+		if game_state == "press" and press_reminder and not _press_warned and Time.get_ticks_msec() - _press_since > int(PRESS_REMINDER * 1000.0):
+			_press_nag()
+		_show_clocks()
+		return
 	if float(left[side]) <= 0.0 and side == game_color:
 		online.claim_time(game_color)
 		_game_flag(game_color)
@@ -13677,7 +13823,7 @@ func _game_bare() -> bool:
 
 ## Deshacer: vuelve a la última vez que le tocaba al jugador (su jugada y la respuesta del rival).
 func _game_undo() -> void:
-	if game_state == "think" or game_history.size() < 2:
+	if game_state == "think" or game_history.size() < 2 or bool(game.get("ranked", false)):
 		return
 	_coach_prev_win = -1
 	run_id += 1
@@ -13767,7 +13913,7 @@ var _hint_busy := false
 
 ## Pista: con Stockfish del móvil, su mejor jugada; si no, la mejor jugada que encuentra el rival «Medio» (sin sus errores a propósito), con una flecha.
 func _game_hint() -> void:
-	if game_state != "play" or _hint_busy:
+	if game_state != "play" or _hint_busy or bool(game.get("ranked", false)):
 		return
 	var m := -1
 	if str(game.get("variant", "")) == "" and local_engine.available():
@@ -14030,6 +14176,18 @@ func _shows_game_score() -> bool:
 
 
 func _game_score_row() -> Control:
+	if bool(game.get("lichess", false)):
+		var info := VBoxContainer.new()
+		info.add_child(_para("ELO Lichess · " + _lichess_elo(true) + " / " + _lichess_elo(false), F_BODY, _c("ink"), font_semibold))
+		info.add_child(_para("La partida cuenta para tu rating de Lichess." if bool(game.get("lichess_rated", false)) else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_medium))
+		return info
+	if bool(game.get("ranked", false)):
+		var data: Dictionary = online.rating_receipts.get(str(game.get("rating_id", "")), {})
+		if data.get("state") == "rated":
+			var first_ranked := not _result_presented
+			_result_presented = true
+			return _score_row(int(data["before"]), int(data["after"]), game_won, first_ranked, false, true, true)
+		return _para("ELO pendiente de confirmación" if data.is_empty() else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_semibold)
 	var first := not _result_presented
 	_result_presented = true
 	return _score_row(_rating_before, _rating_after, game_won, first, false, _game_rated)
@@ -14047,7 +14205,7 @@ func _score_sound(result: int) -> void:
 	_sfx("online_win" if result > 0 else ("online_loss" if result < 0 else "online_draw"))
 
 
-func _score_row(previous: int, current: int, result: int, first: bool, tactics: bool, rated: bool = true) -> Control:
+func _score_row(previous: int, current: int, result: int, first: bool, tactics: bool, rated: bool = true, competitive: bool = false) -> Control:
 	if first and not tactics:
 		_score_sound(result)
 	var animate := first and view.board.anim_mode != Board3D.Anim.NONE
@@ -14064,7 +14222,7 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 	var knight := _icon("target" if tactics else "piece_knight", 56, tint[1])
 	slot.add_child(knight)
 	row.add_child(slot)
-	var caption := _text("Táctica" if tactics else "Nivel de juego", F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
+	var caption := _text("ELO online" if competitive else ("Táctica" if tactics else ("Nivel de juego" if bool(game.get("online", false)) else "ELO estimado")), F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(caption)
 	if rated:
@@ -14144,6 +14302,11 @@ func _build_game_card() -> void:
 		var is_online := bool(game.get("online", false))
 		var who := str(online_rival.get("nombre", "")) if is_online else (str(game["rival_nombre"]).split(" ")[0] if game.has("rival_nombre") else Bot.level_name(int(game.get("level", 0))))
 		chess_clock.labels = ["TÚ", who.to_upper().left(14) if who != "" else "RIVAL"]
+		if bool(game.get("lichess", false)):
+			chess_clock.labels = ["ELO " + _lichess_elo(true), who.left(10) + " · " + _lichess_elo(false)]
+			card_body.add_child(_centered(_para("ELO Lichess", F_SUB, _c("accent_text"), font_semibold)))
+		elif bool(game.get("ranked", false)):
+			chess_clock.labels = ["ELO " + _elo_value(online.rating_pair.get("mine", {})), who.left(10) + " · " + _elo_value(online.rating_pair.get("rival", {}))]
 		card_body.add_child(chess_clock)
 		if bool(game.get("lichess", false)):
 			card_body.add_child(_lichess_tools())
@@ -14192,6 +14355,8 @@ func _build_game_card() -> void:
 		var t := _tint("peach")
 		chips.add_child(_chip(Loc.f("Jugada %d de %d · toca el tablero para volver", [game_history.size() - 1 - game_back, game_history.size() - 1]), t[0], t[1], "back"))
 	card_body.add_child(chips)
+	if bool(game.get("ranked", false)) and game_state != "over":
+		card_body.add_child(_centered(_para(Loc.f("Tu ELO: %s", _elo_value(online.rating_pair.get("mine", {}))), F_SUB, _c("accent_text"), font_semibold)))
 	if bool(game.get("online", false)):
 		card_body.add_child(_rival_row())
 		card_body.add_child(_gesture_row())
@@ -15108,7 +15273,7 @@ func _level_progress(rating: float) -> float:
 func _badge_elo() -> String:
 	if kids:
 		return ""
-	var gr := GameLog.game_rating(_log())
+	var gr := GameLog.computer_rating(_log())
 	return str(roundi(float(gr["r"]))) if int(gr["n"]) > 0 else ""
 
 

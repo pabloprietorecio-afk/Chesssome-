@@ -1,3 +1,5 @@
+import { ratingRoute } from "./rating.js";
+export { OnlineRatings } from "./rating.js";
 import { announce } from "./rivals.js";
 import { paid, limited } from "./limits.js";
 // Profesor IA de A Chess Way (docs/profesor-ia.md).
@@ -84,7 +86,7 @@ const json = (obj, status = 200) =>
 
 // Rutas: /profesor (redactar un error ya comprobado por la app), /tutor (Stockfish valora la jugada) y
 // /tutor/leccion (Claude la explica jugada a jugada) y /tutor/pregunta (preguntas libres del alumno). Cada una con su límite por IP.
-const ROUTES = { "/rival": "PER_IP", "/profesor": "PER_IP", "/tutor": "TUTOR_IP", "/tutor/leccion": "PER_IP", "/tutor/pregunta": "PER_IP", "/asistente": "ASSIST_IP", "/voz": "ASSIST_IP", "/premium/estado": "ASSIST_IP", "/premium/alta": "ASSIST_IP", "/premium/recarga": "ASSIST_IP" };
+const ROUTES = { "/rating": "RATING_IP", "/rival": "PER_IP", "/profesor": "PER_IP", "/tutor": "TUTOR_IP", "/tutor/leccion": "PER_IP", "/tutor/pregunta": "PER_IP", "/asistente": "ASSIST_IP", "/voz": "ASSIST_IP", "/premium/estado": "ASSIST_IP", "/premium/alta": "ASSIST_IP", "/premium/recarga": "ASSIST_IP" };
 
 export default {
   async fetch(request, env, ctx) {
@@ -116,6 +118,7 @@ export default {
     if (url.pathname !== "/profesor") {
       try {
         if (url.pathname === "/rival") return json(await announce(body,env));
+        if (url.pathname === "/rating") return json(await ratingRoute(body,env));
         if (url.pathname === "/asistente") {
           // Una delegación no llama al modelo del asistente: el tutor aplica su propio cupo al responder.
           // Conserva el límite por IP de esta ruta, pero no descuenta dos consultas por una pregunta.

@@ -151,6 +151,8 @@ func _init() -> void:
 	var row := Online.blocked_row(bl)
 	_ok(row.size() == 50 and row.has("no/u59") and not row.has("no/u9") and row["no/u10"] == true, "bloqueados: 50 últimos, como rutas no/<uid>")
 	_ok(not row.has("no") and Online.blocked_row({}).is_empty(), "nunca la lista entera «no» (daba 401)")
+	for pair: Array in [["1+0", "bullet"], ["2+1", "bullet"], ["3+0", "blitz"], ["5+3", "blitz"], ["8+0", "general"], ["10+5", "general"], ["30+0", "general"], ["0+0", "general"], ["w5+3", ""]]:
+		_ok(Online.rating_pool(pair[0]) == pair[1], "bolsa ELO " + str(pair[0]))
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
 		print("TODO OK")

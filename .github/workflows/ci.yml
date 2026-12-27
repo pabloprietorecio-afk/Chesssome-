@@ -16,6 +16,19 @@ env:
   GODOT_VERSION: "4.7.2"
 
 jobs:
+  rating:
+    name: ELO online (servidor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+        working-directory: worker
+      - run: node --test test-rating.mjs
+        working-directory: worker
+
   web:
     name: Núcleo TypeScript y prototipo web
     runs-on: ubuntu-latest
