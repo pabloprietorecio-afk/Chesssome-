@@ -1,4 +1,5 @@
 extends SceneTree
+const LocalActions = preload("res://core/local_actions.gd")
 ## Tutor con Stockfish (worker/src/tutor.js) en la app: la valoración que llega del servidor manda y trae la lección
 ## sobre el tablero; sin respuesta, vale el motor local. Sin red: las respuestas del servidor se simulan.
 ## Uso: godot --headless --path godot -s tests/test_tutor.gd
@@ -432,6 +433,25 @@ func _initialize() -> void:
 	demo._on_assistant_reply(demo._ask_gen, {"say": "", "actions": []})
 	await _frames(2)
 	_ok(demo.ask_state == "error" and _has_text(demo.confirm_node, "Reintentar"), "respuesta vacía: error con reintento, no ventana en blanco")
+	demo._close_confirm()
+
+	# Preguntas de análisis: ruta local, sin saltar al asistente remoto; órdenes y online no se confunden.
+	var analysis_state := {"analisis": true, "fen": demo.view.board.chess.fen(), "partida": {"online": false}}
+	_ok(LocalActions.analysis_question("¿Qué ocurriría si rey come torre en e7?", analysis_state), "pregunta clara: tutor directo")
+	_ok(LocalActions.analysis_question("¿Cómo continuarías en esta posición?", analysis_state), "continuación: tutor directo")
+	_ok(not LocalActions.analysis_question("¿Por qué no suena el sonido?", analysis_state), "consulta de la app: asistente")
+	_ok(not LocalActions.analysis_question("pon el tablero de mármol", analysis_state), "orden de material: asistente/local")
+	_ok(not LocalActions.analysis_question("¿Por qué esta jugada?", {"analisis": true, "fen": GIFT, "partida": {"online": true}}), "no hay ruta directa en online")
+
+	# Simula la pantalla de revisión con el mismo tablero. El tutor simulado recibe exactamente el FEN visible.
+	var old_game_state: String = demo.game_state
+	demo.game_state = "review"
+	demo._open_assistant()
+	demo.ask_text = "¿Cómo continuarías en esta posición?"
+	demo._send_question()
+	_ok(demo.ask_mode == "tutor" and demo.ask_state == "wait" and demo.coach.last_sent.get("visible_fen", "") == demo.view.board.chess.fen() and demo.coach.last_sent.get("question", "") == demo.ask_text, "desde el asistente en revisión se envía la pregunta directamente al tutor, con FEN visible")
+	demo._on_tutor_answer(demo.run_id, demo._ask_gen, {"answer": "Una respuesta comprobada.", "show": null})
+	demo.game_state = old_game_state
 	demo._close_confirm()
 
 	# 6. El interruptor: apagar y encender sin ir a Opciones; en partidas con reloj, apagado y explica por qué.
