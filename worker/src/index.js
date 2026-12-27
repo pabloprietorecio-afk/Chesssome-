@@ -7,7 +7,7 @@ import { paid, limited } from "./limits.js";
 
 import { judge, lesson, answerQuestion } from "./tutor.js";
 import { rewardCallback } from "./reward.js";
-import { assist } from "./assistant.js";
+import { assist, analysisDelegation } from "./assistant.js";
 import { transcribe } from "./voice.js";
 import { noCredit, noCreditError } from "./credit.js";
 import { premiumRoute, withQuota } from "./cuentas.js";
@@ -116,13 +116,25 @@ export default {
     if (url.pathname !== "/profesor") {
       try {
         if (url.pathname === "/rival") return json(await announce(body,env));
-        if (url.pathname === "/asistente") return json(await limited(env, body, request.headers.get("cf-connecting-ip") || "?", "assistant", () => assist(body, env)));
+        if (url.pathname === "/asistente") {
+          // Una delegación no llama al modelo del asistente: el tutor aplica su propio cupo al responder.
+          // Conserva el límite por IP de esta ruta, pero no descuenta dos consultas por una pregunta.
+          const text = String(body?.text ?? "").trim();
+          const delegated = text.length >= 2 ? analysisDelegation(text, body?.state) : null;
+          if (delegated) return json(delegated);
+          return json(await limited(env, body, request.headers.get("cf-connecting-ip") || "?", "assistant", () => assist(body, env)));
+        }
         if (url.pathname === "/voz") return json(await limited(env, body, request.headers.get("cf-connecting-ip") || "?", "voice", () => transcribe(body, env)));
         if (url.pathname === "/tutor") return json(await judge(body, env, url.searchParams.get("debug") === "1"));
         if (url.pathname.startsWith("/premium/")) return json(await premiumRoute(url.pathname, body, env));
         // Las explicaciones gastan cupo (cuentas.js); si fallan, se devuelve.
         return json(await withQuota({ ...body, _ruta: url.pathname }, env, () => (url.pathname === "/tutor/pregunta" ? answerQuestion(body, env) : lesson(body, env))));
       } catch (e) {
+        // Diagnóstico sin preguntas, posiciones, cuentas ni texto de la respuesta.
+        if (url.pathname === "/asistente" || url.pathname === "/tutor/pregunta") {
+          console.warn(JSON.stringify({ evento: "fallo_consulta_ia", ruta: url.pathname, status: e?.status || 502,
+            tipo: e?.name || "Error", motivo: ["assistant", "global", "presupuesto", "premium", "cupo", "hoy"].includes(e?.detail?.motivo) ? e.detail.motivo : undefined }));
+        }
         return json({ error: String(e?.message || e), ...(e?.detail ? { detail: e.detail } : {}) }, e?.status || 502);
       }
     }

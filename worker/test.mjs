@@ -510,6 +510,7 @@ test("asistente: pregunta de ajedrez en el análisis va directa al tutor con el 
   // Sin marca de análisis o sin FEN, tampoco.
   assert.equal(analysisDelegation("¿cómo sigo?", { fen }), null);
   assert.equal(analysisDelegation("¿cómo sigo?", { analisis: true }), null);
+  assert.equal(analysisDelegation("¿cómo sigo?", { ...state, partida: { online: true } }), null);
 });
 
 test("asistente: fallo transitorio y respuesta vacía se reintentan una vez", async () => {
@@ -527,6 +528,24 @@ test("asistente: fallo transitorio y respuesta vacía se reintentan una vez", as
   r = await assist({ text: "¿dónde entreno?", state: { pantalla: "inicio" }, language: "es" }, { ANTHROPIC_API_KEY: "k" });
   assert.match(r.say, /Entrenar/);
   assert.equal(n, 2);
+});
+
+test("asistente: delegar no gasta cupo de órdenes IA, pero respeta el límite por IP", async () => {
+  const state = { analisis: true, fen: GIFT, partida: { online: false, estado: "detail" } };
+  const request = () => new Request("https://x.dev/asistente", { method:"POST", body:JSON.stringify({ text:"¿Por qué esta jugada?", state }) });
+  // Sin el binding de cuentas: si se intenta reservar cupo, fallará.
+  const allowed = await worker.fetch(request(), { ASSIST_IP:{ limit:async()=>({success:true}) } });
+  assert.equal(allowed.status, 200);
+  assert.equal((await allowed.json()).actions[0].name,"preguntar_tutor");
+  const denied = await worker.fetch(request(), { ASSIST_IP:{ limit:async()=>({success:false}) } });
+  assert.equal(denied.status, 429);
+});
+
+test("asistente: dos respuestas vacías son fallo, no una consulta exitosa", async () => {
+  let n = 0;
+  globalThis.fetch = async () => { n++; return new Response(JSON.stringify({content:[]})); };
+  await assert.rejects(assist({text:"hola",state:{}},{ANTHROPIC_API_KEY:"k"}), e=>e.status===502);
+  assert.equal(n,2);
 });
 
 import { transcribe } from "./src/voice.js";

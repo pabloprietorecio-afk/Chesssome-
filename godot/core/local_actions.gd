@@ -83,3 +83,25 @@ static func one(q: String, state: Dictionary) -> Dictionary:
 		if move == uci or move == entry.trim_suffix("=" + uci).to_lower().trim_suffix("+").trim_suffix("#"):
 			matches.append(uci)
 	return command("mover", {"uci":matches[0]}) if matches.size() == 1 else {}
+
+
+## Preguntas inequívocas de ajedrez durante el análisis ya terminado.
+## Las órdenes locales tienen prioridad y las ambiguas siguen en el asistente.
+static func analysis_question(text: String, state: Dictionary) -> bool:
+	if not bool(state.get("analisis", false)) or str(state.get("fen", "")) == "" or bool(state.get("partida", {}).get("online", false)):
+		return false
+	var q := text.to_lower().strip_edges()
+	q = q.replace("á", "a").replace("é", "e").replace("í", "i").replace("ó", "o").replace("ú", "u")
+	q = q.trim_prefix("¿").strip_edges()
+	var re := RegEx.new()
+	re.compile("^(por que |que pasaria |que ocurriria |que pasa si |y si |como continu|como seguir|como sigo|como jugarias|como deberia jugar|cual es la mejor jugada|que jugada |que amenaza |que plan |why |what if |what happens if |how (would|should) (i|we|you) (continue|play)|best move)")
+	if re.search(q) == null:
+		return false
+	# Preguntar por opciones de la app (p. ej. por qué no suena) no es una pregunta de ajedrez.
+	re.compile("\\b(tablero|ajustes|opciones|sonido|idioma|premium|suscripcion|notificaciones|app|settings|sound|language|subscription)\\b")
+	if re.search(q) != null:
+		return false
+	re.compile("\\b(jugada|jugadas|posicion|alfil|peon|caballo|torre|dama|rey|mate|jaque|enroque|rival|blancas|negras|captur[a-z]*|comer|come|sacrific[a-z]*|move|moves|position|bishop|pawn|knight|rook|queen|king|check|castle|capture|white|black|[a-h][1-8])\\b")
+	if re.search(q) != null:
+		return true
+	return q.begins_with("como continu") or q.begins_with("como seguir") or q.begins_with("como sigo") or q.begins_with("como jugarias")
