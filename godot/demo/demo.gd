@@ -11824,7 +11824,7 @@ func _ask_error_text() -> String:
 	if ask_error == 400:
 		return Loc.t("No he entendido la pregunta. Prueba a decirla de otra forma.")
 	# 503: el servidor no puede usar la IA (p. ej. sin saldo en la API). No es la conexión del jugador.
-	if ask_error == 503:
+	if ask_error in [502, 503, 504]:
 		return Loc.t("El tutor no está disponible en este momento. Vuelve a intentarlo más tarde.")
 	return Loc.t("No he podido contestar: sin conexión o el servidor tarda. Prueba otra vez.")
 
@@ -12077,6 +12077,12 @@ func _send_to_assistant() -> void:
 		return
 	if _game_live() and bool(game.get("online",false)):
 		_on_assistant_reply(_ask_gen, {"say":Loc.t("En una partida online solo están disponibles las órdenes locales.")})
+		return
+	# Evita el salto HTTP del asistente para preguntas claras de análisis. El tutor conserva sus
+	# controles de acceso/cupo y captura el FEN visible en _send_question.
+	if LocalActions.analysis_question(q, state) and _tutor_can_ask():
+		ask_mode = "tutor"
+		_send_question()
 		return
 	coach.assist_remote(q, state, Loc.language, _ask_gen)
 	_build_ask_window()
