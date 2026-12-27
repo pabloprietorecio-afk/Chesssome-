@@ -171,6 +171,85 @@ func _test_parked_ui(demo: Control) -> void:
 	demo._open_home()
 
 
+## Medición real de los contenedores de Godot (no una estimación por número de textos).
+func _test_compact_lobby(demo: Control) -> void:
+	var old_size: Vector2 = demo.size
+	var old_pos: Vector2 = demo.position
+	var old_lang := Loc.language
+	var old_name: String = demo.online_name
+	var old_spaces: Dictionary = demo.online_spaces
+	var old_spaces_ok: bool = demo.online_spaces_ok
+	var old_blocked: Dictionary = demo.online_blocked
+	var old_avatar: String = demo.avatar
+	var old_texture: Texture2D = demo._avatar_tex
+	var old_alert: Dictionary = demo.rival_alert.duplicate()
+	var old_polling: bool = demo._lobby_polling
+	var old_war: bool = demo.online_war
+	demo.online_name = "Oso"
+	demo.online_spaces = {"5+3": 2}
+	demo.online_spaces_ok = true
+	demo.online_blocked = {"fake": "Rival"}
+	demo.avatar = "foto"
+	demo._avatar_tex = ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGBA8))
+	demo.rival_alert.on = true
+	demo.rival_alert.until = 0
+	var bridge: AlertBridge = null
+	if not Engine.has_singleton("EsperaOnline"):
+		bridge = AlertBridge.new()
+		bridge.status = "ok"
+		Engine.register_singleton("EsperaOnline", bridge)
+	demo._lobby_polling = true # No se consulta Firebase en esta prueba de interfaz.
+	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
+		demo.size = screen
+		for lang in Loc.LANGUAGES:
+			Loc.apply(lang)
+			for war in [false, true]:
+				demo.online_war = war
+				demo._open_online()
+				await _frames(8)
+				var scroll: ScrollContainer = demo.progress_scroll
+				var bar := scroll.get_v_scroll_bar()
+				var viewport := scroll.get_global_rect()
+				var visible_all := bar.max_value <= bar.page + 1.0
+				for button in demo.progress.find_children("*", "Button", true, false):
+					if button == _find_button(demo.progress, Loc.t("Volver")):
+						continue
+					visible_all = visible_all and viewport.grow(1.0).encloses(button.get_global_rect())
+					for label in button.find_children("*", "Label", true, false):
+						visible_all = visible_all and button.get_global_rect().grow(1.0).encloses(label.get_global_rect())
+				_ok(visible_all, "sala compacta sin scroll ni recortes: %s %s war=%s (%.0f/%.0f)" % [str(screen), lang, str(war), bar.max_value, bar.page])
+	Loc.apply("es")
+	demo.online_war = true
+	demo._open_online()
+	await _frames(8)
+	_ok(_find_button(demo.progress, "Mis partidas") != null and _find_button(demo.progress, "Buscar en Lichess") != null and _find_button(demo.progress, "Cambiar mi nombre") != null, "todos los accesos principales siguen visibles")
+	_ok(_find_button(demo.progress, "Jugadores bloqueados: 1") != null, "bloqueados a la vista")
+	var rules := _find_button(demo.progress, "Normas de las partidas online")
+	_ok(rules != null, "normas a la vista")
+	if rules != null:
+		rules.pressed.emit()
+		await _frames(3)
+		_ok(demo.progress_kind == "online_rules" and _has_text(demo.progress, "War Chess:"), "las reglas completas de War Chess siguen accesibles")
+		demo._leave_progress()
+		_ok(demo.progress_kind == "online", "volver de las normas regresa al lobby")
+	demo.size = old_size
+	demo.position = old_pos
+	Loc.apply(old_lang)
+	demo.online_name = old_name
+	demo.online_spaces = old_spaces
+	demo.online_spaces_ok = old_spaces_ok
+	demo.online_blocked = old_blocked
+	demo.avatar = old_avatar
+	demo._avatar_tex = old_texture
+	demo.rival_alert = old_alert
+	if bridge != null:
+		Engine.unregister_singleton("EsperaOnline")
+		bridge.free()
+	demo._lobby_polling = old_polling
+	demo.online_war = old_war
+	demo._close_online()
+
+
 func _initialize() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
@@ -205,6 +284,7 @@ func _initialize() -> void:
 	_test_alerts(demo)
 	await _test_parked_search()
 	await _test_parked_ui(demo)
+	await _test_compact_lobby(demo)
 	demo._open_online_home()
 	await _frames(3)
 	_ok(demo.progress_kind == "online", "la pantalla «Partida online» se abre")

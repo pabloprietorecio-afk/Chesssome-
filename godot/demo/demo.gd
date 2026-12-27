@@ -4342,12 +4342,12 @@ func _choice_colors(chosen: bool) -> Array:
 
 
 ## Fila de botones en la que solo uno está elegido. Con iconos, cada botón lleva el suyo delante.
-func _segments(names: Array, selected: int, on_pick: Callable, icons: Array = [], stacked: bool = false) -> HBoxContainer:
+func _segments(names: Array, selected: int, on_pick: Callable, icons: Array = [], stacked: bool = false, compact: bool = false) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	for i in names.size():
 		var colors := _choice_colors(i == selected)
-		var b := _button(str(icons[i]) if i < icons.size() else "", str(names[i]), on_pick.bind(i), colors[0], colors[1], {"font_size": F_FOOT, "height": 150.0 if stacked else 108.0, "icon": 48.0, "pad_x": 12.0, "vertical": stacked, "border": colors[2], "font": font_semibold if i == selected else font_medium})
+		var b := _button(str(icons[i]) if i < icons.size() else "", str(names[i]), on_pick.bind(i), colors[0], colors[1], {"font_size": F_FOOT, "height": 150.0 if stacked else (76.0 if compact else 108.0), "icon": 38.0 if compact else 48.0, "pad_x": 12.0, "vertical": stacked, "border": colors[2], "font": font_semibold if i == selected else font_medium})
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(b)
 	return row
@@ -7552,22 +7552,23 @@ func _online_rating_changed() -> void:
 		_refresh(false)
 
 
-func _elo_overview() -> Control:
+func _elo_overview(compact: bool = false) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "EloOverview"
-	box.add_theme_constant_override("separation", 14)
+	box.add_theme_constant_override("separation", 4 if compact else 14)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	for i in RATING_POOLS.size():
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		column.add_child(_centered(_para(RATING_NAMES[i], F_SUB, _c("quiet"), font_semibold)))
+		column.add_theme_constant_override("separation", 0)
+		column.add_child(_centered(_para(RATING_NAMES[i], F_FOOT if compact else F_SUB, _c("quiet"), font_semibold)))
 		column.add_child(_centered(_para(_elo_value(online.rating_profiles.get(RATING_POOLS[i], {})), F_TITLE2, _c("ink"), font_display)))
 		row.add_child(column)
-	box.add_child(_centered(_para("ELO online", F_HEAD, _c("ink"), font_display)))
+	box.add_child(_centered(_para("ELO online", F_SUB if compact else F_HEAD, _c("ink"), font_display)))
 	box.add_child(row)
 	var tint := _tint("lilac")
-	box.add_child(_button("trend", "Clasificación mundial", _open_rating.bind(2), tint[0], tint[1], {"height": 100.0, "font_size": F_SUB, "icon": 45.0}))
+	box.add_child(_button("trend", "Clasificación mundial", _open_rating.bind(2), tint[0], tint[1], {"height": 74.0 if compact else 100.0, "font_size": F_FOOT if compact else F_SUB, "icon": 36.0 if compact else 45.0}))
 	return box
 
 
@@ -7670,20 +7671,22 @@ func _open_online() -> void:
 		_waiting_ad_top(ad_extra)
 	var body: VBoxContainer = page["body"]
 	var footer: VBoxContainer = page["footer"]
-	body.add_child(_spacer(10.0, true))
+	var compact := not online_busy and online_name != "" and not kids
+	if not compact:
+		body.add_child(_spacer(10.0, true))
 	if online_busy:
 		var tile := _icon_tile("piece_queen", "sky", 200.0, 124.0)
 		tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		body.add_child(tile)
 		body.add_child(_spacer(24.0))
-	body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
+	body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_TITLE if compact else F_LARGE, _c("ink"), font_display)))
 	if not online_busy and not kids:
-		body.add_child(_spacer(18.0))
-		body.add_child(_elo_overview())
+		body.add_child(_spacer(4.0 if compact else 18.0))
+		body.add_child(_elo_overview(compact))
 	var about := "Elige un ritmo. Si alguien espera en ese espacio, jugáis ya; si no, esperas tú a que entre un rival." if online_name != "" else ""
 	if online_busy:
 		about = Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
-	if about != "":
+	if about != "" and not compact:
 		body.add_child(_spacer(10.0))
 		body.add_child(_centered(_para(about, F_BODY + 2, _c("quiet"), font_medium)))
 	if online_busy:
@@ -7709,23 +7712,24 @@ func _open_online() -> void:
 	if online_status != "":
 		body.add_child(_spacer(20.0))
 		body.add_child(_centered(_para(online_status, F_BODY, _c("bad"), font_medium)))
-	body.add_child(_spacer(30.0))
+	body.add_child(_spacer(12.0 if compact else 30.0))
 	if not online_busy and online_name == "":
 		# La primera vez: el nombre con el que te verán tus rivales.
 		body.add_child(_name_block())
 	elif not online_busy:
 		# Modalidad: cada una tiene sus espacios (los de War Chess llevan una «w» delante del ritmo).
-		body.add_child(_caption("Modalidad"))
-		body.add_child(_segments(["Clásica", "War Chess"], 1 if online_war else 0, _set_online_war, ["piece_knight", "shield"]))
-		if online_war:
+		if not compact:
+			body.add_child(_caption("Modalidad"))
+		body.add_child(_segments(["Clásica", "War Chess"], 1 if online_war else 0, _set_online_war, ["piece_knight", "shield"], false, compact))
+		if online_war and not compact:
 			body.add_child(_spacer(10.0))
 			body.add_child(_para(WAR_RULES, F_FOOT + 2, _c("quiet"), font_regular))
-		body.add_child(_spacer(26.0))
+		body.add_child(_spacer(8.0 if compact else 26.0))
 		body.add_child(_caption("Espacios"))
 		var grid := GridContainer.new()
 		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 22)
-		grid.add_theme_constant_override("v_separation", 22)
+		grid.add_theme_constant_override("h_separation", 14 if compact else 22)
+		grid.add_theme_constant_override("v_separation", 12 if compact else 22)
 		var shown: Array = Online.SPACES.map(func(r: String) -> String: return Online.space_of(r, online_war))
 		# Los personalizados donde alguien espera (de esta modalidad), y el mío.
 		var extra: Array = []
@@ -7738,31 +7742,43 @@ func _open_online() -> void:
 		extra.sort_custom(func(a: String, b: String) -> bool: return _rhythm_secs(a) < _rhythm_secs(b))
 		shown.append_array(extra)
 		for r: String in shown:
-			grid.add_child(_space_tile(r, int(online_spaces.get(r, 0))))
+			grid.add_child(_space_tile(r, int(online_spaces.get(r, 0)), compact))
 		if shown.size() % 2:
 			grid.add_child(Control.new())
-		grid.add_child(_space_tile("", 0))
-		grid.add_child(_alert_tile())
+		grid.add_child(_space_tile("", 0, compact))
+		grid.add_child(_alert_tile(compact))
 		body.add_child(grid)
-		body.add_child(_spacer(20.0))
-		body.add_child(_centered(_para(Loc.f("Juegas como «%s». Tu rival verá tu nombre, tu nivel de táctica y tu icono.", online_name), F_SUB, _c("quiet"), font_regular)))
-		body.add_child(_spacer(20.0))
-		body.add_child(_option_button("trend", "mint", "Mis partidas", "Rivales, resultados y estadísticas.", _open_my_games_from.bind("online")))
-		body.add_child(_spacer(16.0))
-		body.add_child(_option_button("users", "sky", "Buscar en Lichess",
-			"Si no hay nadie aquí, juega contra un humano de Lichess (10+0 o 10+5).", _open_lichess_page))
-		body.add_child(_spacer(16.0))
-		body.add_child(_card_button("Cambiar mi nombre", _change_online_name, _c("field"), _c("ink"), F_SUB, "sliders"))
-		if avatar == "foto" and _avatar_photo() != null:
-			body.add_child(_spacer(10.0))
-			body.add_child(_card_button(Loc.f("Enseñar mi foto al rival: %s", ("sí" if online_photo else "no")), _toggle_online_photo, _c("field"), _c("ink"), F_SUB, "check" if online_photo else "eye"))
-		body.add_child(_spacer(10.0))
-		body.add_child(_card_button("Normas de las partidas online", _open_online_rules.bind(""), _c("field"), _c("ink"), F_SUB, "rules"))
-		if not online_blocked.is_empty():
-			body.add_child(_spacer(10.0))
-			body.add_child(_card_button(Loc.f("Jugadores bloqueados: %d", online_blocked.size()), _open_blocked, _c("field"), _c("ink"), F_SUB, "block"))
+		if compact:
+			body.add_child(_spacer(12.0))
+			body.add_child(_online_link_row([
+				["trend", "Mis partidas", _open_my_games_from.bind("online"), "mint"],
+				["users", "Buscar en Lichess", _open_lichess_page, "sky"]]))
+			body.add_child(_spacer(8.0))
+			body.add_child(_centered(_para(Loc.f("Juegas como «%s».", online_name), F_FOOT, _c("quiet"), font_medium)))
+			body.add_child(_spacer(6.0))
+			body.add_child(_online_link_row([
+				["sliders", "Cambiar mi nombre", _change_online_name, ""],
+				["rules", "Normas de las partidas online", _open_online_rules.bind(""), ""]]))
+			var extra_actions: Array = []
+			if avatar == "foto" and _avatar_photo() != null:
+				extra_actions.append(["check" if online_photo else "eye", Loc.f("Enseñar mi foto al rival: %s", ("sí" if online_photo else "no")), _toggle_online_photo, ""])
+			if not online_blocked.is_empty():
+				extra_actions.append(["block", Loc.f("Jugadores bloqueados: %d", online_blocked.size()), _open_blocked, ""])
+			if not extra_actions.is_empty():
+				body.add_child(_spacer(8.0))
+				body.add_child(_online_link_row(extra_actions))
+		else:
+			body.add_child(_spacer(20.0))
+			body.add_child(_centered(_para(Loc.f("Juegas como «%s». Tu rival verá tu nombre, tu nivel de táctica y tu icono.", online_name), F_SUB, _c("quiet"), font_regular)))
+			body.add_child(_spacer(20.0))
+			body.add_child(_option_button("trend", "mint", "Mis partidas", "Rivales, resultados y estadísticas.", _open_my_games_from.bind("online")))
+			body.add_child(_spacer(16.0))
+			body.add_child(_option_button("users", "sky", "Buscar en Lichess",
+				"Si no hay nadie aquí, juega contra un humano de Lichess (10+0 o 10+5).", _open_lichess_page))
+			_online_settings_actions(body)
+
 		_poll_lobby()
-	body.add_child(_spacer(10.0, true))
+	body.add_child(_spacer(6.0 if compact else 10.0, true))
 	if online_busy:
 		_wait_park_button = _option_button("wait_menu", "sky", "Volver al menú",
 			"Seguimos buscando rival. Te avisaremos cuando entre alguien.", _park_online)
@@ -7773,9 +7789,34 @@ func _open_online() -> void:
 		_sync_online_offer()
 	else:
 		footer.add_child(_button("home", "Volver", _close_online, _c("field"), _c("ink"),
-			{"font_size": F_BODY, "height": 104.0, "icon": 48.0, "font": font_medium}))
+			{"font_size": F_BODY, "height": 86.0 if compact else 104.0, "icon": 40.0 if compact else 48.0, "font": font_medium}))
 	if scroll > 0 and progress_scroll != null:
 		progress_scroll.set_deferred("scroll_vertical", scroll)
+
+
+## Accesos de la sala compacta: una fila de botones que pueden crecer si el idioma necesita dos líneas.
+func _online_link_row(items: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	for item: Array in items:
+		var tint := [_c("field"), _c("ink")] if item[3] == "" else _tint(item[3])
+		var link := _button(item[0], item[1], item[2], tint[0], tint[1], {"font_size": F_FOOT, "height": 82.0, "icon": 36.0, "pad_x": 8.0, "wrap": true})
+		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(link)
+	return row
+
+
+func _online_settings_actions(body: VBoxContainer) -> void:
+	body.add_child(_spacer(16.0))
+	body.add_child(_card_button("Cambiar mi nombre", _change_online_name, _c("field"), _c("ink"), F_SUB, "sliders"))
+	if avatar == "foto" and _avatar_photo() != null:
+		body.add_child(_spacer(10.0))
+		body.add_child(_card_button(Loc.f("Enseñar mi foto al rival: %s", ("sí" if online_photo else "no")), _toggle_online_photo, _c("field"), _c("ink"), F_SUB, "check" if online_photo else "eye"))
+	body.add_child(_spacer(10.0))
+	body.add_child(_card_button("Normas de las partidas online", _open_online_rules.bind(""), _c("field"), _c("ink"), F_SUB, "rules"))
+	if not online_blocked.is_empty():
+		body.add_child(_spacer(10.0))
+		body.add_child(_card_button(Loc.f("Jugadores bloqueados: %d", online_blocked.size()), _open_blocked, _c("field"), _c("ink"), F_SUB, "block"))
 
 
 ## Nombre de un ritmo: «Sin reloj», «5+3», «20 min».
@@ -7846,7 +7887,7 @@ func _alert_label() -> String:
 	return Loc.t("Reintentar")
 
 
-func _alert_tile() -> Button:
+func _alert_tile(compact: bool = false) -> Button:
 	var active := _alerts_enabled()
 	var b := Button.new()
 	b.set_meta("label", "avisame")
@@ -7855,19 +7896,19 @@ func _alert_tile() -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_button(b, ALERT_GREEN, Color.WHITE, 44, F_BODY, font_semibold, _c("shadow"))
 	b.pressed.connect(_open_alerts)
-	var pad := _pad(26, 24, 26, 24)
+	var pad := _pad(18, 12, 18, 12) if compact else _pad(26, 24, 26, 24)
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pad)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 4 if compact else 12)
 	pad.add_child(col)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 14)
-	var bell := _icon("bell", 60.0, Color.WHITE)
+	row.add_theme_constant_override("separation", 8 if compact else 14)
+	var bell := _icon("bell", 48.0 if compact else 60.0, Color.WHITE)
 	row.add_child(bell)
 	if active:
 		var status := _alerts_status()
@@ -7875,25 +7916,25 @@ func _alert_tile() -> Button:
 		var badge := Panel.new()
 		badge.name = "AlertStatus"
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.position = Vector2(30, 30)
-		badge.size = Vector2(40, 40)
+		badge.position = Vector2(23, 23) if compact else Vector2(30, 30)
+		badge.size = Vector2(30, 30) if compact else Vector2(40, 40)
 		var style := StyleBoxFlat.new()
 		style.set_corner_radius_all(20)
 		style.set_border_width_all(3)
 		style.border_color = ALERT_GREEN
 		style.bg_color = Color("#A2FFD3") if status == "ok" else Color("#FFE29A")
 		badge.add_theme_stylebox_override("panel", style)
-		var mark := _icon(symbol, 28.0, Color("#063D30"))
-		mark.position = Vector2(6, 6)
+		var mark := _icon(symbol, 20.0 if compact else 28.0, Color("#063D30"))
+		mark.position = Vector2(5, 5) if compact else Vector2(6, 6)
 		badge.add_child(mark)
 		bell.add_child(badge)
-	var title := _para(_alert_label(), F_HEAD if active else F_TITLE2, Color.WHITE, font_display)
+	var title := _para(_alert_label(), F_FOOT + 4 if compact else (F_HEAD if active else F_TITLE2), Color.WHITE, font_display)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(title)
 	col.add_child(row)
 	var rhythm := Loc.t("Cualquier ritmo") if rival_alert.rhythm == "" else Online.rhythm_label(str(rival_alert.rhythm))
-	col.add_child(_para(rhythm + " · " + Loc.t("Configurar") if active else "Cuando haya un rival disponible", F_SUB, Color.WHITE, font_medium))
+	col.add_child(_para(rhythm + " · " + Loc.t("Configurar") if active else "Cuando haya un rival disponible", F_CAP if compact else F_SUB, Color.WHITE, font_medium))
 	var fit := func() -> void:
 		if is_instance_valid(b) and is_instance_valid(pad):
 			b.custom_minimum_size.y = pad.get_combined_minimum_size().y
@@ -8131,7 +8172,7 @@ func _join_alert(space: String, id: String) -> void:
 	_online_enter(space, id)
 
 
-func _space_tile(r: String, waiting: int) -> Button:
+func _space_tile(r: String, waiting: int, compact: bool = false) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -8140,25 +8181,26 @@ func _space_tile(r: String, waiting: int) -> Button:
 	var live := waiting > 0
 	_style_button(b, mint[0] if live else _c("surface"), _c("ink"), 44, F_BODY, font_semibold, _c("shadow"), mint[1] if live else Color(0, 0, 0, 0))
 	b.pressed.connect(_online_enter.bind(r) if r != "" else _open_online_custom)
-	var pad := _pad(26, 24, 26, 24)
+	var pad := _pad(18, 12, 18, 12) if compact else _pad(26, 24, 26, 24)
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pad)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
+	col.add_theme_constant_override("separation", 0 if compact else 6)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pad.add_child(col)
 	var kind := _rhythm_kind(r) if r != "" else ["Elige minutos y segundos", "sliders"]
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 14)
+	top.add_theme_constant_override("separation", 8 if compact else 14)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_icon(str(kind[1]), 54.0, mint[1] if live else _c("quiet")))
-	var big := _para(_rhythm_name(r) if r != "" else "Otro ritmo", F_TITLE2 if r != "" else F_HEAD, _c("ink"), font_display)
+	top.add_child(_icon(str(kind[1]), 42.0 if compact else 54.0, mint[1] if live else _c("quiet")))
+	var big := _para(_rhythm_name(r) if r != "" else "Otro ritmo", (F_HEAD + 2 if r != "" else F_FOOT + 4) if compact else (F_TITLE2 if r != "" else F_HEAD), _c("ink"), font_display)
 	big.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	top.add_child(big)
 	col.add_child(top)
-	col.add_child(_para(str(kind[0]), F_SUB, _c("quiet"), font_medium))
+	if r != "" or not compact:
+		col.add_child(_para(str(kind[0]), F_CAP if compact else F_SUB, _c("quiet"), font_medium))
 	var state := ""
 	if r == "":
 		state = "Personalizado"
@@ -8170,7 +8212,7 @@ func _space_tile(r: String, waiting: int) -> Button:
 		state = Loc.f("%d esperando · juegas ya", waiting)
 	else:
 		state = "Nadie: esperas tú"
-	col.add_child(_para(state, F_SUB, mint[1] if live else _c("quiet"), font_semibold if live else font_regular))
+	col.add_child(_para(state, F_CAP if compact else F_SUB, mint[1] if live else _c("quiet"), font_semibold if live else font_regular))
 	var fit := func() -> void:
 		if is_instance_valid(b) and is_instance_valid(pad):
 			b.custom_minimum_size = Vector2(0.0, pad.get_combined_minimum_size().y)
@@ -8239,6 +8281,9 @@ func _open_online_rules(space: String, target: String = "") -> void:
 	body.add_child(_spacer(20.0))
 	body.add_child(_centered(_para("Normas de las partidas online", F_TITLE, _c("ink"), font_display)))
 	body.add_child(_spacer(24.0))
+	if online_war or Online.is_war(space):
+		body.add_child(_para(WAR_RULES, F_SUB, _c("quiet"), font_regular))
+		body.add_child(_spacer(18.0))
 	var rules := [
 		["g_buena", "mint", "Respeto", "Juega con deportividad. Los gestos son para animar, no para molestar."],
 		["sliders", "sky", "Tu nombre", "Sin insultos, sin datos personales y sin hacerte pasar por otra persona."],
