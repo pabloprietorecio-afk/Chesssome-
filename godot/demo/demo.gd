@@ -7464,6 +7464,89 @@ func _elo_value(data: Dictionary) -> String:
 	return str(int(data["r"])) + ("?" if bool(data.get("provisional", true)) else "")
 
 
+## Las dos escalas en el perfil propio. Los valores externos se leen, nunca se envían
+## al servidor de A Chess Way ni se usan para calcular su clasificación.
+func _player_rating_card() -> Control:
+	var made := _panel()
+	var rows: VBoxContainer = made[1]
+	rows.name = "PlayerRatings"
+	rows.add_theme_constant_override("separation", 20)
+	_fill_player_ratings(rows)
+	return made[0]
+
+
+func _rating_columns(keys: Array, names: Array, values: Dictionary, prefix: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	for i in keys.size():
+		var column := VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_child(_centered(_para(str(names[i]), F_SUB, _c("quiet"), font_semibold)))
+		var value := _centered(_para(_elo_value(values.get(keys[i], {})), F_TITLE2, _c("ink"), font_display))
+		value.name = prefix + str(keys[i])
+		column.add_child(value)
+		row.add_child(column)
+	return row
+
+
+func _fill_player_ratings(rows: VBoxContainer) -> void:
+	for child in rows.get_children():
+		rows.remove_child(child)
+		child.queue_free()
+	rows.add_child(_centered(_para("ELO · A Chess Way", F_HEAD, _c("ink"), font_display)))
+	var own := _rating_columns(RATING_POOLS, RATING_NAMES, online.rating_profiles, "ACW_")
+	rows.add_child(own)
+	var own_status := _centered(_para("Cargando…" if use_settings else "", F_FOOT, _c("quiet"), font_regular))
+	rows.add_child(own_status)
+	var external: VBoxContainer = null
+	if lichess.connected():
+		rows.add_child(_centered(_para("ELO Lichess", F_HEAD, _c("ink"), font_display)))
+		var account := _centered(_para("@" + lichess.username, F_SUB, _c("quiet"), font_semibold))
+		rows.add_child(account)
+		external = VBoxContainer.new()
+		external.add_theme_constant_override("separation", 12)
+		rows.add_child(external)
+		external.add_child(_rating_columns(["bullet", "blitz", "rapid"], ["Bala", "Blitz", "Rápidas"], {}, "Lichess_"))
+		external.add_child(_rating_columns(["classical", "correspondence", "ultraBullet"], ["Clásicas", "Correspondencia", "Ultrabala"], {}, "Lichess_"))
+		var external_status := _centered(_para("Cargando…", F_FOOT, _c("quiet"), font_regular))
+		external_status.name = "ExternalRatingStatus"
+		external.add_child(external_status)
+		if use_settings and not Edicion.demo():
+			_load_linked_ratings.call_deferred(external)
+	rows.add_child(_centered(_para("? = ELO provisional · Las clasificaciones son independientes.", F_FOOT, _c("quiet"), font_regular)))
+	if use_settings and not Edicion.demo():
+		_load_player_ratings.call_deferred(own, own_status)
+
+
+func _load_player_ratings(row: HBoxContainer, status: Label) -> void:
+	var all_ok := true
+	for key: String in RATING_POOLS:
+		if not is_instance_valid(row) or not row.is_inside_tree() or not row.is_visible_in_tree():
+			return
+		var data := await online.rating_profile(key)
+		if not is_instance_valid(row) or not row.is_inside_tree() or not row.is_visible_in_tree():
+			return
+		(row.find_child("ACW_" + key, true, false) as Label).text = _elo_value(data)
+		all_ok = all_ok and data.has("r")
+	if is_instance_valid(status):
+		status.text = "" if all_ok else Loc.t("ELO no disponible")
+
+
+func _apply_linked_ratings(external: VBoxContainer, data: Dictionary) -> void:
+	for key: String in Lichess.PROFILE_PERFS:
+		(external.find_child("Lichess_" + key, true, false) as Label).text = _elo_value(data.get(key, {}))
+	(external.get_node("ExternalRatingStatus") as Label).text = Loc.t("ELO no disponible") if data.is_empty() else ""
+
+
+func _load_linked_ratings(external: VBoxContainer) -> void:
+	if not is_instance_valid(external) or not external.is_inside_tree() or not external.is_visible_in_tree():
+		return
+	var data := await lichess.profile_ratings()
+	if not is_instance_valid(external) or not external.is_inside_tree() or not external.is_visible_in_tree():
+		return
+	_apply_linked_ratings(external, data)
+
+
 func _online_rating_changed() -> void:
 	if mode == "game" and bool(game.get("ranked", false)) and progress_kind == "" and sheet_kind == "":
 		_refresh(false)
@@ -8536,6 +8619,10 @@ func _lichess_account_changed() -> void:
 	lichess_status = ""
 	if progress_kind == "lichess":
 		_open_lichess_page()
+	elif progress_kind in ["progress", "my_games"] and is_instance_valid(progress):
+		var rows := progress.find_child("PlayerRatings", true, false) as VBoxContainer
+		if rows != null:
+			_fill_player_ratings(rows)
 
 
 func _lichess_auth_completed() -> void:
@@ -9285,6 +9372,8 @@ func _open_my_games() -> void:
 	body.add_child(_centered(_para("Mis partidas", F_LARGE, _c("ink"), font_display)))
 	body.add_child(_spacer(20.0))
 	if not kids:
+		body.add_child(_player_rating_card())
+		body.add_child(_spacer(18.0))
 		body.add_child(_levels_row(log))
 		body.add_child(_spacer(18.0))
 		# Partidas jugadas fuera de la app (Lichess, Chess.com), para analizarlas aquí.
@@ -16947,6 +17036,11 @@ func _open_progress(kind: String = "progress") -> void:
 	if test_skipped:
 		small = Loc.t("Has saltado el test: empiezas desde el principio y el nivel se ajusta al jugar.") + " " + small
 	body.add_child(_centered(_para(small, F_FOOT, _c("quiet"), font_regular)))
+
+	# ELO competitivo separado del nivel táctico.
+	if kind == "progress" and not kids:
+		body.add_child(_spacer(26.0))
+		body.add_child(_player_rating_card())
 
 	# El perfil.
 	body.add_child(_spacer(40.0))

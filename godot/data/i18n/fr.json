@@ -1,4 +1,10 @@
 {
+  "ELO · A Chess Way": "Elo · A Chess Way",
+  "Clásicas": "Classique",
+  "Correspondencia": "Correspondance",
+  "Ultrabala": "UltraBullet",
+  "ELO no disponible": "Elo indisponible",
+  "? = ELO provisional · Las clasificaciones son independientes.": "? = Elo provisoire · Les classements sont indépendants.",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "Bullet et Blitz ont leur propre Elo. Les autres cadences partagent l’Elo général.",
   "ELO Lichess": "Elo Lichess",
   "ELO estimado": "Elo estimé",

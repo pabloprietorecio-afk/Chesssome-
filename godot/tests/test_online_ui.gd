@@ -176,6 +176,32 @@ func _initialize() -> void:
 	demo.use_settings = false
 	root.add_child(demo)
 	await _frames(5)
+	# La cuenta es simulada: se comprueba la presentación sin conectar a Lichess.
+	var saved_lichess := [demo.lichess._token, demo.lichess.username]
+	demo.lichess._token = ""
+	demo.lichess.username = ""
+	demo.online.rating_profiles = {"bullet": {"r": 1401, "provisional": false}, "blitz": {"r": 1552, "provisional": true}, "general": {"r": 1603, "provisional": false}}
+	demo._open_my_games()
+	var ratings: VBoxContainer = demo.progress.find_child("PlayerRatings", true, false)
+	_ok(ratings != null and ratings.find_child("ACW_bullet", true, false).text == "1401" and ratings.find_child("ACW_blitz", true, false).text == "1552?", "perfil: ELO propio por modalidad y provisional")
+	_ok(ratings.find_child("Lichess_bullet", true, false) == null, "perfil: sin ELO externo cuando no hay cuenta vinculada")
+	demo.lichess._token = "test-token"
+	demo.lichess.username = "JugadorPrueba"
+	demo._lichess_account_changed()
+	var external: VBoxContainer = ratings.find_child("ExternalRatingStatus", true, false).get_parent()
+	demo._apply_linked_ratings(external, {"bullet": {"r": 1805, "provisional": true}, "rapid": {"r": 1922, "provisional": false}})
+	_ok(ratings.find_child("Lichess_bullet", true, false).text == "1805?" and ratings.find_child("Lichess_rapid", true, false).text == "1922", "perfil: muestra ELO oficial por ritmo junto al ELO propio")
+	_ok(ratings.find_child("ACW_bullet", true, false).text == "1401" and ratings.find_child("Lichess_blitz", true, false).text == "—", "perfil: el ELO externo no altera el propio ni rellena datos ausentes")
+	demo._apply_linked_ratings(external, {})
+	_ok(ratings.find_child("ExternalRatingStatus", true, false).text == Loc.t("ELO no disponible"), "perfil: comunica fallo de la consulta externa")
+	demo.lichess._token = ""
+	demo.lichess.username = ""
+	demo._lichess_account_changed()
+	_ok(ratings.find_child("Lichess_bullet", true, false) == null, "perfil: al desvincular desaparece el ELO externo")
+	demo.lichess._token = saved_lichess[0]
+	demo.lichess.username = saved_lichess[1]
+	demo.online.rating_profiles.clear()
+	demo._close_progress()
 	_test_alerts(demo)
 	await _test_parked_search()
 	await _test_parked_ui(demo)

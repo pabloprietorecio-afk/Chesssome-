@@ -1,4 +1,10 @@
 {
+  "ELO · A Chess Way": "एलो · A Chess Way",
+  "Clásicas": "क्लासिकल",
+  "Correspondencia": "पत्राचार",
+  "Ultrabala": "अल्ट्राबुलेट",
+  "ELO no disponible": "एलो उपलब्ध नहीं है",
+  "? = ELO provisional · Las clasificaciones son independientes.": "? = अस्थायी एलो · रेटिंग स्वतंत्र हैं।",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "बुलेट और ब्लिट्ज के अपने एलो हैं। अन्य समय नियंत्रण सामान्य एलो साझा करते हैं।",
   "ELO Lichess": "Lichess एलो",
   "ELO estimado": "अनुमानित एलो",

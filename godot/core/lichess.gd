@@ -27,6 +27,7 @@ extends Node
 ## Colores: 0 blancas, 1 negras (como en Chess).
 
 signal account_changed
+signal _profile_request_finished
 signal auth_completed
 signal auth_failed(message: String)
 signal started(color: int)
@@ -76,6 +77,12 @@ var clock := [10, 0]
 var draw_offer := [false, false]
 ## Segundos para reclamar victoria si el rival se fue (−1: no se puede o no se ha ido).
 var claim_secs := -1
+
+var _profile_loading := false
+var _profile_owner := ""
+var _profile_cache := {}
+var _profile_until := 0
+var _profile_retry_at := 0
 
 var _token := ""
 var _expires_at := 0.0
@@ -127,6 +134,68 @@ func _ready() -> void:
 
 func connected() -> bool:
 	return _token != "" and username != ""
+
+
+## Puntuaciones oficiales de ajedrez estándar; no se mezclan ni se inventan categorías.
+const PROFILE_PERFS := ["ultraBullet", "bullet", "blitz", "rapid", "classical", "correspondence"]
+
+
+static func parse_profile_ratings(account: Variant) -> Dictionary:
+	if not account is Dictionary or not account.get("perfs") is Dictionary:
+		return {}
+	var out := {}
+	for key: String in PROFILE_PERFS:
+		var perf: Variant = account["perfs"].get(key)
+		if not perf is Dictionary:
+			continue
+		var value: Variant = perf.get("rating")
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value) <= 0 or float(value) != floor(float(value)):
+			continue
+		out[key] = {"r": int(value), "provisional": perf.get("prov", false) == true}
+	return out
+
+
+## Consulta de solo lectura con el token de la cuenta vinculada. Si se desconecta o cambia
+## mientras la petición está en curso, no se muestran datos de la cuenta anterior.
+func profile_ratings() -> Dictionary:
+	if not connected():
+		return {}
+	var account_token := _token
+	var account_name := username
+	# Una sola consulta de perfil a la vez; una breve caché evita peticiones al navegar.
+	while _profile_loading:
+		await _profile_request_finished
+	if not connected() or _token != account_token or username != account_name:
+		return {}
+	var now := Time.get_ticks_msec()
+	if now < _profile_retry_at:
+		return {}
+	if _profile_owner == account_name and now < _profile_until:
+		return _profile_cache.duplicate(true)
+	_profile_loading = true
+	var result := await _http(HTTPClient.METHOD_GET, HOST + "/api/account", account_token, "", "")
+	var current := connected() and _token == account_token and username == account_name
+	var code := int(result["code"])
+	var ratings := {}
+	if code == 429:
+		_profile_retry_at = Time.get_ticks_msec() + 60000
+	if current and code == 200:
+		var data: Variant = JSON.parse_string(str(result["body"]))
+		if data is Dictionary and str(data.get("username", "")).nocasecmp_to(account_name) == 0:
+			ratings = parse_profile_ratings(data)
+	if current:
+		_profile_owner = account_name
+		_profile_cache = ratings
+		_profile_until = Time.get_ticks_msec() + (5000 if ratings.is_empty() else 20000)
+	_profile_loading = false
+	_profile_request_finished.emit()
+	return ratings.duplicate(true)
+
+
+func _clear_profile_cache() -> void:
+	_profile_owner = ""
+	_profile_cache = {}
+	_profile_until = 0
 
 
 # ---------------------------------------------------------------- funciones puras (con prueba)
@@ -416,6 +485,7 @@ func cancel_auth() -> void:
 
 
 func disconnect_account() -> void:
+	_clear_profile_cache()
 	var old := _token
 	_token = ""
 	username = ""
@@ -497,6 +567,7 @@ func _exchange(code: String) -> void:
 		phase = "idle"
 		auth_failed.emit("Lichess no devolvió el acceso. Inténtalo otra vez.")
 		return
+	_clear_profile_cache()
 	_token = str((j as Dictionary)["access_token"])
 	_expires_at = Time.get_unix_time_from_system() + float((j as Dictionary).get("expires_in", 0))
 	var me := await _http(HTTPClient.METHOD_GET, HOST + "/api/account", _token, "", "")
