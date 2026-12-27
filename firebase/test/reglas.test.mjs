@@ -223,6 +223,7 @@ test('ELO: autorización mutua, turno auténtico, rendición propia y evidencia 
   await assertFails(set(ref(db('c'),path+'/ratedGuest'),true));
   await assertSucceeds(update(ref(db('b'),path),{rival:'b',unidoEn:ts(),ratedGuest:true}));
   await assertSucceeds(set(ref(db('a'),path+'/listo'),ts()));
+  await assertFails(get(ref(db('c'),path)));
   const doc=(await get(ref(db('a'),path))).val();
   const [white,black]=doc.unidoEn%2===0?['a','b']:['b','a'];
   await assertFails(set(ref(db(black),path+'/jugadas/0'),'e2e4'));

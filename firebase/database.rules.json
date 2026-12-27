@@ -37,7 +37,7 @@
     },
     "partidas": {
       "$id": {
-        ".read": "auth != null",
+        ".read": "auth != null && (!(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists()) || data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid)",
         ".write": "auth != null && !newData.exists() && (data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid) && !(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists())",
         "creador": {
           ".write": "auth != null && !data.exists() && newData.val() === auth.uid && !root.child('vetados').child(auth.uid).exists()"

@@ -11,7 +11,8 @@
   informa los ratings reales de ambos jugadores en gameFull, que se muestran aparte.
 - Las jugadas se obtienen directamente de Firebase, no de la petición de la app;
   las nuevas reglas restringen autor y color, evitan borrar evidencia y obligan
-  a que las dos apps sean compatibles al inicio. El Worker reconstruye el tablero
+  a que las dos apps sean compatibles al inicio. Una vez iniciada la partida
+  clasificada, solo sus dos participantes pueden leer su documento. El Worker reconstruye el tablero
   con chess.js. Rendirse solo puede hacerlo el jugador que pierde. Las reclamaciones
   por tiempo o ausencia no cierran por sí solas la partida: el servidor verifica
   el reloj y la actividad y emite el recibo. Una reclamación prematura no suma puntos.
