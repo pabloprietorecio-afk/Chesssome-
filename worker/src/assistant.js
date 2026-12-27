@@ -174,8 +174,11 @@ export async function assist(input, env) {
     return old;
   });
   const base = { model: env.MODEL_ASSISTANT || "claude-haiku-5-5", max_tokens: 1024, system, tools: [...available, REPLY], messages: [{ role: "user", content: user }] };
+  // Presupuesto de tiempo conjunto para los intentos, inferior al timeout de la app (60 s).
+  const deadline = AbortSignal.timeout(45000);
   const call = (body) => paid(env, body, {
     method: "POST",
+    signal: deadline,
     headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": env.ANTHROPIC_API_KEY },
     body: JSON.stringify(body),
   });
@@ -192,6 +195,7 @@ export async function assist(input, env) {
     const r2 = await call({ ...base, max_tokens: 3000 });
     if (r2.ok) { data = await r2.json(); parsed = parseAssist(data, state); }
   }
+  if (!parsed.say && !parsed.actions.length) throw Object.assign(new Error("respuesta vacía del asistente"), { status: 502 });
   return parsed;
 }
 
