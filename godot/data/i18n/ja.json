@@ -6,6 +6,7 @@
   "ELO no disponible": "レーティングを取得できません",
   "? = ELO provisional · Las clasificaciones son independientes.": "? = 暫定レーティング · 各レーティングは独立しています。",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "バレットとブリッツは別々のレーティングです。他の持ち時間は総合レーティングを共有します。",
+  "ELO inicial de Lichess": "Lichessの初期ELO",
   "ELO Lichess": "Lichess レーティング",
   "ELO estimado": "推定レーティング",
   "ELO online": "オンラインレーティング",

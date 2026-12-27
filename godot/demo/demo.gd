@@ -1279,6 +1279,8 @@ func _ready() -> void:
 	online.retry.connect(_online_retry)
 	lichess = Lichess.new()
 	add_child(lichess)
+	online.rating_lichess_token = func() -> String:
+		return lichess.rating_seed_token() if use_settings and not kids and not Edicion.demo() else ""
 	lichess.account_changed.connect(_lichess_account_changed)
 	lichess.auth_completed.connect(_lichess_auth_completed)
 	lichess.auth_failed.connect(_lichess_auth_failed)
@@ -7607,6 +7609,8 @@ func _render_rating(data: Dictionary, loaded: bool = false) -> void:
 			body.add_child(_button("refresh", "Volver a intentar", _open_rating.bind(_rating_tab), _c("field"), _c("ink"), {"font_size": F_SUB, "height": 96.0}))
 	else:
 		body.add_child(_centered(_para("ELO " + _elo_value(data), F_LARGE, _c("ink"), font_display)))
+		if data.get("initialSource") == "lichess" and int(data.get("n", 0)) == 0:
+			body.add_child(_centered(_para("ELO inicial de Lichess", F_SUB, _c("quiet"), font_medium)))
 		body.add_child(_centered(_para(Loc.f("%d partidas clasificadas", int(data.get("n", 0))), F_BODY, _c("quiet"), font_medium)))
 		if bool(data.get("provisional", true)):
 			body.add_child(_centered(_para("ELO provisional hasta 10 partidas", F_SUB, _c("quiet"), font_medium)))
@@ -8616,6 +8620,7 @@ func _lichess_cancel_seek() -> void:
 
 
 func _lichess_account_changed() -> void:
+	online.rating_seed_account_changed()
 	lichess_status = ""
 	if progress_kind == "lichess":
 		_open_lichess_page()
