@@ -1,4 +1,10 @@
 {
+  "ELO · A Chess Way": "Rating · A Chess Way",
+  "Clásicas": "Klasik",
+  "Correspondencia": "Korespondensi",
+  "Ultrabala": "UltraBullet",
+  "ELO no disponible": "Rating tidak tersedia",
+  "? = ELO provisional · Las clasificaciones son independientes.": "? = rating sementara · Rating terpisah.",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "Bullet dan Blitz memiliki rating sendiri. Kontrol waktu lainnya berbagi rating umum.",
   "ELO Lichess": "Rating Elo Lichess",
   "ELO estimado": "Perkiraan rating Elo",

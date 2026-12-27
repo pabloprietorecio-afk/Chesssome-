@@ -1,4 +1,10 @@
 {
+  "ELO · A Chess Way": "Эло · A Chess Way",
+  "Clásicas": "Классика",
+  "Correspondencia": "По переписке",
+  "Ultrabala": "Ультрапуля",
+  "ELO no disponible": "Рейтинг недоступен",
+  "? = ELO provisional · Las clasificaciones son independientes.": "? = предварительный рейтинг · Рейтинги независимы.",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "У пули и блица свой рейтинг. Остальные контроли разделяют общий рейтинг.",
   "ELO Lichess": "Рейтинг Lichess",
   "ELO estimado": "Примерный рейтинг",

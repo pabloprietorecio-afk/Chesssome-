@@ -8,6 +8,20 @@ var fallos := 0
 var hechos := 0
 
 
+class ProfileMock extends Lichess:
+	var response := {"code": 200, "body": '{"username":"Pablo","perfs":{"rapid":{"rating":1700}}}'}
+	var calls := 0
+	var change_account := false
+
+	func _http(_method: HTTPClient.Method, _url: String, _auth: String, _content_type: String, _body: String) -> Dictionary:
+		calls += 1
+		if change_account:
+			username = "Otro"
+			_token = "otro"
+			_clear_profile_cache()
+		return response
+
+
 func _init() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
@@ -75,6 +89,19 @@ func _init() -> void:
 	_ok(Lichess.seek_body(5, 3, false).contains("time=10&increment=3"), "seek por debajo de rápidas se corrige a 10")
 	_ok(Lichess.seek_body(10, 5, false).begins_with("rated=false"), "seek amistoso 10+5")
 
+	# Perfil externo: solamente puntuaciones oficiales, por modalidad, sin sustituir ausencias.
+	var official := Lichess.parse_profile_ratings({"perfs": {
+		"bullet": {"rating": 1542, "prov": true}, "blitz": {"rating": 1690},
+		"rapid": {"rating": 1811, "prov": false}, "classical": {"rating": 1900},
+		"correspondence": {"rating": 2001}, "ultraBullet": {"rating": 1324},
+		"puzzle": {"rating": 2222}, "atomic": {"rating": 2100}}})
+	_ok(official.size() == 6 and official.bullet == {"r": 1542, "provisional": true}, "perfil Lichess: seis ritmos, conserva el provisional")
+	_ok(official.blitz.r == 1690 and official.rapid.r == 1811 and not official.rapid.provisional, "perfil Lichess: no mezcla modalidades")
+	_ok(not official.has("puzzle") and not official.has("atomic"), "perfil Lichess: no mezcla táctica ni variantes")
+	_ok(Lichess.parse_profile_ratings({"perfs": {"bullet": {"rating": 0}, "rapid": {"rating": "1500"}, "blitz": {"rating": 1500.5}}}).is_empty(), "perfil Lichess: rechaza puntuaciones inválidas")
+	_ok(Lichess.parse_profile_ratings({"perfs": {"rapid": {"rating": 1450}}}).size() == 1, "perfil Lichess: no inventa los ritmos ausentes")
+	_ok(Lichess.parse_profile_ratings(null).is_empty() and Lichess.parse_profile_ratings({"perfs": []}).is_empty(), "perfil Lichess: respuesta ausente o inválida")
+
 	# gameFull: yo con negras, rival con su rating, reloj 10+5.
 	var full := {
 		"type": "gameFull", "id": "g1", "rated": true, "speed": "rapid",
@@ -115,6 +142,24 @@ func _init() -> void:
 		"reloj parado al terminar")
 	_ok(Lichess.clock_left([5000.0, 600000.0], 2, 0, 9000, false) == [0.0, 600000.0],
 		"reloj a cero sin bajar de cero")
+
+	var client := ProfileMock.new()
+	_ok((await client.profile_ratings()).is_empty() and client.calls == 0, "perfil: no consulta sin cuenta vinculada")
+	client.username = "Pablo"
+	client._token = "prueba"
+	_ok((await client.profile_ratings()).rapid.r == 1700 and client.calls == 1, "perfil: lee puntuación de la cuenta autenticada")
+	_ok((await client.profile_ratings()).rapid.r == 1700 and client.calls == 1, "perfil: evita peticiones repetidas al navegar")
+	client._clear_profile_cache()
+	client.change_account = true
+	_ok((await client.profile_ratings()).is_empty(), "perfil: descarta respuesta si cambia la cuenta durante la consulta")
+	client.change_account = false
+	client.username = "Pablo"
+	client._token = "prueba"
+	client.response = {"code": 429, "body": ""}
+	_ok((await client.profile_ratings()).is_empty(), "perfil: tolera límite de consultas")
+	var count := client.calls
+	_ok((await client.profile_ratings()).is_empty() and client.calls == count, "perfil: respeta pausa de un minuto tras 429")
+	client.free()
 
 	print("test_lichess: %d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
