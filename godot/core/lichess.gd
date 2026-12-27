@@ -65,6 +65,9 @@ var phase := "idle"
 var username := ""
 var rival_name := ""
 var rival_rating := 0
+var my_rating := 0
+var rival_provisional := false
+var my_provisional := false
 var game_id := ""
 var my_color := -1
 var rated := true
@@ -242,6 +245,9 @@ static func parse_state(ev: Dictionary, me: String) -> Dictionary:
 		"my_color": -1,
 		"rival": "",
 		"rival_rating": 0,
+		"my_rating": 0,
+		"rival_provisional": false,
+		"my_provisional": false,
 		"clock": [],
 		"rated": bool(ev.get("rated", false)),
 	}
@@ -252,10 +258,16 @@ static func parse_state(ev: Dictionary, me: String) -> Dictionary:
 			out["my_color"] = 0
 			out["rival"] = str(black.get("name", ""))
 			out["rival_rating"] = int(black.get("rating", 0))
+			out["my_rating"] = int(white.get("rating", 0))
+			out["rival_provisional"] = bool(black.get("provisional", false))
+			out["my_provisional"] = bool(white.get("provisional", false))
 		elif str(black.get("id", "")).to_lower() == me.to_lower():
 			out["my_color"] = 1
 			out["rival"] = str(white.get("name", ""))
 			out["rival_rating"] = int(white.get("rating", 0))
+			out["my_rating"] = int(black.get("rating", 0))
+			out["rival_provisional"] = bool(white.get("provisional", false))
+			out["my_provisional"] = bool(black.get("provisional", false))
 		var clk: Dictionary = ev.get("clock", {})
 		if not clk.is_empty():
 			out["clock"] = [int(round(float(clk.get("initial", 600000)) / 60000.0)),
@@ -629,6 +641,9 @@ func _on_game(ev: Dictionary) -> void:
 			my_color = int(st["my_color"])
 		rival_name = str(st["rival"])
 		rival_rating = int(st["rival_rating"])
+		my_rating = int(st["my_rating"])
+		rival_provisional = bool(st["rival_provisional"])
+		my_provisional = bool(st["my_provisional"])
 		if not (st["clock"] as Array).is_empty():
 			clock = st["clock"]
 		rated = bool(st["rated"])

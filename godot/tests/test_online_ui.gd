@@ -397,6 +397,15 @@ func _initialize() -> void:
 			labels.append(str(b.get_meta("label")))
 	_ok(labels.has("5+3") and labels.has("7+2") and labels.has("0+0") and labels.has("otro"), "los espacios en la lista (%s)" % str(labels))
 	_ok(demo._rhythm_kind("5+3")[0] == "Blitz" and demo._rhythm_kind("10+5")[0] == "Rápida" and demo._rhythm_kind("30+0")[0] == "Clásica", "tipo de partida por su duración")
+	_ok(demo.progress.find_child("EloOverview", true, false) != null, "ELO destacado en el acceso online")
+	demo._render_rating({"r": 1658, "n": 10, "provisional": false, "rank": 4, "history": [{"at": 1, "r": 1500}, {"at": 2, "r": 1658}], "top": [{"name": "Pablo", "r": 1658, "rank": 4}]}, true)
+	await _frames(2)
+	_ok(_has_text(demo.progress, "1658") and _has_text(demo.progress, "Pablo"), "clasificación con datos de servidor")
+	demo.game = {"online": true, "ranked": true, "rating_id": "test-ranked"}
+	demo.online.rating_receipts["test-ranked"] = {"state": "rated", "before": 1658, "after": 1676}
+	var score: Control = demo._game_score_row()
+	_ok(score.find_child("RatingDelta", true, false) != null and _has_text(score, "+18"), "tarjeta ELO aplica el recibo del servidor")
+	score.free()
 	demo._close_online()
 	await _frames(2)
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])

@@ -114,6 +114,12 @@ static func game_rating(log: Dictionary, levels: Array = []) -> Dictionary:
 	return {"r": float(rating["r"]), "rd": float(rating["rd"]), "n": n, "provisional": n < RATED_MIN}
 
 
+## Estimación local de fuerza contra Stockfish: no mezcla el Elo competitivo ni los resultados online.
+static func computer_rating(log: Dictionary, levels: Array = []) -> Dictionary:
+	var games: Array = log.get("partidas", [])
+	return game_rating({"partidas": games.filter(func(g: Dictionary) -> bool: return str(g.get("rival_id", "")).begins_with("bot:"))}, levels)
+
+
 ## Cómo terminó una partida, para filtrar: mate, tiempo, abandono, rendicion, tablas u otros. Sale del texto
 ## guardado (vale también para las partidas antiguas).
 static func reason(g: Dictionary) -> String:

@@ -74,3 +74,18 @@ class_name = "Cuentas"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Cuentas"]
+
+[[durable_objects.bindings]]
+name = "ONLINE_RATINGS"
+class_name = "OnlineRatings"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["OnlineRatings"]
+
+[[ratelimits]]
+name = "RATING_IP"
+namespace_id = "4474"
+[ratelimits.simple]
+limit = 40
+period = 60

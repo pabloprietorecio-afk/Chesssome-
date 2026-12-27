@@ -34,6 +34,7 @@ signal rival_profile(profile: Dictionary)
 ## Un gesto del chat (mine: si lo mandé yo).
 signal gesture(mine: bool, kind: String)
 signal _auth_done
+signal rating_changed
 
 const API_KEY := "AIzaSyDCBUYJqrn1Q6AKB9rA5eSBzIUw3dpTWe4"
 const DB_HOST := "a-chess-way-default-rtdb.europe-west1.firebasedatabase.app"
@@ -89,6 +90,18 @@ var my_profile := {"nivel": -1}
 ## Nivel de juego propio ({r, rd, n}; vacío si no hay). Va aparte del perfil: si las reglas de Firebase todavía no
 ## lo admiten, falla solo esa escritura y el perfil (nombre, nivel, icono) llega igual.
 var my_game_rating := {}
+const RATING_URL := "https://achessway-profesor.pablo-prieto-recio.workers.dev/rating"
+const RATING_PATH := "user://chessome_rating_pending.json"
+var rating_opt_in := true
+var rating_enabled := false
+var ranked := false
+var rating_pair := {}
+var rating_profiles := {}
+var rating_receipts := {}
+var _rating_pending := {}
+var _rating_busy := false
+var _rating_tick := 0.0
+
 var rival := {}
 ## Identificador anónimo del rival (el mismo en cada partida desde su móvil): sirve para reconocerlo después.
 var rival_uid := ""
@@ -165,6 +178,10 @@ func _ready() -> void:
 	_rng.randomize()
 	if Engine.has_singleton("EsperaOnline"):
 		_bg = Engine.get_singleton("EsperaOnline")
+	if FileAccess.file_exists(RATING_PATH):
+		var pending: Variant = JSON.parse_string(FileAccess.get_file_as_string(RATING_PATH))
+		if pending is Dictionary:
+			_rating_pending = pending
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) == OK:
 		_refresh_token = str(cfg.get_value("sesion", "refresco", ""))
@@ -553,6 +570,83 @@ func request(method: HTTPClient.Method, path: String, body: Variant = null, quer
 	return {"status": int(r["code"]), "json": parsed, "now": now, "sent": sent, "recv": recv}
 
 
+## Tres bolsas: Bala (<3 min), Blitz (<8 min), General (el resto, incluido sin reloj).
+static func rating_pool(space: String) -> String:
+	if is_war(space) or not rhythm_ok(space):
+		return ""
+	var p := rhythm_parts(space)
+	var seconds := int(p[0]) * 60 + int(p[1]) * 40
+	return "general" if seconds == 0 or seconds >= 480 else ("bullet" if seconds < 180 else "blitz")
+
+
+func _rating_request(body: Dictionary) -> Dictionary:
+	if not await _ensure_session():
+		return {}
+	body["token"] = _id_token
+	var r := await _http(HTTPClient.METHOD_POST, RATING_URL, PackedStringArray(["Content-Type: application/json"]), JSON.stringify(body))
+	var data: Variant = JSON.parse_string(str(r["body"])) if int(r["code"]) == 200 else null
+	return data if data is Dictionary else {}
+
+
+func rating_profile(pool: String) -> Dictionary:
+	var data := await _rating_request({"op": "profile", "pool": pool})
+	if data.has("r") and data.has("n"):
+		rating_profiles[pool] = data
+	return data
+
+
+func _rating_save() -> void:
+	var f := FileAccess.open(RATING_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(_rating_pending))
+
+
+func _rating_track(id: String, resign: int = -1) -> void:
+	if id == "":
+		return
+	var item: Dictionary = _rating_pending.get(id, {})
+	if resign >= 0:
+		item["resign"] = resign
+	_rating_pending[id] = item
+	_rating_save()
+
+
+func _rating_players(id: String) -> void:
+	var data := await _rating_request({"op": "players", "id": id})
+	if game_id == id and ranked and data.get("state") == "rated":
+		rating_pair = data
+		rating_changed.emit()
+
+
+## Persiste las partidas pendientes antes de intentar liquidarlas; volver a abrir la app o reintentar
+## nunca vuelve a sumar el resultado. Una rendición pendiente se envía al recuperar conexión.
+func _rating_flush() -> void:
+	if _rating_busy:
+		return
+	_rating_busy = true
+	for key: Variant in _rating_pending.keys():
+		var id := str(key)
+		var item: Dictionary = _rating_pending[id]
+		if id == game_id and phase == "playing" and not item.has("claim") and (not (_sse_tree is Dictionary) or not _sse_tree.has("claims")):
+			continue
+		if item.has("resign") and await _ensure_session():
+			await request(HTTPClient.METHOD_PUT, "partidas/%s/fin" % id, {"tipo": "rendicion", "pierde": int(item["resign"]), "de": uid, "t": {".sv": "timestamp"}})
+		var data := await _rating_request({"op": "settle", "id": id})
+		var state := str(data.get("state", ""))
+		if state in ["rated", "unrated", "invalid"]:
+			rating_receipts[id] = data
+			_rating_pending.erase(id)
+			_rating_save()
+			if state == "rated":
+				rating_profiles.erase(str(data.get("pool", "")))
+			if game_id == id and phase == "playing":
+				var reason := str(data.get("reason", ""))
+				if reason.begins_with("time:") or reason.begins_with("abandon:"):
+					_end_with(int(reason.get_slice(":", 1)), "tiempo" if reason.begins_with("time:") else "ausencia")
+			rating_changed.emit()
+	_rating_busy = false
+
+
 # ---------------------------------------------------------------- emparejamiento
 
 ## Partidas en espera de cada espacio: {ok, status, spaces: {ritmo: [ids]}} (ver spaces_of).
@@ -596,6 +690,12 @@ func _search(space: String, target: String = "") -> void:
 	if not session:
 		_fail("No se pudo conectar. Revisa tu conexión a Internet.")
 		return
+	rating_enabled = false
+	if rating_opt_in and rating_pool(rhythm) != "":
+		var available := await rating_profile(rating_pool(rhythm))
+		if gen != _gen:
+			return
+		rating_enabled = available.has("r")
 	var c := await _candidates("")
 	if gen != _gen:
 		return
@@ -619,6 +719,8 @@ func _search(space: String, target: String = "") -> void:
 
 func _reset() -> void:
 	_gen += 1
+	ranked = false
+	rating_pair = {}
 	rival = {}
 	rival_uid = ""
 	_rival_json = ""
@@ -672,12 +774,15 @@ func _candidates(before: String) -> Dictionary:
 func _try_join(id: String) -> bool:
 	var gen := _gen
 	var mine := game_id
-	var reply := await request(HTTPClient.METHOD_GET, "partidas/" + id + "/confirmacion")
+	var reply := await request(HTTPClient.METHOD_GET, "partidas/" + id)
 	if gen != _gen or (phase == "waiting" and _ready_offered):
 		return false
 	var fields := {"rival": uid, "unidoEn": {".sv": "timestamp"}}
-	if int(reply["status"]) == 200 and reply["json"] == true:
-		fields["confirmarRival"] = true
+	if int(reply["status"]) == 200 and reply["json"] is Dictionary:
+		if reply["json"].get("confirmacion") == true:
+			fields["confirmarRival"] = true
+		if rating_enabled and reply["json"].get("ratedHost") == true:
+			fields["ratedGuest"] = true
 	var r := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, fields)
 	if int(r["status"]) != 200:
 		return false
@@ -737,7 +842,13 @@ func _announce_wait(id: String, gen: int) -> void:
 func _open() -> void:
 	var gen := _gen
 	var id := new_game_id(int(_server_now() / 1000.0), _rng)
-	var a := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"creador": uid, "ritmo": rhythm, "confirmacion": true})
+	var fields := {"creador": uid, "ritmo": rhythm, "confirmacion": true}
+	if rating_enabled:
+		fields["ratedHost"] = true
+	var a := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, fields)
+	if gen == _gen and fields.has("ratedHost") and int(a["status"]) in [401, 403]:
+		fields.erase("ratedHost")
+		a = await request(HTTPClient.METHOD_PATCH, "partidas/" + id, fields)
 	# Durante el despliegue, las reglas anteriores solo permiten la sala clásica.
 	if gen == _gen and int(a["status"]) in [401, 403]:
 		a = await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"creador": uid, "ritmo": rhythm})
@@ -772,6 +883,11 @@ func _open() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _rating_pending.is_empty():
+		_rating_tick += delta
+		if _rating_tick >= (5.0 if ranked and phase in ["playing", "ended"] else 60.0) and not _rating_busy:
+			_rating_tick = 0.0
+			_rating_flush()
 	if _bg != null and (phase == "waiting") != _bg_on:
 		_bg_on = phase == "waiting"
 		if _bg_on:
@@ -935,6 +1051,10 @@ func _on_tree() -> void:
 		return
 	if phase == "searching" or phase == "waiting" or phase == "joining":
 		phase = "playing"
+		ranked = bool(doc.get("ratedHost", false)) and bool(doc.get("ratedGuest", false))
+		if ranked:
+			_rating_track(game_id)
+			_rating_players(game_id)
 		parked = false
 		_ready_offered = false
 		_applied = 0
@@ -942,6 +1062,8 @@ func _on_tree() -> void:
 	if phase != "playing":
 		return
 	_check_fin(doc)
+	if ranked and doc.has("claims"):
+		_rating_tick = 5.0
 	if phase != "playing":
 		return
 	var moves := moves_of(doc)
@@ -1043,6 +1165,8 @@ func _check_fin(doc: Variant) -> void:
 			_end_on_time(loser)
 		"abandono":
 			_end_with(loser, "ausencia")
+		"rendicion":
+			_end_with(loser, "rendicion")
 
 
 func _end_on_time(loser: int) -> void:
@@ -1055,6 +1179,9 @@ func _end_with(loser: int, reason: String) -> void:
 	_ended_sent = true
 	phase = "ended"
 	ended.emit(reason, 1 - loser)
+	if ranked:
+		_rating_flush()
+		return
 	if not is_inside_tree():
 		return
 	var id := game_id
@@ -1147,8 +1274,26 @@ func claim_abandon(loser: int, force: bool = false) -> void:
 		var st := untimed_abandon()
 		if st.is_empty() or not bool(st["claimable"]) or int(st["side"]) != loser:
 			return
-	await request(HTTPClient.METHOD_PUT, "partidas/%s/fin" % game_id, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
-	_end_with(loser, "ausencia")
+	if ranked:
+		var elapsed := _server_now() - float(_clock.get("since", 0))
+		if base_ms <= 0.0:
+			var st := untimed_abandon()
+			if not bool(st.get("claimable", false)) or int(st.get("side", -1)) != loser:
+				return
+		else:
+			if int(_clock.get("side", -1)) != loser or elapsed < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
+				return
+			var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
+			if seen is Dictionary and _server_now() - float(seen.get(rival_uid, 0)) < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
+				return
+	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id
+	await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+	if ranked:
+		if _rating_pending.has(game_id):
+			_rating_pending[game_id]["claim"] = true
+		_rating_flush()
+	else:
+		_end_with(loser, "ausencia")
 
 
 ## Reloj ahora mismo (ms): {left: [blancas, negras], side: a quién le corre}. Si mi pulsación va de camino, mi reloj
@@ -1316,8 +1461,14 @@ func press() -> bool:
 func claim_time(loser: int) -> void:
 	if phase != "playing" or base_ms <= 0.0:
 		return
-	await request(HTTPClient.METHOD_PUT, "partidas/%s/fin" % game_id, {"tipo": "tiempo", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
-	_end_on_time(loser)
+	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id
+	await request(HTTPClient.METHOD_PUT, path, {"tipo": "tiempo", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+	if ranked:
+		if _rating_pending.has(game_id):
+			_rating_pending[game_id]["claim"] = true
+		_rating_flush()
+	else:
+		_end_on_time(loser)
 
 
 ## Denuncia a un jugador (motivo de REPORT_REASONS). Devuelve true si se envió.
@@ -1333,6 +1484,9 @@ func finish() -> void:
 	if phase != "playing":
 		return
 	phase = "ended"
+	if ranked:
+		_rating_flush()
+		return
 	var id := game_id
 	var gen := _gen
 	await get_tree().create_timer(CLEANUP).timeout
@@ -1350,10 +1504,16 @@ func leave() -> void:
 	var id := game_id
 	var role := _role
 	var was := phase
+	var was_ranked := ranked
+	if was_ranked and was == "playing":
+		_rating_track(id, my_color)
 	_gen += 1
 	_stop_stream()
 	phase = "idle"
 	game_id = ""
+	if was_ranked and was in ["playing", "ended"]:
+		_rating_flush()
+		return
 	if id != "" and (was in ["waiting", "joining", "playing", "ended"]):
 		if role == "creador":
 			await request(HTTPClient.METHOD_DELETE, "espera/" + id)

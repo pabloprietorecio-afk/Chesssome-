@@ -79,7 +79,7 @@ func _init() -> void:
 	var full := {
 		"type": "gameFull", "id": "g1", "rated": true, "speed": "rapid",
 		"clock": {"initial": 600000, "increment": 5000},
-		"white": {"id": "rivalx", "name": "RivalX", "rating": 1712},
+		"white": {"id": "rivalx", "name": "RivalX", "rating": 1712, "provisional": true},
 		"black": {"id": "pablo", "name": "Pablo", "rating": 1600},
 		"state": {"type": "gameState", "moves": "e2e4", "wtime": 598000, "btime": 600000,
 			"winc": 5000, "binc": 5000, "status": "started"},
@@ -87,6 +87,9 @@ func _init() -> void:
 	var st := Lichess.parse_state(full, "Pablo")
 	_ok(int(st["my_color"]) == 1 and str(st["rival"]) == "RivalX" and int(st["rival_rating"]) == 1712,
 		"gameFull: mi color y el rival")
+	_ok(int(st["my_rating"]) == 1600 and bool(st["rival_provisional"]) and not bool(st["my_provisional"]), "gameFull: ambos ratings y provisional")
+	var white_view := Lichess.parse_state(full, "RivalX")
+	_ok(int(white_view["my_rating"]) == 1712 and int(white_view["rival_rating"]) == 1600, "gameFull: ambos ratings jugando con blancas")
 	_ok(st["clock"] == [10, 5] and bool(st["rated"]), "gameFull: reloj y con puntos")
 	_ok(st["moves"] == ["e2e4"] and st["left"] == [598000.0, 600000.0], "gameFull: jugadas y relojes")
 	_ok(not Lichess.is_over(str(st["status"])), "partida en curso")

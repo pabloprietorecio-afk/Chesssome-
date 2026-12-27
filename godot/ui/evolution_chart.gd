@@ -4,6 +4,7 @@ extends Control
 ## Assessment.LEVEL_FLOORS), relleno suave bajo la línea y los valores de inicio y de ahora.
 
 var values: Array = []
+var competitive := false
 var font: Font
 var small_font: Font
 var ink := Color("1b2540")
@@ -34,7 +35,7 @@ func _draw() -> void:
 	var to_y := func(v: float) -> float:
 		return top + h * (1.0 - (v - lo) / (hi - lo))
 	# Bandas de nivel, alternas, con su nombre a la derecha.
-	var floors: Array = Assessment.LEVEL_FLOORS
+	var floors: Array = [] if competitive else Assessment.LEVEL_FLOORS
 	for i in floors.size():
 		var a := float(floors[i])
 		var b := float(floors[i + 1]) if i + 1 < floors.size() else 99999.0
@@ -66,7 +67,7 @@ func _draw() -> void:
 	draw_circle(pts[n - 1], 6.0, Color.WHITE)
 	# Al pie: de dónde vienes y dónde estás.
 	if small_font != null:
-		draw_string(small_font, Vector2(left, size.y - 12.0), Loc.f("Problema 1 · %d", roundi(float(values[0]))), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, quiet)
+		draw_string(small_font, Vector2(left, size.y - 12.0), Loc.f("Partida 1 · %d" if competitive else "Problema 1 · %d", roundi(float(values[0]))), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, quiet)
 		var now := Loc.f("Ahora · %d", roundi(float(values[n - 1])))
 		var tw := small_font.get_string_size(now, HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x
 		draw_string(small_font, Vector2(left + w - tw, size.y - 12.0), now, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, ink)

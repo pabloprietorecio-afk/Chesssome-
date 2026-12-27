@@ -38,7 +38,7 @@
     "partidas": {
       "$id": {
         ".read": "auth != null",
-        ".write": "auth != null && !newData.exists() && (data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid)",
+        ".write": "auth != null && !newData.exists() && (data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid) && !(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists())",
         "creador": {
           ".write": "auth != null && !data.exists() && newData.val() === auth.uid && !root.child('vetados').child(auth.uid).exists()"
         },
@@ -70,13 +70,13 @@
         },
         "jugadas": {
           "$n": {
-            ".write": "auth != null && !data.exists() && (root.child('partidas').child($id).child('listo').exists() || (root.child('partidas').child($id).child('unidoEn').exists() && !root.child('partidas').child($id).child('ritmo').exists())) && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".write": "auth != null && !data.exists() && (root.child('partidas').child($id).child('listo').exists() || (root.child('partidas').child($id).child('unidoEn').exists() && !root.child('partidas').child($id).child('ritmo').exists())) && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || ((($n.matches(/^(0|[1-9][0-9]*[02468]|[2468])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || ($n.matches(/^([13579]|[1-9][0-9]*[13579])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && $n.matches(/^(0|[1-9][0-9]{0,2})$/)))",
             ".validate": "newData.isString() && newData.val().length <= 8"
           }
         },
         "pulsos": {
           "$n": {
-            ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && newData.parent().parent().child('jugadas').child($n).exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && newData.parent().parent().child('jugadas').child($n).exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || ((($n.matches(/^(0|[1-9][0-9]*[02468]|[2468])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || ($n.matches(/^([13579]|[1-9][0-9]*[13579])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && $n.matches(/^(0|[1-9][0-9]{0,2})$/)))",
             ".validate": "newData.val() === now"
           }
         },
@@ -87,10 +87,10 @@
           }
         },
         "fin": {
-          ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('listo').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
-          ".validate": "newData.hasChildren(['tipo', 'pierde', 'de', 't'])",
+          ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('listo').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() === 'rendicion')",
+          ".validate": "newData.hasChildren(['tipo', 'pierde', 'de', 't']) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() !== 'rendicion' || (newData.child('pierde').val() === 0 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || (newData.child('pierde').val() === 1 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() !== 'abandono' || (newData.child('pierde').val() === 0 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || (newData.child('pierde').val() === 1 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)))",
           "tipo": {
-            ".validate": "newData.val() === 'tiempo' || newData.val() === 'abandono'"
+            ".validate": "newData.val() === 'tiempo' || newData.val() === 'abandono' || ((root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) && newData.val() === 'rendicion')"
           },
           "pierde": {
             ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)"
@@ -150,6 +150,33 @@
             },
             "g": {
               ".validate": "newData.isString() && newData.val().matches(/^(saludo|aplauso|genial|arriba|abajo|buena|tiempo|pregunta)$/)"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "$otro": {
+              ".validate": false
+            }
+          }
+        },
+        "ratedHost": {
+          ".write": "auth != null && !data.exists() && !data.parent().child('creador').exists() && newData.parent().child('creador').val() === auth.uid && newData.val() === true && newData.parent().child('ritmo').isString() && !newData.parent().child('ritmo').val().matches(/^w.*/) "
+        },
+        "ratedGuest": {
+          ".write": "auth != null && !data.exists() && data.parent().child('ratedHost').val() === true && !data.parent().child('rival').exists() && newData.parent().child('rival').val() === auth.uid && newData.parent().child('unidoEn').val() === now && newData.val() === true"
+        },
+        "claims": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && newData.exists()",
+            ".validate": "newData.hasChildren(['tipo','pierde','de','t'])",
+            "tipo": {
+              ".validate": "newData.val() === 'tiempo' || newData.val() === 'abandono'"
+            },
+            "pierde": {
+              ".validate": "newData.isNumber() && (newData.val() === 0 || newData.val() === 1)"
+            },
+            "de": {
+              ".validate": "newData.val() === auth.uid"
             },
             "t": {
               ".validate": "newData.val() === now"
