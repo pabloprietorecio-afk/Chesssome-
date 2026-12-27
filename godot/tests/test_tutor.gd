@@ -314,8 +314,78 @@ func _initialize() -> void:
 	demo.detail_line = []
 	demo.detail_line_ply = -1
 	_ok(demo._ask_shown().get("start") == after_variant.fen(), "detalle sin variante: posición exacta del tablero")
+	# El caso de Pablo: una respuesta desde «Jugada a jugada», no desde la partida en directo.
+	var old_detail: Array = demo.detail.duplicate(true)
+	var old_detail_at: int = demo.detail_at
+	var old_review: Array = demo.review.duplicate(true)
+	var old_review_at: int = demo.review_at
+	var old_history: Array = demo.game_history.duplicate()
+	demo.detail = [{"fen": GIFT, "uci": "g1e2", "san": "Ce2", "n": 12, "verdict": "blunder", "mine": true, "paras": [], "arrows": []}]
+	demo.detail_at = 0
+	demo.view.set_fen(GIFT_AFTER)
+	demo.view.interactive = false
+	demo.ask_mode = "tutor"
+	demo.ask_state = "wait"
+	demo._on_tutor_answer(demo.run_id, demo._ask_gen, {"answer": "Mira el ataque.", "show": {"steps": [{"uci": "c7e5", "fen": GIFT_AFTER}, {"uci": "d1d2", "fen": after_variant.fen()}]}})
+	await _frames(3)
+	var show_detail := _button_with(demo.confirm_node, "Enséñamelo en el tablero")
+	_ok(show_detail != null and not show_detail.disabled, "en el análisis jugada a jugada, el botón de demostración está activo")
+	if show_detail != null and not show_detail.disabled:
+		show_detail.pressed.emit()
+	await _frames(3)
+	_ok(demo.lesson_open and demo.lesson_line == "answer" and demo.view.board.chess.fen() == after_variant.fen(), "al pulsar, la primera jugada se ejecuta en el tablero")
+	demo._lesson_next()
+	await _frames(3)
+	var second := after_variant.after(after_variant.find_uci("d1d2"))
+	_ok(demo.lesson_step == 1 and demo.view.board.chess.fen() == second.fen(), "se puede recorrer la segunda jugada de la explicación")
+	demo._lesson_next()
+	await _frames(3)
+	_ok(not demo.lesson_open and demo.game_state == "detail" and demo.detail_at == 0 and demo.view.board.chess.fen() == GIFT_AFTER and not demo.view.interactive and demo.game_history == old_history, "al terminar, vuelve a la posición del análisis sin modificar la partida")
+	# Si se estaba recorriendo una variante del análisis, se vuelve al mismo paso.
+	demo.detail_line_fen = GIFT_AFTER
+	demo.detail_line = ["c7e5"]
+	demo.detail_line_san = ["Dxe5"]
+	demo.detail_line_ply = 0
+	demo.view.set_fen(after_variant.fen())
+	demo.ask_state = "wait"
+	demo._on_tutor_answer(demo.run_id, demo._ask_gen, {"answer": "Ahora Dd2.", "show": {"steps": [{"uci": "d1d2", "fen": after_variant.fen()}]}})
+	await _frames(2)
+	var show_variant := _button_with(demo.confirm_node, "Enséñamelo en el tablero")
+	if show_variant != null and not show_variant.disabled:
+		show_variant.pressed.emit()
+	await _frames(2)
+	_ok(demo.lesson_open and demo.view.board.chess.fen() == second.fen(), "la demostración también abre desde una variante")
+	demo._close_lesson()
+	await _frames(2)
+	_ok(not demo.lesson_open and demo.detail_line == ["c7e5"] and demo.detail_line_ply == 0 and demo.view.board.chess.fen() == after_variant.fen(), "Cerrar recupera exactamente el paso de la variante")
+	demo.detail_line = []
+	demo.detail_line_san = []
+	demo.detail_line_ply = -1
+	# El análisis resumido usa el mismo botón y conserva la posición y el índice.
+	demo.game_state = "review"
+	demo.review = [{"kind": "hang", "fen": GIFT_AFTER, "ply": 0, "arrows": [], "text": "Ejemplo"}]
+	demo.review_at = 0
+	demo.view.set_fen(GIFT_AFTER)
+	demo.ask_state = "wait"
+	demo._on_tutor_answer(demo.run_id, demo._ask_gen, {"answer": "La dama captura.", "show": {"steps": [{"uci": "c7e5", "fen": GIFT_AFTER}]}})
+	await _frames(2)
+	var show_review := _button_with(demo.confirm_node, "Enséñamelo en el tablero")
+	if show_review != null and not show_review.disabled:
+		show_review.pressed.emit()
+	await _frames(2)
+	_ok(demo.lesson_open and demo.view.board.chess.fen() == after_variant.fen(), "también funciona desde el resumen del análisis")
+	demo._close_lesson()
+	await _frames(2)
+	_ok(not demo.lesson_open and demo.game_state == "review" and demo.review_at == 0 and demo.view.board.chess.fen() == GIFT_AFTER and not demo.view.interactive, "el resumen recupera la posición y el momento")
+	demo.detail = old_detail
+	demo.detail_at = old_detail_at
+	demo.review = old_review
+	demo.review_at = old_review_at
 	demo.game_state = saved_state
 	demo.view.set_fen(saved_fen)
+	demo.view.interactive = saved_state == "play"
+	demo._close_confirm()
+	demo._refresh()
 
 	# 5a. Dictado con Whisper (servidor simulado): lo grabado se transcribe y se corrige «al fin» → «alfil».
 	var heard_text := [""]
