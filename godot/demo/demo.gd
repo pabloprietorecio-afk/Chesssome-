@@ -4104,6 +4104,10 @@ func _build_sheet() -> void:
 	if use_settings:
 		var home_tint := _tint("peach")
 		box.add_child(_button("home", "Inicio", _open_home, home_tint[0], home_tint[1], {"font_size": F_SUB, "height": 112.0, "icon": 56.0}))
+	if _premium_home_visible():
+		var premium := _premium_home_button()
+		premium.name = "OptionsPremiumAction"
+		box.add_child(premium)
 	box.add_child(_caption("Idioma"))
 	box.add_child(_language_row())
 	if KIDS_ENABLED and not course.is_empty():
@@ -6293,6 +6297,33 @@ func _home_root() -> Control:
 	return progress
 
 
+## Acceso fijo desde los dos diseños de Inicio, no oculto entre las opciones.
+func _premium_home_visible() -> bool:
+	return not kids and not Edicion.offline()
+
+
+func _premium_home_label() -> String:
+	return "Premium · Sin anuncios automáticos" if Premium.no_auto_ads() else "Premium · Quitar anuncios"
+
+
+func _premium_home_button() -> Button:
+	var tint := _tint("butter")
+	var b := _button("crown", _premium_home_label(), _open_premium_offer.bind("opciones"), tint[0], tint[1], {"height": 88.0, "font_size": F_SUB, "icon": 42.0, "pad_x": 12.0, "wrap": true})
+	b.name = "HomePremiumAction"
+	return b
+
+
+func _sync_home_premium() -> void:
+	if progress_kind != "home" or not is_instance_valid(progress):
+		return
+	var b := progress.find_child("HomePremiumAction", true, false) as Button
+	if b != null:
+		var label: Label = b.get_meta("label_node")
+		var text := _premium_home_label()
+		b.set_meta("label", text)
+		label.text = Loc.t(text)
+
+
 ## Lo que ofrece el inicio, en orden: [icono, tono, título, detalle, qué abre].
 func _home_items() -> Array:
 	var lessons := _course_lessons()
@@ -6494,7 +6525,7 @@ func _open_home() -> void:
 		_place_tip()
 		_ads_start_later()
 		# Entre actividades y solo aquí (core/ads.gd): nunca en Kids, online ni en mitad de nada.
-		ads.maybe_show(kids or (online != null and online.phase != "idle") or online_busy)
+		ads.maybe_show(kids or Premium.no_auto_ads() or (online != null and online.phase != "idle") or online_busy)
 		return
 	var page := _page("home")
 	var body: VBoxContainer = page["body"]
@@ -8337,7 +8368,7 @@ func _unblock(id: String) -> void:
 
 func _waiting_ad_blocked() -> bool:
 	return kids or not _wait_ad_foreground or sheet_kind != "" or is_instance_valid(confirm_node) \
-		or Premium.full_game() or Premium.tutor() or (online != null and online.has_ready_offer())
+		or Premium.no_auto_ads() or (online != null and online.has_ready_offer())
 
 
 func _sync_waiting_banner() -> void:
@@ -13516,10 +13547,12 @@ func _on_tutor_toggle() -> void:
 ## El servidor manda el estado de la cuenta (Premium y cupo).
 func _on_quota(st: Dictionary) -> void:
 	Premium.set_status(st)
+	_sync_home_premium()
 	_sync_sheet()
 
 
 func _on_pagos_changed() -> void:
+	_sync_home_premium()
 	_sync_sheet()
 	if _premium_offer_node != null and is_instance_valid(_premium_offer_node) and confirm_node == _premium_offer_node:
 		_open_premium_offer(_premium_offer_reason)
@@ -13546,7 +13579,8 @@ func _open_premium_offer(reason: String = "opciones") -> void:
 		"experto": "El rival «Experto» (Stockfish) viene con el juego completo.",
 		"campeonato": "Desde la tercera ronda, el Campeonato (y el torneo del gran hotel, con Stockfish) viene con el juego completo.",
 	}.get(reason, "")
-	var column := _popup("A Chess Way", head)
+	var column := _popup("Premium", head)
+	column.add_child(_para("Sin anuncios automáticos con Juego completo o Tutor IA. Los anuncios para recompensas son opcionales.", F_SUB, _c("ink"), font_medium))
 	# APK de pruebas: el interruptor aquí mismo, para probarlo todo sin comprar (Pablo, 23 nov).
 	if Premium.test_allowed():
 		column.add_child(_switch_row("party", "butter", "Premium de prueba", "Solo en el APK de pruebas: activa la versión premium sin comprarla.", Premium.test_on, func(on: bool) -> void:
@@ -13714,6 +13748,7 @@ func _coach_key_block() -> VBoxContainer:
 func _set_premium_test(on: bool) -> void:
 	Premium.test_on = on
 	Premium.save_state()
+	_sync_home_premium()
 	_sync_sheet()
 
 
