@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { poolFor, pairedRatings, verifiedResult, OnlineRatings, ratingRoute } from "./src/rating.js";
+import { poolFor, pairedRatings, verifiedResult, OnlineRatings, ratingRoute, lichessSeedRatings } from "./src/rating.js";
 
 const start=1_000_000;
 const game=(rhythm="10+5",moves=["f2f3","e7e5","g2g4","d8h4"])=>({
@@ -82,4 +82,100 @@ test("route does not accept unauthenticated or fabricated game data",async()=>{
     await assert.rejects(ratingRoute({op:"settle",token:"forged",id:"20261227-211000-abc123",score:1,uid:"a"},{}),/sesión no válida/);
     await assert.rejects(ratingRoute({op:"profile",token:"x",pool:"war"},{}),/rating no válido/);
   } finally { globalThis.fetch=old; }
+});
+
+test("official Lichess ratings map per pool, never average or substitute other categories",()=>{
+  assert.deepEqual(lichessSeedRatings({perfs:{bullet:{rating:1250},blitz:{rating:1502},rapid:{rating:1358},classical:{rating:2500},puzzle:{rating:2700}}}),{bullet:1250,blitz:1502,general:1358});
+  assert.deepEqual(lichessSeedRatings({perfs:{bullet:{rating:"1500"},blitz:{rating:1600.5},rapid:{rating:3501},classical:{rating:1500}}}),{});
+  assert.deepEqual(lichessSeedRatings(null),{});
+});
+test("seed provisional only once per pool; ratings and confirmed history never overwritten",()=>{
+  const rating=store();
+  const g=game("5+3"); rating.settle("old",verifiedResult(g),g,"a");
+  const old=rating.row("a","blitz");
+  const a=rating.seed("a","lichess-a",{bullet:1710,blitz:2400,general:1358});
+  assert.equal(a.state,"seeded");
+  assert.equal(a.profiles.bullet.r,1710);
+  assert.equal(a.profiles.general.r,1358);
+  assert.equal(a.profiles.general.n,0);
+  assert.equal(a.profiles.general.rd,350);
+  assert.equal(a.profiles.general.rank,null);
+  assert.equal(a.profiles.general.initialSource,"lichess");
+  assert.equal(a.profiles.general.initialRating,1358);
+  assert.equal(a.profiles.general.provisional,true);
+  assert.equal(a.profiles.general.history.length,0);
+  assert.equal(a.profiles.general.top.length,0);
+  assert.deepEqual(rating.row("a","blitz"),old);
+  assert.equal(rating.seed("a","lichess-a",{bullet:2800,general:2900}).state,"unchanged");
+  assert.equal(rating.seed("a","other",{bullet:2800,general:2900}).state,"conflict");
+  assert.equal(rating.seed("c","lichess-a",{bullet:2800,general:2900}).state,"conflict");
+  assert.equal(rating.row("c","bullet").r,1500);
+  const match=game();
+  const rec=rating.settle("new",verifiedResult(match),match,"a");
+  assert.equal(rec.before,1358);
+  assert.equal(rating.profile("a","general").n,1);
+  assert.equal(rating.profile("a","general").initialRating,1358);
+  assert.equal(rating.seed("a","lichess-a",{general:2500}).state,"unchanged");
+  assert.equal(rating.profile("a","general").r,rec.after);
+});
+test("missing category can be seeded later by the same linked account if not already started",()=>{
+  const rating=store();
+  assert.equal(rating.seed("a","lichess-a",{bullet:1660}).state,"seeded");
+  assert.equal(rating.profile("a","general").seedable,true);
+  assert.equal(rating.profile("a","general").r,1500);
+  assert.equal(rating.seed("a","lichess-b",{general:3000}).state,"conflict");
+  assert.equal(rating.seed("a","lichess-a",{general:1338}).profiles.general.r,1338);
+  const g=game("5+3");
+  const started=rating.matchRatings(g,"a",["a","b"]);
+  assert.equal(started.mine.r,1500);
+  assert.equal(rating.profile("a","blitz").seedable,false);
+  assert.equal(rating.seed("a","lichess-a",{blitz:1900}).state,"unchanged");
+  assert.equal(rating.row("a","blitz").r,1500);
+});
+test("seed route authenticates Firebase and Lichess; never trusts client ratings or forwards bearer to storage",async()=>{
+  const rating=store(), old=globalThis.fetch;
+  const requests=[], storageCalls=[];
+  const env={ONLINE_RATINGS:{idFromName:()=>1,get:()=>({fetch:async(url,options)=>{
+    storageCalls.push(JSON.parse(options.body));
+    return rating.fetch(new Request(url,options));
+  }})}};
+  const linked={id:"Pablo",username:"Pablo",perfs:{bullet:{rating:1200},blitz:{rating:1300},rapid:{rating:1358}}};
+  try {
+    globalThis.fetch=async (url,options)=>{
+      requests.push({url,options});
+      if (url.startsWith("https://identitytoolkit")) return Response.json({users:[{localId:"firebase-a"}]});
+      assert.equal(url,"https://lichess.org/api/account");
+      assert.equal(options.headers.Authorization,"Bearer valid-token");
+      assert.equal(options.redirect,"error");
+      return Response.json(linked);
+    };
+    const x=await ratingRoute({op:"seed_lichess",token:"firebase-token",lichessToken:"valid-token",values:{general:3000},account:"victim",uid:"victim"},env);
+    assert.equal(x.state,"seeded"); assert.equal(x.profiles.general.r,1358);
+    assert.equal(x.profiles.blitz.r,1300); assert.equal(x.profiles.bullet.r,1200);
+    assert.equal(rating.row("victim","general").r,1500);
+    assert.equal(storageCalls.some(c=>JSON.stringify(c).includes("valid-token")),false);
+    assert.equal(storageCalls.at(-1).account,"pablo");
+    const calls=requests.length;
+    const retry=await ratingRoute({op:"seed_lichess",token:"firebase-token",lichessToken:"valid-token"},env);
+    assert.equal(retry.state,"unchanged");
+    assert.equal(retry.profiles.general.r,1358);
+    assert.equal(requests.length,calls+1); // only Firebase auth, no second external request
+    await assert.rejects(ratingRoute({op:"seed_verified",token:"x",account:"victim",values:{general:3400}},env),/rating no válido/);
+    await assert.rejects(ratingRoute({op:"seed_lichess",token:"x",lichessToken:"x\r\n"},env),/rating no válido/);
+  } finally {globalThis.fetch=old;}
+});
+test("unavailable Lichess, malformed profile or unauthenticated request does not alter rating",async()=>{
+  const rating=store(), old=globalThis.fetch;
+  const env={ONLINE_RATINGS:{idFromName:()=>1,get:()=>({fetch:(url,options)=>rating.fetch(new Request(url,options))})}};
+  try {
+    for (const external of [()=>Response.json({}, {status:401}),()=>Response.json({}, {status:429}),()=>Response.json({perfs:{rapid:{rating:3000}}}),()=>{throw new Error("offline")}]) {
+      globalThis.fetch=async (url)=>url.startsWith("https://identitytoolkit")?Response.json({users:[{localId:"a"}]}):external();
+      const p=await ratingRoute({op:"seed_lichess",token:"firebase-token",lichessToken:"token"},env);
+      assert.equal(p.state,"unavailable");
+      assert.equal(rating.profile("a","general").r,1500);
+      assert.equal(rating.profile("a","general").seedable,true);
+    }
+    globalThis.fetch=async()=>Response.json({}, {status:401});
+    await assert.rejects(ratingRoute({op:"seed_lichess",token:"fake",lichessToken:"token"},env),/sesión no válida/);
+  } finally {globalThis.fetch=old;}
 });

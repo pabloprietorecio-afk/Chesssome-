@@ -136,6 +136,12 @@ func connected() -> bool:
 	return _token != "" and username != ""
 
 
+## Solo para verificar la cuenta vinculada al inicializar el ELO en nuestro servidor.
+## El Worker usa el token con /api/account y lo descarta; no se guardan las credenciales allí.
+func rating_seed_token() -> String:
+	return _token if connected() else ""
+
+
 ## Puntuaciones oficiales de ajedrez estándar; no se mezclan ni se inventan categorías.
 const PROFILE_PERFS := ["ultraBullet", "bullet", "blitz", "rapid", "classical", "correspondence"]
 

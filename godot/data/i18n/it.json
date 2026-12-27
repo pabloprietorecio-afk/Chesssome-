@@ -1,4 +1,7 @@
 {
+  "Premium · Quitar anuncios": "Premium · Rimuovi pubblicità",
+  "Premium · Sin anuncios automáticos": "Premium · Senza pubblicità automatica",
+  "Sin anuncios automáticos con Juego completo o Tutor IA. Los anuncios para recompensas son opcionales.": "Nessuna pubblicità automatica con il gioco completo o il Tutor IA. Gli annunci con ricompensa sono facoltativi.",
   "ELO · A Chess Way": "Elo · A Chess Way",
   "Clásicas": "Classiche",
   "Correspondencia": "Corrispondenza",
@@ -6,6 +9,7 @@
   "ELO no disponible": "Elo non disponibile",
   "? = ELO provisional · Las clasificaciones son independientes.": "? = Elo provvisorio · Le classifiche sono indipendenti.",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "Bullet e Blitz hanno un Elo proprio. Le altre cadenze condividono l’Elo generale.",
+  "ELO inicial de Lichess": "ELO iniziale di Lichess",
   "ELO Lichess": "Elo Lichess",
   "ELO estimado": "Elo stimato",
   "ELO online": "Elo online",

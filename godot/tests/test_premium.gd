@@ -48,6 +48,24 @@ func _initialize() -> void:
 	demo.pagos._on_products('[{"id":"tutor_mensual","precio":"2,99 €"},{"id":"juego_completo","precio":"3,99 €"},{"id":"explicaciones_100","precio":"1,99 €"}]')
 	_ok(play.calls.has("productos:tutor_mensual,premium_mensual|explicaciones_100,juego_completo") and play.calls.has("consultar") and demo.pagos.prices["tutor_mensual"] == "2,99 €", "al conectar: los cuatro productos, precios y compras pendientes")
 
+	# Acceso visible y accionable en ambos diseños, sin buscarlo en ajustes.
+	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
+		for style in ["lista", "rejilla"]:
+			demo.size = screen
+			demo.home_style = style
+			demo._open_home()
+			await _frames(8)
+			var action: Button = demo.progress.find_child("HomePremiumAction", true, false)
+			_ok(action != null and demo.progress.get_global_rect().grow(1.0).encloses(action.get_global_rect()) and _has_text(action, "Premium · Quitar anuncios"), "acceso Premium fijo %s %s" % [str(screen), style])
+			if action != null:
+				action.pressed.emit()
+				await _frames(3)
+				_ok(_has_text(demo.confirm_node, "Sin anuncios automáticos con Juego completo o Tutor IA. Los anuncios para recompensas son opcionales.") and _order(demo.confirm_node, "Juego completo · 3,99 €", "Tutor IA · 2,99 €/mes"), "explica el beneficio y ambas compras")
+				demo._close_confirm()
+	demo._open_options()
+	await _frames(3)
+	_ok(demo.overlay.find_child("OptionsPremiumAction", true, false) != null, "atajo Premium al inicio de las opciones")
+	demo._close_options()
 	# La ventana (sin explicaciones): las dos opciones, primero el Tutor IA.
 	demo._open_premium_offer("premium")
 	await _frames(2)
@@ -60,6 +78,9 @@ func _initialize() -> void:
 	await demo.pagos._on_purchases('[{"productos":["tutor_mensual"],"token":"tok-sub","pagada":true,"reconocida":false}]')
 	await _frames(2)
 	_ok(server_calls.has("/premium/alta") and Premium.tutor() and not Premium.full_game() and play.calls.has("reconocer:tok-sub"), "Tutor IA: el servidor lo verifica, se reconoce y no trae el juego completo")
+	_ok(Premium.no_auto_ads(), "la suscripción elimina la publicidad automática")
+	var premium_button: Button = demo.progress.find_child("HomePremiumAction", true, false)
+	_ok(premium_button != null and _has_text(premium_button, "Premium · Sin anuncios automáticos"), "la etiqueta cambia al comprar sin reiniciar")
 
 	# Recarga: el servidor la apunta y se consume.
 	demo._close_confirm()
@@ -119,6 +140,7 @@ func _initialize() -> void:
 	Premium.set_status({"premium": false, "tutor": false, "juego": true, "quedan": 0, "extra": 0, "gratis": 40, "caduca": 0, "mes": 300})
 	_ok(not Premium.full_game(), "Premium antiguo caducado: sin juego completo")
 
+	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	print("TODO OK" if fallos == 0 else "FALLOS: %d de %d" % [fallos, hechos])
 	quit(1 if fallos > 0 else 0)
 
@@ -128,7 +150,7 @@ func _has_text(node: Node, text: String) -> bool:
 		return false
 	if (node is Label and (node as Label).text.contains(Loc.t(text))) or (node is Button and str(node.get_meta("label", "")).contains(text)):
 		return true
-	var meta: Variant = node.get_meta("label_node", null)
+	var meta: Variant = node.get_meta("label_node") if node.has_meta("label_node") else null
 	if meta is Label and (meta as Label).text.contains(text):
 		return true
 	for c in node.get_children():

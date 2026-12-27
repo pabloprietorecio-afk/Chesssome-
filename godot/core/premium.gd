@@ -124,6 +124,12 @@ static func tutor() -> bool:
 	return purchased or (test_on and test_allowed())
 
 
+## Las dos compras que ya suprimían el banner de espera también quitan los anuncios
+## automáticos del inicio. Las recompensas que el jugador elige voluntariamente se mantienen.
+static func no_auto_ads() -> bool:
+	return full_game() or tutor()
+
+
 ## El Premium antiguo trae el juego completo mientras siga activo.
 static func _legacy_full() -> bool:
 	return bool(server.get("juego", false)) and int(server.get("caduca", 0)) > int(Time.get_unix_time_from_system() * 1000.0)

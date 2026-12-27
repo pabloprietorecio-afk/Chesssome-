@@ -171,9 +171,169 @@ func _test_parked_ui(demo: Control) -> void:
 	demo._open_home()
 
 
+## Medición real de los contenedores de Godot (no una estimación por número de textos).
+func _test_compact_lobby(demo: Control) -> void:
+	var old_size: Vector2 = demo.size
+	var old_pos: Vector2 = demo.position
+	var old_lang := Loc.language
+	var old_name: String = demo.online_name
+	var old_spaces: Dictionary = demo.online_spaces
+	var old_spaces_ok: bool = demo.online_spaces_ok
+	var old_blocked: Dictionary = demo.online_blocked
+	var old_avatar: String = demo.avatar
+	var old_texture: Texture2D = demo._avatar_tex
+	var old_alert: Dictionary = demo.rival_alert.duplicate()
+	var old_polling: bool = demo._lobby_polling
+	var old_war: bool = demo.online_war
+	demo.online_name = "Oso"
+	demo.online_spaces = {"5+3": 2}
+	demo.online_spaces_ok = true
+	demo.online_blocked = {"fake": "Rival"}
+	demo.avatar = "foto"
+	demo._avatar_tex = ImageTexture.create_from_image(Image.create(8, 8, false, Image.FORMAT_RGBA8))
+	demo.rival_alert.on = true
+	demo.rival_alert.until = 0
+	var bridge: AlertBridge = null
+	if not Engine.has_singleton("EsperaOnline"):
+		bridge = AlertBridge.new()
+		bridge.status = "ok"
+		Engine.register_singleton("EsperaOnline", bridge)
+	demo._lobby_polling = true # No se consulta Firebase en esta prueba de interfaz.
+	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
+		demo.size = screen
+		for lang in Loc.LANGUAGES:
+			Loc.apply(lang)
+			for war in [false, true]:
+				demo.online_war = war
+				demo._open_online()
+				await _frames(8)
+				var scroll: ScrollContainer = demo.progress_scroll
+				var bar := scroll.get_v_scroll_bar()
+				var viewport := scroll.get_global_rect()
+				var visible_all := bar.max_value <= bar.page + 1.0
+				for button in demo.progress.find_children("*", "Button", true, false):
+					if button == _find_button(demo.progress, Loc.t("Volver")):
+						continue
+					visible_all = visible_all and viewport.grow(1.0).encloses(button.get_global_rect())
+					for label in button.find_children("*", "Label", true, false):
+						visible_all = visible_all and button.get_global_rect().grow(1.0).encloses(label.get_global_rect())
+				_ok(visible_all, "sala compacta sin scroll ni recortes: %s %s war=%s (%.0f/%.0f)" % [str(screen), lang, str(war), bar.max_value, bar.page])
+	Loc.apply("es")
+	demo.online_war = true
+	demo._open_online()
+	await _frames(8)
+	_ok(_find_button(demo.progress, "Mis partidas") != null and _find_button(demo.progress, "Buscar en Lichess") != null and _find_button(demo.progress, "Cambiar mi nombre") != null, "todos los accesos principales siguen visibles")
+	_ok(_find_button(demo.progress, "Jugadores bloqueados: 1") != null, "bloqueados a la vista")
+	var rules := _find_button(demo.progress, "Normas de las partidas online")
+	_ok(rules != null, "normas a la vista")
+	if rules != null:
+		rules.pressed.emit()
+		await _frames(3)
+		_ok(demo.progress_kind == "online_rules" and _has_text(demo.progress, "War Chess:"), "las reglas completas de War Chess siguen accesibles")
+		demo._leave_progress()
+		_ok(demo.progress_kind == "online", "volver de las normas regresa al lobby")
+	demo.size = old_size
+	demo.position = old_pos
+	Loc.apply(old_lang)
+	demo.online_name = old_name
+	demo.online_spaces = old_spaces
+	demo.online_spaces_ok = old_spaces_ok
+	demo.online_blocked = old_blocked
+	demo.avatar = old_avatar
+	demo._avatar_tex = old_texture
+	demo.rival_alert = old_alert
+	if bridge != null:
+		Engine.unregister_singleton("EsperaOnline")
+		bridge.free()
+	demo._lobby_polling = old_polling
+	demo.online_war = old_war
+	demo._close_online()
+
+
+## Partidas simuladas, con los mismos contenedores de una partida real: no conexiones a Lichess.
+func _test_live_game_elo(demo: Control) -> void:
+	var old_size: Vector2 = demo.size
+	var old_pos: Vector2 = demo.position
+	var old_lang := Loc.language
+	var old_name: String = demo.online_name
+	var old_rival: Dictionary = demo.online_rival
+	var old_pair: Dictionary = demo.online.rating_pair
+	var old_lichess := [demo.lichess.username, demo.lichess.rival_name, demo.lichess.my_rating, demo.lichess.rival_rating, demo.lichess.my_provisional, demo.lichess.rival_provisional, demo.lichess.clock, demo.lichess.rated]
+	Loc.apply("es")
+	demo.lichess.username = "JugadorPropio"
+	demo.lichess.rival_name = "satrancada"
+	demo.lichess.my_rating = 1338
+	demo.lichess.rival_rating = 1358
+	demo.lichess.my_provisional = false
+	demo.lichess.rival_provisional = true
+	demo.lichess.clock = [10, 0]
+	demo.lichess.rated = true
+	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
+		demo.size = screen
+		for color in [0, 1]:
+			demo._lichess_started(color)
+			await _frames(20)
+			var header: Control = demo.card_body.find_child("GameEloHeader", true, false)
+			_ok(header != null and _has_text(header, "ELO Lichess"), "partida del servicio externo: origen del ELO explícito")
+			if header != null:
+				var own: Label = header.find_child("MineName", true, false)
+				var rival: Label = header.find_child("RivalName", true, false)
+				var mine: Label = header.find_child("MineElo", true, false)
+				var theirs: Label = header.find_child("RivalElo", true, false)
+				_ok(own.text == "JugadorPropio" and rival.text == "satrancada" and mine.text == "1338" and theirs.text == "1358?", "ambos nombres y ELO correctos, sin invertir al cambiar de color")
+				_ok(mine.get_theme_font_size("font_size") >= 58 and own.get_theme_font_size("font_size") >= 38 and demo.card_scroll.get_global_rect().grow(1.0).encloses(header.get_global_rect()), "ELO y nombres grandes y visibles: %s color=%d" % [str(screen), color])
+				_ok(demo.chess_clock.labels == ["Tú", "Rival"] and demo.chess_clock.size.y >= 170.0, "reloj sin ocultar ELO ni nombres")
+				var bar: VScrollBar = demo.card_scroll.get_v_scroll_bar()
+				_ok(bar.max_value <= bar.page + 1.0, "partida Lichess sin scroll: %s" % str(screen))
+	# Los nombres se ajustan conservando los caracteres reales y el provisional; no se traduce un alias.
+	demo.lichess.username = "WWWWWWWWWWWWWWWWWWWW"
+	demo.lichess.rival_name = "Sin reloj"
+	demo.lichess.my_rating = 0
+	demo._lichess_started(1)
+	await _frames(20)
+	var h: Control = demo.card_body.find_child("GameEloHeader", true, false)
+	_ok(h.find_child("MineName", true, false).text == demo.lichess.username and h.find_child("MineName", true, false).get_theme_font_size("font_size") < 46, "el alias largo ajusta su tamaño")
+	_ok(h.find_child("RivalName", true, false).text == "Sin reloj" and h.find_child("MineElo", true, false).text == "—", "nombre sin alterar, rating ausente no inventado")
+	# Mismo HUD con el rating de A Chess Way, nunca mezclado con Lichess.
+	demo.game["lichess"] = false
+	demo.game["ranked"] = true
+	demo.online_name = "Oso"
+	demo.online_rival = {"nombre": "Otro"}
+	demo.online.rating_pair = {"mine": {"r": 1499, "provisional": true}, "rival": {"r": 1625, "provisional": false}}
+	demo._refresh(false)
+	await _frames(12)
+	h = demo.card_body.find_child("GameEloHeader", true, false)
+	_ok(_has_text(h, "ELO online") and h.find_child("MineName", true, false).text == "Oso" and h.find_child("RivalName", true, false).text == "Otro", "cabecera propia: nombres de A Chess Way")
+	_ok(h.find_child("MineElo", true, false).text == "1499?" and h.find_child("RivalElo", true, false).text == "1625", "cabecera propia: ELO de la pareja del servidor")
+	demo.online.rating_pair["rival"]["r"] = 1626
+	demo._online_rating_changed()
+	await _frames(8)
+	h = demo.card_body.find_child("GameEloHeader", true, false)
+	_ok(h.find_child("RivalElo", true, false).text == "1626", "la cabecera se actualiza al recibir el rating del servidor")
+	demo.game["lichess"] = true
+	demo._leave_game()
+	demo.size = old_size
+	demo.position = old_pos
+	demo.online_name = old_name
+	demo.online_rival = old_rival
+	demo.online.rating_pair = old_pair
+	demo.lichess.username = old_lichess[0]
+	demo.lichess.rival_name = old_lichess[1]
+	demo.lichess.my_rating = old_lichess[2]
+	demo.lichess.rival_rating = old_lichess[3]
+	demo.lichess.my_provisional = old_lichess[4]
+	demo.lichess.rival_provisional = old_lichess[5]
+	demo.lichess.clock = old_lichess[6]
+	demo.lichess.rated = old_lichess[7]
+	Loc.apply(old_lang)
+
+
 func _initialize() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
+	# La sala se alimenta con datos simulados en todo este test; un sondeo real
+	# puede reemplazarlos de forma asíncrona (p. ej. el ritmo 7+2).
+	demo._lobby_polling = true
 	root.add_child(demo)
 	await _frames(5)
 	# La cuenta es simulada: se comprueba la presentación sin conectar a Lichess.
@@ -205,6 +365,8 @@ func _initialize() -> void:
 	_test_alerts(demo)
 	await _test_parked_search()
 	await _test_parked_ui(demo)
+	await _test_compact_lobby(demo)
+	await _test_live_game_elo(demo)
 	demo._open_online_home()
 	await _frames(3)
 	_ok(demo.progress_kind == "online", "la pantalla «Partida online» se abre")

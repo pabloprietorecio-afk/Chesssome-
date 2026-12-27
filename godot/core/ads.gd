@@ -42,12 +42,18 @@ func waiting_banner_supported() -> bool:
 
 ## Devolver el alto solo tras una carga correcta, antes de mostrar la vista nativa.
 func update_waiting_banner(search_id: int, budget_px: Vector2i, tall := false) -> int:
+	if search_id >= 0 and Premium.no_auto_ads():
+		search_id = -1
+		budget_px = Vector2i.ZERO
 	if _bridge != null:
 		return int(_bridge.call("update_waiting_banner", search_id, budget_px, tall))
 	return 0
 
 
 func show_waiting_banner(search_id: int) -> void:
+	if Premium.no_auto_ads():
+		update_waiting_banner(-1, Vector2i.ZERO)
+		return
 	if _bridge != null:
 		_bridge.call("show_waiting_banner", search_id)
 
@@ -105,6 +111,8 @@ func start() -> void:
 
 ## Llamar cada fotograma con el tiempo de uso real (se ignoran saltos largos, p. ej. tras minimizar).
 func should_prepare() -> bool:
+	if Premium.no_auto_ads():
+		return false
 	if shown >= int(cfg.max_per_session):
 		return false
 	var due := float(cfg.first_s) if shown == 0 else last_shown_s + float(cfg.gap_s)
@@ -120,7 +128,7 @@ func tick(delta: float, blocked := false) -> void:
 
 ## Al abrir el inicio. Devuelve true si ha salido un anuncio.
 func maybe_show(blocked: bool) -> bool:
-	if _bridge == null:
+	if _bridge == null or Premium.no_auto_ads():
 		return false
 	if not is_due(active_s, last_shown_s, shown, cfg, blocked, bool(_bridge.call("is_ready"))):
 		return false

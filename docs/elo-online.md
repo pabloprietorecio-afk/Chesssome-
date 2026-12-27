@@ -2,7 +2,9 @@
 
 - Tres bolsas independientes: Bala cuando minutos × 60 + incremento × 40 < 180
   segundos; Blitz de 180 a 479; General a partir de 480 y sin reloj.
-- Glicko-2, 1500/350/0,06 al empezar; provisional hasta 10 partidas en cada bolsa.
+- Glicko-2, 1500/350/0,06 al empezar sin cuenta Lichess; provisional hasta 10 partidas en cada bolsa.
+  Con la cuenta vinculada, la bolsa Bala toma Bala, Blitz toma Blitz y General toma Rápidas de Lichess.
+  Se importa solo el rating inicial (RD 350, volatilidad 0,06, cero partidas propias), no su histórico ni su clasificación.
   Se calcula en el Worker, tomando los dos ratings previos en una única transacción
   SQLite del Durable Object OnlineRatings. Una partida ID tiene un solo recibo y
   modifica los dos jugadores; volver a consultar el recibo no cambia ningún punto.
@@ -21,6 +23,17 @@
   nunca UID, token, fotos ni movimientos. El histórico personal muestra las
   últimas 50 partidas por bolsa. La app muestra ELO propio, rival, variación,
   puesto, gráfico y clasificación en «Jugar online».
+- La importación se solicita al abrir el perfil, la sala o la búsqueda. El Worker
+  autentica Firebase y verifica la cuenta externa mediante HTTPS a `/api/account`
+  con el bearer OAuth de la cuenta vinculada, solamente en esa consulta. Nunca
+  acepta un rating o nombre externo declarado por el cliente, ni guarda el bearer,
+  ni lo envía al Durable Object. Una identidad Lichess solo puede inicializar un UID
+  de A Chess Way; la vinculación utilizada no se puede cambiar para reiniciar ELO.
+  Las bolsas sin rating válido permanecen en 1500 y pueden importarse más adelante
+  si todavía no han empezado una partida propia. Una caída de Lichess conserva
+  el valor y permite reintentar; si se empieza una partida clasificada antes del
+  reintento, se fija el valor disponible. Cada bolsa queda fijada al importarse o al
+  comenzar una partida clasificada, incluso con cero partidas liquidadas.
 - El identificador actual es Firebase anónimo (persistente mientras se conserve
   la sesión). No se pueden recuperar ratings de otra instalación sin un futuro
   mecanismo de vinculación de cuenta. No se importan resultados históricos

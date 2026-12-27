@@ -5,6 +5,17 @@ const DB = "https://a-chess-way-default-rtdb.europe-west1.firebasedatabase.app";
 const LOOKUP = "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=AIzaSyDCBUYJqrn1Q6AKB9rA5eSBzIUw3dpTWe4";
 const ID = /^\d{8}-\d{6}-[a-z0-9]{6}$/;
 const POOLS = ["bullet", "blitz", "general"];
+const LICHESS_ACCOUNT = "https://lichess.org/api/account";
+// General uses rapid (not an average, not classical or tactics).
+const LICHESS_PERFS = {bullet:"bullet", blitz:"blitz", general:"rapid"};
+export function lichessSeedRatings(account) {
+  const values = {};
+  for (const [pool,perf] of Object.entries(LICHESS_PERFS)) {
+    const r=account?.perfs?.[perf]?.rating;
+    if (Number.isSafeInteger(r) && r>=100 && r<=3500) values[pool]=r;
+  }
+  return values;
+}
 const response = (data, status = 200) => Response.json(data, {status});
 const fail = (status, msg) => Object.assign(new Error(msg), {status});
 const initial = () => ({r:1500, rd:350, vol:.06, n:0});
@@ -102,11 +113,49 @@ export class OnlineRatings {
     this.sql=state.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS rating(uid TEXT, pool TEXT, name TEXT, r REAL, rd REAL, vol REAL, n INTEGER, PRIMARY KEY(uid,pool))");
     this.sql.exec("CREATE INDEX IF NOT EXISTS ranking ON rating(pool,n,r)");
+    // Non-destructive schema migration: one verified Lichess identity can seed one ACW uid.
+    // No OAuth token, username, or external game data is stored.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS lichess_seed_link(uid TEXT PRIMARY KEY, lichess_id TEXT UNIQUE NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS rating_seed(uid TEXT, pool TEXT, initial_r INTEGER, PRIMARY KEY(uid,pool))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, pool TEXT, white TEXT, black TEXT, score REAL, reason TEXT, at INTEGER, wr0 INTEGER, wr1 INTEGER, br0 INTEGER, br1 INTEGER)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS white_history ON games(white,pool,at)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS black_history ON games(black,pool,at)");
   }
-  row(uid,pool) { return [...this.sql.exec("SELECT * FROM rating WHERE uid=? AND pool=?",uid,pool)][0] || initial(); }
+  stored(uid,pool) { return [...this.sql.exec("SELECT * FROM rating WHERE uid=? AND pool=?",uid,pool)][0]; }
+  row(uid,pool) { return this.stored(uid,pool) || initial(); }
+  eligible(uid) { return POOLS.filter(pool=>!this.stored(uid,pool)); }
+  profiles(uid) { return Object.fromEntries(POOLS.map(pool=>[pool,this.profile(uid,pool)])); }
+  seed(uid,account,values) {
+    return this.storage.transactionSync(()=>{
+      const previous=[...this.sql.exec("SELECT lichess_id FROM lichess_seed_link WHERE uid=?",uid)][0];
+      const other=[...this.sql.exec("SELECT uid FROM lichess_seed_link WHERE lichess_id=?",account)][0];
+      if ((previous && previous.lichess_id!==account) || (other && other.uid!==uid))
+        return {state:"conflict",profiles:this.profiles(uid)};
+      const pools=this.eligible(uid).filter(pool=>Number.isSafeInteger(values?.[pool]) && values[pool]>=100 && values[pool]<=3500);
+      if (pools.length) {
+        this.sql.exec("INSERT INTO lichess_seed_link VALUES (?,?) ON CONFLICT(uid) DO NOTHING",uid,account);
+        for (const pool of pools) {
+          this.sql.exec("INSERT INTO rating VALUES (?,?,?,?,?,?,?)",uid,pool,"Jugador",values[pool],350,.06,0);
+          this.sql.exec("INSERT INTO rating_seed VALUES (?,?,?)",uid,pool,values[pool]);
+        }
+      }
+      return {state:pools.length?"seeded":"unchanged",profiles:this.profiles(uid)};
+    });
+  }
+  // Lock the initial value when a classified match actually starts. No late import can
+  // change a player's initial value while the game is in progress, even with zero receipts.
+  matchRatings(doc,uid,p) {
+    return this.storage.transactionSync(()=>{
+      const pool=poolFor(doc.ritmo);
+      for (const player of p) {
+        if (!this.stored(player,pool)) {
+          const a=initial();
+          this.sql.exec("INSERT INTO rating VALUES (?,?,?,?,?,?,?)",player,pool,cleanName(doc.perfiles?.[player]?.nombre),a.r,a.rd,a.vol,a.n);
+        }
+      }
+      return {state:"rated",pool,mine:publicRating(this.row(uid,pool)),rival:publicRating(this.row(p.find(x=>x!==uid),pool))};
+    });
+  }
   receipt(id,uid) {
     const g=[...this.sql.exec("SELECT * FROM games WHERE id=?",id)][0];
     if (!g || ![g.white,g.black].includes(uid)) return null;
@@ -135,17 +184,23 @@ export class OnlineRatings {
     const rank=p.n<10?null:[...this.sql.exec("SELECT COUNT(*)+1 AS rank FROM rating WHERE pool=? AND n>=10 AND (r>? OR (r=? AND uid<?))",pool,p.r,p.r,uid)][0].rank;
     const history=[...this.sql.exec("SELECT * FROM games WHERE pool=? AND (white=? OR black=?) ORDER BY at DESC LIMIT 50",pool,uid,uid)].reverse().map(g=>({at:g.at,r:g.white===uid?g.wr1:g.br1}));
     const top=[...this.sql.exec("SELECT name,r,n FROM rating WHERE pool=? AND n>=10 ORDER BY r DESC, uid ASC LIMIT 50",pool)].map((g,i)=>({name:g.name,r:Math.round(g.r),n:g.n,rank:i+1}));
-    return {...publicRating(p),rank,history,top};
+    const seed=[...this.sql.exec("SELECT initial_r FROM rating_seed WHERE uid=? AND pool=?",uid,pool)][0];
+    return {...publicRating(p),rank,history,top,seedable:!this.stored(uid,pool),...(seed?{initialSource:"lichess",initialRating:seed.initial_r}:{})};
   }
   async fetch(request) {
     try {
-      const {op, uid, id, doc, pool}=await request.json();
+      const {op, uid, id, doc, pool, account, values}=await request.json();
       if (op==="receipt") return response(this.receipt(id,uid)||{state:"pending"});
       if (op==="profile") return response(this.profile(uid,pool));
+      if (op==="seed_status") {
+        const eligible=this.eligible(uid);
+        return response({eligible,...(eligible.length?{}:{profiles:this.profiles(uid)})});
+      }
+      if (op==="seed_verified") return response(this.seed(uid,account,values));
       if (op==="players") {
         const p=players(doc);
         if (!p || !p.includes(uid)) return response({state:"unrated"});
-        return response({state:"rated",pool:poolFor(doc.ritmo),mine:publicRating(this.row(uid,poolFor(doc.ritmo))),rival:publicRating(this.row(p.find(x=>x!==uid),poolFor(doc.ritmo)))});
+        return response(this.matchRatings(doc,uid,p));
       }
       if (op==="settle") {
         const r=verifiedResult(doc);
@@ -157,9 +212,9 @@ export class OnlineRatings {
   }
 }
 export async function ratingRoute(input, env) {
-  const {token,op,pool,id}=input||{};
-  if (typeof token!=="string" || token.length>4096 || !["profile","players","settle"].includes(op)) throw fail(400,"rating no válido");
-  if (op==="profile" ? !POOLS.includes(pool) : !ID.test(id||"")) throw fail(400,"rating no válido");
+  const {token,op,pool,id,lichessToken}=input||{};
+  if (typeof token!=="string" || token.length>4096 || !["profile","players","settle","seed_lichess"].includes(op)) throw fail(400,"rating no válido");
+  if (op==="profile" ? !POOLS.includes(pool) : op==="seed_lichess" ? typeof lichessToken!=="string" || !/^[\x21-\x7e]{1,2048}$/.test(lichessToken) : !ID.test(id||"")) throw fail(400,"rating no válido");
   const auth=await fetch(LOOKUP,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({idToken:token})});
   if (!auth.ok) throw fail(401,"sesión no válida");
   const uid=(await auth.json()).users?.[0]?.localId;
@@ -172,6 +227,22 @@ export async function ratingRoute(input, env) {
     return r.json();
   };
   if (op==="profile") return invoke({op,uid,pool});
+  if (op==="seed_lichess") {
+    const status=await invoke({op:"seed_status",uid});
+    if (!status.eligible?.length) return {state:"unchanged",profiles:status.profiles};
+    // The mobile app cannot choose its initial rating or claim an arbitrary username.
+    // Only the authenticated Lichess account response is trusted; the bearer is neither
+    // stored nor passed into the Durable Object. Refuse redirects and bound request time.
+    let account;
+    try {
+      const me=await fetch(LICHESS_ACCOUNT,{headers:{Authorization:"Bearer "+lichessToken,Accept:"application/json","User-Agent":"A Chess Way (achessway.com)"},redirect:"error",signal:AbortSignal.timeout(8000)});
+      if (!me.ok) return {state:"unavailable"};
+      account=await me.json();
+    } catch {return {state:"unavailable"};}
+    const externalId=typeof account?.id==="string"?account.id.toLowerCase():"";
+    if (!/^[a-z0-9_-]{1,40}$/.test(externalId)) return {state:"unavailable"};
+    return invoke({op:"seed_verified",uid,account:externalId,values:lichessSeedRatings(account)});
+  }
   if (op==="settle") {
     const old=await invoke({op:"receipt",uid,id});
     if (old.state==="rated") return old;

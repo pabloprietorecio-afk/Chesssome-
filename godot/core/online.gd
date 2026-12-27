@@ -35,6 +35,7 @@ signal rival_profile(profile: Dictionary)
 signal gesture(mine: bool, kind: String)
 signal _auth_done
 signal rating_changed
+signal _rating_seed_finished
 
 const API_KEY := "AIzaSyDCBUYJqrn1Q6AKB9rA5eSBzIUw3dpTWe4"
 const DB_HOST := "a-chess-way-default-rtdb.europe-west1.firebasedatabase.app"
@@ -97,6 +98,13 @@ var rating_enabled := false
 var ranked := false
 var rating_pair := {}
 var rating_profiles := {}
+# Solo devuelve el token de una cuenta Lichess vinculada; no se guarda en Online.
+var rating_lichess_token: Callable
+var _rating_seed_busy := false
+var _rating_seed_retry_at := 0
+var _rating_seed_uid := ""
+var _rating_seed_profiles := {}
+var _rating_seed_generation := 0
 var rating_receipts := {}
 var _rating_pending := {}
 var _rating_busy := false
@@ -588,8 +596,50 @@ func _rating_request(body: Dictionary) -> Dictionary:
 	return data if data is Dictionary else {}
 
 
+func rating_seed_account_changed() -> void:
+	_rating_seed_generation += 1
+	_rating_seed_retry_at = 0
+	_rating_seed_profiles = {}
+
+
+## Se importan todas las bolsas elegibles con una petición autenticada, como máximo
+## una vez por minuto si faltan datos. Las consultas simultáneas comparten el resultado.
+func _seed_lichess_rating() -> Dictionary:
+	if not rating_lichess_token.is_valid():
+		return {}
+	var current_uid := uid
+	while _rating_seed_busy:
+		await _rating_seed_finished
+	if uid != current_uid:
+		return {}
+	if _rating_seed_uid == uid and Time.get_ticks_msec() < _rating_seed_retry_at:
+		return _rating_seed_profiles
+	var token := str(rating_lichess_token.call())
+	if token == "":
+		return {}
+	var generation := _rating_seed_generation
+	_rating_seed_busy = true
+	var result := await _rating_request({"op": "seed_lichess", "lichessToken": token})
+	_rating_seed_busy = false
+	if current_uid == uid and generation == _rating_seed_generation:
+		_rating_seed_uid = uid
+		_rating_seed_retry_at = Time.get_ticks_msec() + 60000
+		var profiles: Variant = result.get("profiles", {})
+		_rating_seed_profiles = profiles if profiles is Dictionary else {}
+		_rating_seed_finished.emit()
+		return _rating_seed_profiles
+	_rating_seed_finished.emit()
+	return {}
+
+
 func rating_profile(pool: String) -> Dictionary:
 	var data := await _rating_request({"op": "profile", "pool": pool})
+	# Un servidor antiguo no ofrece seedable; sigue funcionando sin enviar el token.
+	if data.get("seedable", false) == true:
+		var imported := await _seed_lichess_rating()
+		var seeded: Variant = imported.get(pool)
+		if seeded is Dictionary and seeded.has("r") and seeded.get("seedable", true) == false:
+			data = seeded
 	if data.has("r") and data.has("n"):
 		rating_profiles[pool] = data
 	return data
