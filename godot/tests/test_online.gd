@@ -7,6 +7,59 @@ var fallos := 0
 var hechos := 0
 
 
+class SeedProbe extends Online:
+	var calls: Array[String] = []
+	var linked := true
+	var legacy := false
+	var unavailable := false
+	var established := false
+
+	func _rating_request(body: Dictionary) -> Dictionary:
+		if body.op == "seed_lichess":
+			calls.append("seed")
+			if body.get("lichessToken") != "fixture-token" or unavailable:
+				return {"state": "unavailable"}
+			established = true
+			return {"state": "seeded", "profiles": {"general": {"r": 1358, "n": 0, "provisional": true, "seedable": false},
+				"bullet": {"r": 1200, "n": 0, "provisional": true, "seedable": false}}}
+		calls.append("profile:" + str(body.pool))
+		if legacy:
+			return {"r": 1500, "n": 0, "provisional": true}
+		if established and body.pool == "general":
+			return {"r": 1358, "n": 0, "provisional": true, "seedable": false}
+		return {"r": 1500, "n": 0, "provisional": true, "seedable": true}
+
+
+func _test_seed_client() -> void:
+	var probe := SeedProbe.new()
+	probe.uid = "local"
+	probe.rating_lichess_token = func() -> String: return "fixture-token" if probe.linked else ""
+	var result := await probe.rating_profile("general")
+	_ok(result.r == 1358 and result.n == 0 and result.provisional, "ELO inicial leído del servidor, provisional")
+	_ok(probe.rating_profiles.general.r == 1358, "se actualiza el perfil visible antes de entrar a jugar")
+	result = await probe.rating_profile("bullet")
+	_ok(result.r == 1200 and probe.calls.count("seed") == 1, "importación agrupada y cacheada por modalidad")
+	probe.rating_seed_account_changed()
+	result = await probe.rating_profile("general")
+	_ok(result.r == 1358 and probe.calls.count("seed") == 1, "no reimporta una modalidad ya fijada")
+	probe.legacy = true
+	result = await probe.rating_profile("blitz")
+	_ok(result.r == 1500 and probe.calls.count("seed") == 1, "compatibilidad con Worker antiguo: jamás envía el token")
+	probe.legacy = false
+	probe.linked = false
+	result = await probe.rating_profile("blitz")
+	_ok(result.r == 1500 and probe.calls.count("seed") == 1, "sin cuenta vinculada conserva el punto de partida")
+	probe.linked = true
+	probe.unavailable = true
+	probe.rating_seed_account_changed()
+	result = await probe.rating_profile("blitz")
+	_ok(result.r == 1500 and result.seedable and probe.calls.count("seed") == 2, "fallo externo no inventa ELO ni marca la bolsa como importada")
+	await probe.rating_profile("blitz")
+	_ok(probe.calls.count("seed") == 2, "no insiste inmediatamente si Lichess falla")
+	probe.rating_lichess_token = Callable()
+	probe.free()
+
+
 func _init() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
@@ -153,6 +206,7 @@ func _init() -> void:
 	_ok(not row.has("no") and Online.blocked_row({}).is_empty(), "nunca la lista entera «no» (daba 401)")
 	for pair: Array in [["1+0", "bullet"], ["2+1", "bullet"], ["3+0", "blitz"], ["5+3", "blitz"], ["8+0", "general"], ["10+5", "general"], ["30+0", "general"], ["0+0", "general"], ["w5+3", ""]]:
 		_ok(Online.rating_pool(pair[0]) == pair[1], "bolsa ELO " + str(pair[0]))
+	await _test_seed_client()
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
 		print("TODO OK")

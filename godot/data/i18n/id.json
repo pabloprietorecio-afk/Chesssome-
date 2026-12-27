@@ -1,4 +1,7 @@
 {
+  "Premium · Quitar anuncios": "Premium · Hapus iklan",
+  "Premium · Sin anuncios automáticos": "Premium · Tanpa iklan otomatis",
+  "Sin anuncios automáticos con Juego completo o Tutor IA. Los anuncios para recompensas son opcionales.": "Tanpa iklan otomatis dengan Game Lengkap atau Tutor AI. Iklan berhadiah bersifat opsional.",
   "ELO · A Chess Way": "Rating · A Chess Way",
   "Clásicas": "Klasik",
   "Correspondencia": "Korespondensi",
@@ -6,6 +9,7 @@
   "ELO no disponible": "Rating tidak tersedia",
   "? = ELO provisional · Las clasificaciones son independientes.": "? = rating sementara · Rating terpisah.",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "Bullet dan Blitz memiliki rating sendiri. Kontrol waktu lainnya berbagi rating umum.",
+  "ELO inicial de Lichess": "ELO awal dari Lichess",
   "ELO Lichess": "Rating Elo Lichess",
   "ELO estimado": "Perkiraan rating Elo",
   "ELO online": "Rating Elo online",

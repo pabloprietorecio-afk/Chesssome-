@@ -1,4 +1,7 @@
 {
+  "Premium · Quitar anuncios": "Premium · Убрать рекламу",
+  "Premium · Sin anuncios automáticos": "Premium · Без автоматической рекламы",
+  "Sin anuncios automáticos con Juego completo o Tutor IA. Los anuncios para recompensas son opcionales.": "С полной версией или ИИ-наставником нет автоматической рекламы. Реклама за награды необязательна.",
   "ELO · A Chess Way": "Эло · A Chess Way",
   "Clásicas": "Классика",
   "Correspondencia": "По переписке",
@@ -6,6 +9,7 @@
   "ELO no disponible": "Рейтинг недоступен",
   "? = ELO provisional · Las clasificaciones son independientes.": "? = предварительный рейтинг · Рейтинги независимы.",
   "Bala y Blitz tienen su propio ELO. Los demás ritmos comparten el ELO general.": "У пули и блица свой рейтинг. Остальные контроли разделяют общий рейтинг.",
+  "ELO inicial de Lichess": "Начальный рейтинг Lichess",
   "ELO Lichess": "Рейтинг Lichess",
   "ELO estimado": "Примерный рейтинг",
   "ELO online": "Онлайн-рейтинг Эло",

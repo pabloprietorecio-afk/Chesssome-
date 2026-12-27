@@ -16,6 +16,47 @@ class FakeAds extends Ads:
 		_started = true
 
 
+class SpyBridge extends RefCounted:
+	var shows := 0
+	var banner_shows := 0
+	var last_search := -2
+	func is_ready() -> bool: return true
+	func show() -> bool:
+		shows += 1
+		return true
+	func update_waiting_banner(search_id: int, _budget: Vector2i, _tall: bool) -> int:
+		last_search = search_id
+		return 50 if search_id >= 0 else 0
+	func show_waiting_banner(_search_id: int) -> void:
+		banner_shows += 1
+	func reward_ready(_kind: String) -> bool: return true
+
+
+func _premium_ads() -> void:
+	var spy := SpyBridge.new()
+	var a := Ads.new()
+	a._bridge = spy
+	a.active_s = 9999
+	Premium._loaded = true
+	Premium.full_owned = false
+	Premium.purchased = false
+	Premium.test_on = false
+	Premium.server = {}
+	_ok(a.maybe_show(false) and spy.shows == 1, "gratis: el anuncio automático funciona")
+	for plan in ["full", "tutor"]:
+		Premium.full_owned = plan == "full"
+		Premium.purchased = plan == "tutor"
+		a.active_s += 1000
+		_ok(Premium.no_auto_ads() and not a.should_prepare() and not a.maybe_show(false) and spy.shows == 1, "sin intersticial con " + plan)
+		_ok(a.update_waiting_banner(1, Vector2i(320, 100)) == 0 and spy.last_search == -1, "sin banner con " + plan)
+		a.show_waiting_banner(1)
+		_ok(spy.banner_shows == 0 and a.reward_ready("pregunta"), "sin banner pero recompensa voluntaria con " + plan)
+	Premium.full_owned = false
+	Premium.purchased = false
+	a.active_s += 1000
+	_ok(not Premium.no_auto_ads() and a.maybe_show(false) and spy.shows == 2, "al caducar o reembolsar vuelve la publicidad normal")
+
+
 func _quick_search_boot() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
@@ -40,6 +81,7 @@ func _quick_search_boot() -> void:
 
 
 func _init() -> void:
+	_premium_ads()
 	_ok(not Ads.is_due(599.0, -1.0, 0, C, false, true), "antes de los 10 minutos de uso no hay anuncio")
 	_ok(Ads.is_due(600.0, -1.0, 0, C, false, true), "a los 10 minutos toca el primero")
 	_ok(not Ads.is_due(2000.0, -1.0, 0, C, true, true), "bloqueado (Kids, online…): nunca")

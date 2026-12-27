@@ -426,6 +426,9 @@ static func build_list(d: Variant, items: Array) -> void:
 
 	# Lo que ocupa lo fijo, para repartir el resto entre las filas.
 	var fixed := top + u(76.0) + u(62.0) + bottom + u(44.0) + u(12.0)
+	var premium_visible: bool = d._premium_home_visible()
+	if premium_visible:
+		fixed += 96.0
 	if d._has_player():
 		column.add_child(_inset(_list_level(d), air))
 		column.add_child(_gap(0.0, u(10.0) - u(6.0)))
@@ -462,6 +465,9 @@ static func build_list(d: Variant, items: Array) -> void:
 		rows.add_child(_list_row(d, def, row_h, today))
 	column.add_child(_gap(0.0, u(12.0) - u(8.0)))
 
+	if premium_visible:
+		column.add_child(_inset(d._premium_home_button(), air))
+		column.add_child(_gap(0.0, 8.0))
 	# Pie: «Opciones» en una píldora, centrada; el idioma, a su derecha.
 	var foot := Control.new()
 	foot.custom_minimum_size = Vector2(0.0, u(44.0))
@@ -655,6 +661,9 @@ static func build_grid(d: Variant) -> void:
 	var banner_h := u(84.0)
 	var cell_gap := u(8.0)
 	var room := H - top - bottom - nav_h - u(8.0) - head_h - hero_h - banner_h - gap * 3.0 - cell_gap * 2.0
+	var premium_visible: bool = d._premium_home_visible()
+	if premium_visible:
+		room -= 96.0
 	# Pantallas bajas: antes de que haga falta desplazar, ceden la portada, el reto de la semana y los huecos.
 	var lacking := u(118.0) * 3.0 - room
 	if lacking > 0.0:
@@ -702,6 +711,9 @@ static func build_grid(d: Variant) -> void:
 	if not bool(d.kids):
 		body.add_child(_grid_campeonato(d, banner_h + u(20.0)))
 	body.add_child(_grid_banner(d, banner_h))
+	if premium_visible:
+		column.add_child(_inset(d._premium_home_button(), air))
+		column.add_child(_gap(0.0, 8.0))
 	column.add_child(_inset(_grid_nav(d, nav_h), air))
 
 
