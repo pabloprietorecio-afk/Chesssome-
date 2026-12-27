@@ -2366,7 +2366,7 @@ func _card_room() -> float:
 	if mode == "learn":
 		return 620.0
 	if mode == "game":
-		return 560.0
+		return 690.0 if _live_rated_clock() else 560.0
 	# En los problemas, igual: el tablero no se mueve. Una explicación larga sale en una ventana semitransparente
 	# que sube por encima del tablero (ver _fit_card).
 	return CARD_MIN + 230.0
@@ -2388,7 +2388,8 @@ func _layout(animate: bool = false) -> void:
 		if child != board_slot and child != top_gap and child != card_pad and child is Control:
 			fixed += (child as Control).get_combined_minimum_size().y
 	_fixed_height = fixed
-	var board_h := clampf(canvas.y - fixed - CARD_MIN, 320.0, maxf(canvas.x, 320.0))
+	var card_min := 585.0 if _live_rated_clock() else CARD_MIN
+	var board_h := clampf(canvas.y - fixed - card_min, 320.0, maxf(canvas.x, 320.0))
 	if wide:
 		# El tablero está a la izquierda: en la columna, toda la altura para la tarjeta.
 		board_h = 0.0
@@ -2689,6 +2690,7 @@ func _tool_button(icon_name: String, text: String, on_press: Callable, tint_name
 
 
 func _build_card() -> void:
+	card_body.add_theme_constant_override("separation", 8 if _live_rated_clock() else 16)
 	var scroll_to := card_scroll.scroll_vertical if _keep_scroll else 0
 	_keep_scroll = false
 	for old in card_body.get_children():
@@ -8785,14 +8787,13 @@ func _lichess_ended(reason: String, winner: int) -> void:
 	_refresh()
 
 
-## Fila bajo el reloj en Lichess: rival y tablas (ofrecer, aceptar o rechazar). Sin gestos:
+## Fila bajo el reloj en Lichess: tablas (ofrecer, aceptar o rechazar). Sin gestos:
 ## en Lichess no hay chat de gestos por la Board API.
 func _lichess_tools() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var side := 120.0
+	var side := 104.0
 	var parts: Array[Control] = []
-	parts.append(_rival_badge(side))
 	var sky := _tint("sky")
 	var rival_offer: bool = lichess.draw_offer[1 - game_color] and not lichess.draw_offer[game_color]
 	if rival_offer:
@@ -9993,7 +9994,7 @@ func _rival_line() -> String:
 func _rival_tools() -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var side := 120.0
+	var side := 104.0 if _live_rated_clock() else 120.0
 	var parts: Array[Control] = []
 	var badge := _rival_badge(side)
 	parts.append(badge)
@@ -14391,6 +14392,57 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 	return row
 
 
+## En partidas con ELO el reloj conserva el tiempo; las identidades y el rating viven en controles
+## de texto independientes, sin depender de la escala del dibujo en perspectiva.
+func _live_rated_clock() -> bool:
+	return mode == "game" and game_clocked and game_state in ["play", "think", "press"] \
+		and (bool(game.get("lichess", false)) or bool(game.get("ranked", false)))
+
+
+func _game_elo_header() -> Control:
+	var external := bool(game.get("lichess", false))
+	var box := VBoxContainer.new()
+	box.name = "GameEloHeader"
+	box.add_theme_constant_override("separation", 2)
+	box.add_child(_centered(_para("ELO Lichess" if external else "ELO online", F_FOOT, _c("accent_text"), font_semibold)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	box.add_child(row)
+	for i in 2:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		var who := (lichess.username if external else online_name) if i == 0 else str(online_rival.get("nombre", ""))
+		if who.strip_edges() == "":
+			who = Loc.t("Tú" if i == 0 else "Rival")
+		var name_label := _text("", F_HEAD, _c("ink"), font_semibold)
+		name_label.name = "MineName" if i == 0 else "RivalName"
+		name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		name_label.text = who
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.clip_text = true
+		name_label.tooltip_text = who
+		# Los nombres largos se ajustan antes de recurrir a los puntos suspensivos.
+		var fit_name := func() -> void:
+			if name_label.size.x < 2.0:
+				return
+			var fs := F_HEAD
+			var font := name_label.get_theme_font("font")
+			while fs > F_CAP and font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > name_label.size.x - 4.0:
+				fs -= 1
+			if name_label.get_theme_font_size("font_size") != fs:
+				name_label.add_theme_font_size_override("font_size", fs)
+		name_label.resized.connect(fit_name)
+		col.add_child(name_label)
+		var value := _lichess_elo(i == 0) if external else _elo_value(online.rating_pair.get("mine" if i == 0 else "rival", {}))
+		var elo := _text(value, F_TITLE, _c("ink"), font_display)
+		elo.name = "MineElo" if i == 0 else "RivalElo"
+		elo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(elo)
+		row.add_child(col)
+	return box
+
+
 func _build_game_card() -> void:
 	if lesson_open:
 		_build_lesson_card()
@@ -14415,8 +14467,8 @@ func _build_game_card() -> void:
 			tone = _c("good") if game_won > 0 else (_c("ink") if game_won == 0 else _c("bad"))
 	title = _para(head, F_TITLE, tone, font_display)
 	if game_clocked and game_state != "over":
-		# Con reloj, el reloj ocupa la tarjeta (el nombre del rival va en el reloj) y, en las online, a su lado, la
-		# insignia del rival, sus gestos y sus opciones. Nada más, para que no haya scroll y el reloj se vea grande.
+		# Con reloj, se muestran los tiempos y, si hay rating, una cabecera legible de ambos jugadores.
+		# Las herramientas de la partida siguen debajo.
 		if game_back > 0:
 			var t0 := _tint("peach")
 			var back_chips := HFlowContainer.new()
@@ -14436,11 +14488,9 @@ func _build_game_card() -> void:
 		var is_online := bool(game.get("online", false))
 		var who := str(online_rival.get("nombre", "")) if is_online else (str(game["rival_nombre"]).split(" ")[0] if game.has("rival_nombre") else Bot.level_name(int(game.get("level", 0))))
 		chess_clock.labels = ["TÚ", who.to_upper().left(14) if who != "" else "RIVAL"]
-		if bool(game.get("lichess", false)):
-			chess_clock.labels = ["ELO " + _lichess_elo(true), who.left(10) + " · " + _lichess_elo(false)]
-			card_body.add_child(_centered(_para("ELO Lichess", F_SUB, _c("accent_text"), font_semibold)))
-		elif bool(game.get("ranked", false)):
-			chess_clock.labels = ["ELO " + _elo_value(online.rating_pair.get("mine", {})), who.left(10) + " · " + _elo_value(online.rating_pair.get("rival", {}))]
+		if _live_rated_clock():
+			chess_clock.labels = [Loc.t("Tú"), Loc.t("Rival")]
+			card_body.add_child(_game_elo_header())
 		card_body.add_child(chess_clock)
 		if bool(game.get("lichess", false)):
 			card_body.add_child(_lichess_tools())
