@@ -2,7 +2,15 @@
 
 - Tres bolsas independientes: Bala cuando minutos × 60 + incremento × 40 < 180
   segundos; Blitz de 180 a 479; General a partir de 480 y sin reloj.
-- Glicko-2, 1500/350/0,06 al empezar sin cuenta Lichess; provisional hasta 10 partidas en cada bolsa.
+- Glicko-2, ELO inicial según la experiencia elegida en la bienvenida: 400 (nuevo),
+  800 (principiante y valor por defecto), 1200 (intermedio), 1600 (avanzado).
+  RD 350 y volatilidad 0,06. Para nuevas cuentas, provisional hasta 15 partidas
+  por bolsa y suelo de RD 150 antes de cada una de esas partidas para acelerar la calibración.
+  Un UID con cualquier fila previa conserva sus puntuaciones, partidas, historial,
+  el umbral anterior de 10 y el punto de partida de 1500 para bolsas no iniciadas
+  (sin migración destructiva). Los perfiles sin filas previas aún no tenían ELO guardado.
+  El nivel declarado queda fijado una vez por UID al consultar el perfil o jugar, y no
+  permite reiniciar los ratings. Las puntuaciones oficiales importadas siguen prevaleciendo.
   Con la cuenta vinculada, la bolsa Bala toma Bala, Blitz toma Blitz y General toma Rápidas de Lichess.
   Se importa solo el rating inicial (RD 350, volatilidad 0,06, cero partidas propias), no su histórico ni su clasificación.
   Se calcula en el Worker, tomando los dos ratings previos en una única transacción
@@ -33,7 +41,7 @@
   acepta un rating o nombre externo declarado por el cliente, ni guarda el bearer,
   ni lo envía al Durable Object. Una identidad Lichess solo puede inicializar un UID
   de A Chess Way; la vinculación utilizada no se puede cambiar para reiniciar ELO.
-  Las bolsas sin rating válido permanecen en 1500 y pueden importarse más adelante
+  Las bolsas sin rating válido conservan su valor inicial y pueden importarse más adelante
   si todavía no han empezado una partida propia. Una caída de Lichess conserva
   el valor y permite reintentar; si se empieza una partida clasificada antes del
   reintento, se fija el valor disponible. Cada bolsa queda fijada al importarse o al

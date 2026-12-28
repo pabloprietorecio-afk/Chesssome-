@@ -164,6 +164,7 @@ var _numbers := {}
 var player := {}
 ## Lo que dijo de su experiencia ("never", "rules", "casual" o "regular") y si saltó el test.
 var experience := ""
+var online_initial_experience := ""
 var test_skipped := false
 ## El intento en curso: {item, t0, ms_first, fail_step, error, help, recorded} (ver _record).
 var _try := {}
@@ -1279,6 +1280,8 @@ func _ready() -> void:
 	online.retry.connect(_online_retry)
 	lichess = Lichess.new()
 	add_child(lichess)
+	online.rating_experience = func() -> String:
+		return online_initial_experience if online_initial_experience != "" else ("rules" if test_skipped or experience == "" else experience)
 	online.rating_lichess_token = func() -> String:
 		return lichess.rating_seed_token() if use_settings and not kids and not Edicion.demo() else ""
 	lichess.account_changed.connect(_lichess_account_changed)
@@ -1543,6 +1546,7 @@ func _load_settings() -> void:
 		language = Loc.device_language()
 		return
 	# Quien ya tenía ajustes de antes de los idiomas sigue en español; quien no, empieza en el idioma del móvil.
+	online_initial_experience = str(cfg.get_value("online", "initial_experience", ""))
 	language = str(cfg.get_value("app", "idioma", "es"))
 	if not language in Loc.LANGUAGES:
 		language = "es"
@@ -1633,6 +1637,7 @@ func _save_settings() -> void:
 	cfg.set_value("pantalla", "oscuro", dark)
 	cfg.set_value("app", "asistente_sitio", assistant_spot)
 	cfg.set_value("online", "foto", online_photo)
+	cfg.set_value("online", "initial_experience", online_initial_experience)
 	cfg.set_value("online", "nombre", online_name)
 	cfg.set_value("online", "ritmo", online_space)
 	cfg.set_value("online", "war", online_war)
@@ -5410,6 +5415,9 @@ func _idle() -> void:
 
 ## Empieza el test de nivel desde lo que el jugador dice de su experiencia.
 func _start_test(exp: String) -> void:
+	if online_initial_experience == "":
+		online_initial_experience = exp
+		_save_settings()
 	experience = exp
 	test_skipped = false
 	reviewed = {}
@@ -5424,6 +5432,9 @@ func _start_test(exp: String) -> void:
 ## Sin test (desde la pregunta de experiencia o a mitad del test): se empieza desde el nivel más bajo, con
 ## los problemas más fáciles, y el nivel se va afinando con cada problema. Lo ya contestado se conserva.
 func _skip_test() -> void:
+	if online_initial_experience == "":
+		online_initial_experience = "rules"
+		_save_settings()
 	experience = "never"
 	test_skipped = true
 	var kept: Array = player.get("tries", [])
@@ -5604,6 +5615,9 @@ func _course_lessons() -> Array:
 
 ## «Nunca he jugado»: el curso desde la primera lección (la primera que no esté hecha).
 func _start_from_zero() -> void:
+	if online_initial_experience == "":
+		online_initial_experience = "never"
+		_save_settings()
 	experience = "never"
 	for l: Dictionary in _course_lessons():
 		if not course_done.has(str(l["id"])):
@@ -7726,7 +7740,7 @@ func _render_rating(data: Dictionary, loaded: bool = false) -> void:
 			body.add_child(_centered(_para("ELO inicial de Lichess", F_SUB, _c("quiet"), font_medium)))
 		body.add_child(_centered(_para(Loc.f("%d partidas clasificadas", int(data.get("n", 0))), F_BODY, _c("quiet"), font_medium)))
 		if bool(data.get("provisional", true)):
-			body.add_child(_centered(_para("ELO provisional hasta 10 partidas", F_SUB, _c("quiet"), font_medium)))
+			body.add_child(_centered(_para(Loc.f("ELO provisional hasta %d partidas", int(data.get("provisionalGames", 10))), F_SUB, _c("quiet"), font_medium)))
 		elif data.get("rank") != null:
 			body.add_child(_centered(_para(Loc.f("Puesto mundial: %d", int(data["rank"])), F_HEAD, _c("accent_text"), font_semibold)))
 		var history: Array = data.get("history", [])
@@ -17232,11 +17246,15 @@ func _open_experience() -> void:
 		["casual", "piece_knight", "sky", "Juego de vez en cuando", "Alguna partida con amigos o en el móvil."],
 		["regular", "piece_queen", "rose", "Juego a menudo", "En un club o por internet."],
 	]
+	var starting_elos := {"never": 400, "rules": 800, "casual": 1200, "regular": 1600}
 	for def: Array in options:
 		var pick := _start_test.bind(str(def[0]))
 		if str(def[0]) == "never" and not course.is_empty():
 			pick = _start_from_zero
-		body.add_child(_option_button(str(def[1]), str(def[2]), str(def[3]), str(def[4]), pick))
+		var detail := Loc.t(str(def[4]))
+		if online_initial_experience == "" and not _has_player():
+			detail += "\n" + Loc.f("ELO online inicial: %d", int(starting_elos[str(def[0])]))
+		body.add_child(_option_button(str(def[1]), str(def[2]), str(def[3]), detail, pick))
 		body.add_child(_spacer(20.0))
 	body.add_child(_spacer(8.0, true))
 	footer.add_child(_centered(_para("El test tiene entre 8 y 12 problemas, con un solo intento y sin ayudas. Al terminar verás tu nivel, en qué fallas y un plan.", F_FOOT + 2, _c("quiet"), font_regular)))

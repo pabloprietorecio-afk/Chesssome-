@@ -100,6 +100,9 @@ var rating_pair := {}
 var rating_profiles := {}
 # Solo devuelve el token de una cuenta Lichess vinculada; no se guarda en Online.
 var rating_lichess_token: Callable
+# Declaración del nivel en la bienvenida, solo para inicializar una vez en el servidor.
+var rating_experience: Callable
+
 var _rating_seed_busy := false
 var _rating_seed_retry_at := 0
 var _rating_seed_uid := ""
@@ -596,6 +599,11 @@ func _rating_request(body: Dictionary) -> Dictionary:
 	return data if data is Dictionary else {}
 
 
+func _rating_initial_experience() -> String:
+	var value := str(rating_experience.call()) if rating_experience.is_valid() else "rules"
+	return value if value in ["never", "rules", "casual", "regular"] else "rules"
+
+
 func rating_seed_account_changed() -> void:
 	_rating_seed_generation += 1
 	_rating_seed_retry_at = 0
@@ -619,7 +627,7 @@ func _seed_lichess_rating() -> Dictionary:
 		return {}
 	var generation := _rating_seed_generation
 	_rating_seed_busy = true
-	var result := await _rating_request({"op": "seed_lichess", "lichessToken": token})
+	var result := await _rating_request({"op": "seed_lichess", "lichessToken": token, "experience": _rating_initial_experience()})
 	_rating_seed_busy = false
 	if current_uid == uid and generation == _rating_seed_generation:
 		_rating_seed_uid = uid
@@ -633,7 +641,7 @@ func _seed_lichess_rating() -> Dictionary:
 
 
 func rating_profile(pool: String) -> Dictionary:
-	var data := await _rating_request({"op": "profile", "pool": pool})
+	var data := await _rating_request({"op": "profile", "pool": pool, "experience": _rating_initial_experience()})
 	# Un servidor antiguo no ofrece seedable; sigue funcionando sin enviar el token.
 	if data.get("seedable", false) == true:
 		var imported := await _seed_lichess_rating()

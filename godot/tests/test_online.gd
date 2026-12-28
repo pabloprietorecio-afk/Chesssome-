@@ -9,12 +9,14 @@ var hechos := 0
 
 class SeedProbe extends Online:
 	var calls: Array[String] = []
+	var requested_levels: Array[String] = []
 	var linked := true
 	var legacy := false
 	var unavailable := false
 	var established := false
 
 	func _rating_request(body: Dictionary) -> Dictionary:
+		requested_levels.append(str(body.get("experience", "")))
 		if body.op == "seed_lichess":
 			calls.append("seed")
 			if body.get("lichessToken") != "fixture-token" or unavailable:
@@ -33,9 +35,11 @@ class SeedProbe extends Online:
 func _test_seed_client() -> void:
 	var probe := SeedProbe.new()
 	probe.uid = "local"
+	probe.rating_experience = func() -> String: return "casual"
 	probe.rating_lichess_token = func() -> String: return "fixture-token" if probe.linked else ""
 	var result := await probe.rating_profile("general")
 	_ok(result.r == 1358 and result.n == 0 and result.provisional, "ELO inicial leído del servidor, provisional")
+	_ok(probe.requested_levels == ["casual", "casual"], "nivel elegido enviado tanto al perfil como a la importación Lichess")
 	_ok(probe.rating_profiles.general.r == 1358, "se actualiza el perfil visible antes de entrar a jugar")
 	result = await probe.rating_profile("bullet")
 	_ok(result.r == 1200 and probe.calls.count("seed") == 1, "importación agrupada y cacheada por modalidad")
@@ -57,6 +61,8 @@ func _test_seed_client() -> void:
 	await probe.rating_profile("blitz")
 	_ok(probe.calls.count("seed") == 2, "no insiste inmediatamente si Lichess falla")
 	probe.rating_lichess_token = Callable()
+	probe.rating_experience = Callable()
+	_ok(probe._rating_initial_experience() == "rules", "nivel sin elección: principiante")
 	probe.free()
 
 
