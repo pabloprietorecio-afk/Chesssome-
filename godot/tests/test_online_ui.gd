@@ -199,25 +199,52 @@ func _test_compact_lobby(demo: Control) -> void:
 		bridge.status = "ok"
 		Engine.register_singleton("EsperaOnline", bridge)
 	demo._lobby_polling = true # No se consulta Firebase en esta prueba de interfaz.
-	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
-		demo.size = screen
-		for lang in Loc.LANGUAGES:
-			Loc.apply(lang)
-			for war in [false, true]:
-				demo.online_war = war
-				demo._open_online()
-				await _frames(8)
-				var scroll: ScrollContainer = demo.progress_scroll
-				var bar := scroll.get_v_scroll_bar()
-				var viewport := scroll.get_global_rect()
-				var visible_all := bar.max_value <= bar.page + 1.0
-				for button in demo.progress.find_children("*", "Button", true, false):
-					if button == _find_button(demo.progress, Loc.t("Volver")):
-						continue
-					visible_all = visible_all and viewport.grow(1.0).encloses(button.get_global_rect())
-					for label in button.find_children("*", "Label", true, false):
-						visible_all = visible_all and button.get_global_rect().grow(1.0).encloses(label.get_global_rect())
-				_ok(visible_all, "sala compacta sin scroll ni recortes: %s %s war=%s (%.0f/%.0f)" % [str(screen), lang, str(war), bar.max_value, bar.page])
+	var old_token: String = demo.lichess._token
+	var old_lichess_name: String = demo.lichess.username
+	for linked in [false, true]:
+		demo.lichess._token = "test-token" if linked else ""
+		demo.lichess.username = "JugadorPrueba" if linked else ""
+		for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
+			demo.size = screen
+			for lang in Loc.LANGUAGES:
+				Loc.apply(lang)
+				for war in [false, true]:
+					demo.online_war = war
+					demo._open_online()
+					if linked:
+						demo._apply_linked_ratings(demo.progress.find_child("LobbyLichessRatings", true, false), {"bullet": {"r": 1805, "provisional": true}, "rapid": {"r": 1922, "provisional": false}})
+					await _frames(8)
+					var scroll: ScrollContainer = demo.progress_scroll
+					var bar := scroll.get_v_scroll_bar()
+					var viewport := scroll.get_global_rect()
+					var visible_all := bar.max_value <= bar.page + 1.0
+					var overview := demo.progress.find_child("EloOverview", true, false) as Control
+					visible_all = visible_all and viewport.grow(1.0).encloses(overview.get_global_rect())
+					for button in demo.progress.find_children("*", "Button", true, false):
+						if button == _find_button(demo.progress, Loc.t("Volver")):
+							continue
+						visible_all = visible_all and viewport.grow(1.0).encloses(button.get_global_rect())
+						for label in button.find_children("*", "Label", true, false):
+							visible_all = visible_all and button.get_global_rect().grow(1.0).encloses(label.get_global_rect())
+					_ok(visible_all, "sala compacta sin scroll ni recortes: %s %s war=%s linked=%s (%.0f/%.0f)" % [str(screen), lang, str(war), str(linked), bar.max_value, bar.page])
+	demo.online.rating_profiles = {"bullet": {"r": 1401, "provisional": false}}
+	demo._open_online()
+	await _frames(8)
+	var overview := demo.progress.find_child("EloOverview", true, false) as Control
+	var external := overview.find_child("LobbyLichessRatings", true, false) as VBoxContainer
+	demo._apply_linked_ratings(external, {"bullet": {"r": 1805, "provisional": true}, "rapid": {"r": 1922, "provisional": false}})
+	_ok(overview.find_child("ACW_bullet", true, false).text == "1401" and overview.find_child("Lichess_bullet", true, false).text == "1805?" and overview.find_child("Lichess_rapid", true, false).text == "1922", "sala: ambas escalas visibles e independientes")
+	_ok(overview.find_child("Lichess_blitz", true, false).text == "—", "sala: no inventa ELO externo ausente")
+	demo._apply_linked_ratings(external, {})
+	_ok(external.get_node("ExternalRatingStatus").visible and external.get_node("ExternalRatingStatus").text == Loc.t("ELO no disponible"), "sala: informa cuándo falla la consulta")
+	demo.lichess._token = ""
+	demo.lichess.username = ""
+	demo._lichess_account_changed()
+	_ok(demo.progress.find_child("LobbyLichessRatings", true, false) == null and _find_button(demo.progress, Loc.t("Conectar Lichess")) != null, "sala: tras desvincular no muestra datos anteriores y permite conectar")
+	demo.lichess._token = old_token
+	demo.lichess.username = old_lichess_name
+	demo.online.rating_profiles.clear()
+
 	Loc.apply("es")
 	demo.online_war = true
 	demo._open_online()
