@@ -227,6 +227,21 @@ func _test_compact_lobby(demo: Control) -> void:
 						for label in button.find_children("*", "Label", true, false):
 							visible_all = visible_all and button.get_global_rect().grow(1.0).encloses(label.get_global_rect())
 					_ok(visible_all, "sala compacta sin scroll ni recortes: %s %s war=%s linked=%s (%.0f/%.0f)" % [str(screen), lang, str(war), str(linked), bar.max_value, bar.page])
+	# Composición aireada de la propuesta, sin accesos adicionales de perfil.
+	demo.online_blocked = {}
+	demo.avatar = ""
+	demo.online_spaces = {}
+	demo.size = Vector2(1080, 2400)
+	for lang in Loc.LANGUAGES:
+		Loc.apply(lang)
+		demo._open_online()
+		demo._apply_linked_ratings(demo.progress.find_child("LobbyLichessRatings", true, false), {"bullet": {"r": 1500}, "rapid": {"r": 1350, "provisional": false}})
+		await _frames(8)
+		var bar: VScrollBar = demo.progress_scroll.get_v_scroll_bar()
+		_ok(bar.max_value <= bar.page + 1.0, "sala naranja alta completa: " + lang)
+	demo.online_blocked = {"fake": "Rival"}
+	demo.avatar = "foto"
+	demo.online_spaces = {"5+3": 2}
 	demo.online.rating_profiles = {"bullet": {"r": 1401, "provisional": false}}
 	demo._open_online()
 	await _frames(8)
@@ -235,14 +250,15 @@ func _test_compact_lobby(demo: Control) -> void:
 	demo._apply_linked_ratings(external, {"bullet": {"r": 1805, "provisional": true}, "rapid": {"r": 1922, "provisional": false}})
 	_ok(overview.find_child("ACW_bullet", true, false).text == "1401" and overview.find_child("Lichess_bullet", true, false).text == "1805?" and overview.find_child("Lichess_rapid", true, false).text == "1922", "sala: ambas escalas visibles e independientes")
 	_ok(overview.find_child("Lichess_blitz", true, false).text == "—", "sala: no inventa ELO externo ausente")
+	var table := overview.find_child("LobbyRatingPanel", true, false) as PanelContainer
+	_ok(table != null and (table.get_theme_stylebox("panel") as StyleBoxFlat).corner_radius_top_left > 0, "sala: panel común de las dos clasificaciones")
 	for prefix in ["ACW_", "Lichess_"]:
 		for key in (["bullet", "blitz", "general"] if prefix == "ACW_" else ["bullet", "blitz", "rapid"]):
-			var pill := overview.find_child(prefix + key + "_Pill", true, false) as PanelContainer
 			var value := overview.find_child(prefix + key, true, false) as Label
-			_ok(pill != null and value != null and value.get_theme_font_size("font_size") <= 42 and (pill.get_theme_stylebox("panel") as StyleBoxFlat).corner_radius_top_left > 0, "sala: píldora compacta de rating " + prefix + key)
-	var own_pill := overview.find_child("ACW_bullet_Pill", true, false) as PanelContainer
-	var external_pill := overview.find_child("Lichess_bullet_Pill", true, false) as PanelContainer
-	_ok((own_pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color != (external_pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color, "sala: color diferente para cada escala")
+			_ok(value != null and value.get_theme_font_size("font_size") <= 42, "sala: puntuación compacta " + prefix + key)
+	var own_value := overview.find_child("ACW_bullet", true, false) as Label
+	var external_value := overview.find_child("Lichess_bullet", true, false) as Label
+	_ok(own_value.get_theme_color("font_color") == demo._lobby_color("accent") and external_value.get_theme_color("font_color") == demo._lobby_color("blue"), "sala: naranja propio y azul de Lichess")
 	demo._apply_linked_ratings(external, {})
 	_ok(external.get_node("ExternalRatingStatus").visible and external.get_node("ExternalRatingStatus").text == Loc.t("ELO no disponible"), "sala: informa cuándo falla la consulta")
 	demo.lichess._token = ""
