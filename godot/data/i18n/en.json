@@ -1,4 +1,6 @@
 {
+  "ELO provisional hasta %d partidas": "Provisional rating until %d games",
+  "ELO online inicial: %d": "Initial online rating: %d",
   "Ver ELO": "View rating",
   "Anterior → nuevo": "Previous → new rating",
   "Variación de ELO no disponible": "Rating change unavailable",

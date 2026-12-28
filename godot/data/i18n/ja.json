@@ -1,4 +1,6 @@
 {
+  "ELO provisional hasta %d partidas": "%d局までは暫定レーティング",
+  "ELO online inicial: %d": "初期オンラインレーティング：%d",
   "Ver ELO": "レーティングを見る",
   "Anterior → nuevo": "以前 → 新しいレーティング",
   "Variación de ELO no disponible": "レーティング変動を取得できません",

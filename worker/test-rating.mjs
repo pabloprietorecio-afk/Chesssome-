@@ -56,23 +56,23 @@ test("one receipt, both players, retries/concurrent requests, isolated pools and
   const doc=game();
   const r=verifiedResult(doc);
   const [a,b]=await Promise.all([Promise.resolve().then(()=>rating.settle("g1",r,doc,"a")),Promise.resolve().then(()=>rating.settle("g1",r,doc,"b"))]);
-  assert.equal(a.before,1500);assert.equal(b.before,1500);
-  assert.ok(a.after<1500 && b.after>1500);
+  assert.equal(a.before,800);assert.equal(b.before,800);
+  assert.ok(a.after<800 && b.after>800);
   assert.equal(rating.row("a","general").n,1);
   assert.equal(rating.row("b","general").n,1);
   assert.deepEqual(rating.settle("g1",r,doc,"a"),a);
   assert.equal(rating.profile("a","general").top.length,0);
-  assert.equal(rating.profile("a","bullet").r,1500);
-  for(let i=2;i<=10;i++) rating.settle("g"+i,r,doc,"a");
+  assert.equal(rating.profile("a","bullet").r,800);
+  for(let i=2;i<=15;i++) rating.settle("g"+i,r,doc,"a");
   assert.equal(rating.profile("b","general").rank,1);
   assert.equal(rating.profile("a","general").rank,2);
-  assert.equal(rating.profile("b","general").history.length,10);
+  assert.equal(rating.profile("b","general").history.length,15);
   assert.equal(rating.profile("b","general").top[0].name,"Rival");
   assert.equal(rating.profile("b","general").provisional,false);
   assert.equal(rating.profile("b","blitz").n,0);
   const blitz=game("5+0"); rating.settle("blitz",verifiedResult(blitz),blitz,"b");
   assert.equal(rating.profile("b","blitz").n,1);
-  assert.equal(rating.profile("b","general").n,10);
+  assert.equal(rating.profile("b","general").n,15);
   assert.equal(rating.receipt("g1","outsider"),null);
 });
 test("route does not accept unauthenticated or fabricated game data",async()=>{
@@ -109,7 +109,7 @@ test("seed provisional only once per pool; ratings and confirmed history never o
   assert.equal(rating.seed("a","lichess-a",{bullet:2800,general:2900}).state,"unchanged");
   assert.equal(rating.seed("a","other",{bullet:2800,general:2900}).state,"conflict");
   assert.equal(rating.seed("c","lichess-a",{bullet:2800,general:2900}).state,"conflict");
-  assert.equal(rating.row("c","bullet").r,1500);
+  assert.equal(rating.row("c","bullet").r,800);
   const match=game();
   const rec=rating.settle("new",verifiedResult(match),match,"a");
   assert.equal(rec.before,1358);
@@ -122,15 +122,15 @@ test("missing category can be seeded later by the same linked account if not alr
   const rating=store();
   assert.equal(rating.seed("a","lichess-a",{bullet:1660}).state,"seeded");
   assert.equal(rating.profile("a","general").seedable,true);
-  assert.equal(rating.profile("a","general").r,1500);
+  assert.equal(rating.profile("a","general").r,800);
   assert.equal(rating.seed("a","lichess-b",{general:3000}).state,"conflict");
   assert.equal(rating.seed("a","lichess-a",{general:1338}).profiles.general.r,1338);
   const g=game("5+3");
   const started=rating.matchRatings(g,"a",["a","b"]);
-  assert.equal(started.mine.r,1500);
+  assert.equal(started.mine.r,800);
   assert.equal(rating.profile("a","blitz").seedable,false);
   assert.equal(rating.seed("a","lichess-a",{blitz:1900}).state,"unchanged");
-  assert.equal(rating.row("a","blitz").r,1500);
+  assert.equal(rating.row("a","blitz").r,800);
 });
 test("seed route authenticates Firebase and Lichess; never trusts client ratings or forwards bearer to storage",async()=>{
   const rating=store(), old=globalThis.fetch;
@@ -152,7 +152,7 @@ test("seed route authenticates Firebase and Lichess; never trusts client ratings
     const x=await ratingRoute({op:"seed_lichess",token:"firebase-token",lichessToken:"valid-token",values:{general:3000},account:"victim",uid:"victim"},env);
     assert.equal(x.state,"seeded"); assert.equal(x.profiles.general.r,1358);
     assert.equal(x.profiles.blitz.r,1300); assert.equal(x.profiles.bullet.r,1200);
-    assert.equal(rating.row("victim","general").r,1500);
+    assert.equal(rating.row("victim","general").r,800);
     assert.equal(storageCalls.some(c=>JSON.stringify(c).includes("valid-token")),false);
     assert.equal(storageCalls.at(-1).account,"pablo");
     const calls=requests.length;
@@ -172,10 +172,62 @@ test("unavailable Lichess, malformed profile or unauthenticated request does not
       globalThis.fetch=async (url)=>url.startsWith("https://identitytoolkit")?Response.json({users:[{localId:"a"}]}):external();
       const p=await ratingRoute({op:"seed_lichess",token:"firebase-token",lichessToken:"token"},env);
       assert.equal(p.state,"unavailable");
-      assert.equal(rating.profile("a","general").r,1500);
+      assert.equal(rating.profile("a","general").r,800);
       assert.equal(rating.profile("a","general").seedable,true);
     }
     globalThis.fetch=async()=>Response.json({}, {status:401});
     await assert.rejects(ratingRoute({op:"seed_lichess",token:"fake",lichessToken:"token"},env),/sesión no válida/);
   } finally {globalThis.fetch=old;}
+});
+
+test("new self-declared levels are fixed once, default 800, independent pools and Lichess precedence", async()=>{
+  const rating=store();
+  for (const [level,value] of [["never",400],["rules",800],["casual",1200],["regular",1600],[undefined,800]]) {
+    const uid=level||"default";
+    const p=await (await rating.fetch(new Request("https://rating/",{method:"POST",body:JSON.stringify({op:"profile",uid,pool:"general",experience:level})}))).json();
+    assert.equal(p.r,value);
+    assert.equal(p.provisionalGames,15);
+    assert.equal(rating.profile(uid,"blitz").r,value);
+    rating.register(uid,"regular");
+    assert.equal(rating.profile(uid,"bullet").r,value);
+    assert.equal(rating.seed(uid,"lichess-"+uid,{bullet:1462}).profiles.bullet.r,1462);
+    assert.equal(rating.profile(uid,"general").r,value);
+  }
+  assert.equal(rating.register("malformed","constructor").initial_r,800);
+});
+test("migration never changes stored old ratings, even zero-game rows, and legacy ranks stay confirmed",()=>{
+  const r=store();
+  r.sql.exec("INSERT INTO rating VALUES (?,?,?,?,?,?,?)","legacy","general","Veteran",1732.25,79,.07,12);
+  r.sql.exec("INSERT INTO rating VALUES (?,?,?,?,?,?,?)","legacy","bullet","Veteran",1500,350,.06,0);
+  const oldGeneral=r.row("legacy","general"),oldBullet=r.row("legacy","bullet");
+  r.register("legacy","never");
+  assert.deepEqual(r.row("legacy","general"),oldGeneral);
+  assert.deepEqual(r.row("legacy","bullet"),oldBullet);
+  assert.equal(r.profile("legacy","blitz").r,1500);
+  assert.equal(r.profile("legacy","general").rank,1);
+  assert.equal(r.profile("legacy","general").provisionalGames,10);
+  assert.equal(r.profile("legacy","bullet").seedable,false);
+  const profiles=r.seed("legacy","legacy-lichess",{general:2500,bullet:2300,blitz:1800}).profiles;
+  assert.equal(profiles.general.r,1732);
+  assert.equal(profiles.bullet.r,1500);
+  assert.equal(profiles.blitz.r,1800);
+  assert.deepEqual(r.row("legacy","general"),oldGeneral);
+  assert.deepEqual(r.row("legacy","bullet"),oldBullet);
+});
+test("new users remain provisional after 14 ranked games; legacy rankings unaffected; higher calibration",()=>{
+  const rating=store(),doc=game(),result=verifiedResult(doc);
+  rating.register("a","rules"); rating.register("b","rules");
+  for(let i=1;i<=14;i++) rating.settle("g"+i,result,doc,"a");
+  assert.equal(rating.profile("a","general").n,14);
+  assert.equal(rating.profile("a","general").rank,null);
+  assert.equal(rating.profile("a","general").top.length,0);
+  rating.settle("g15",result,doc,"a");
+  assert.equal(rating.profile("a","general").provisional,false);
+  assert.equal(rating.profile("b","general").rank,1);
+  const stronger={r:800,rd:70,vol:.06,n:14};
+  const normal=pairedRatings(stronger,stronger,1,[10,10]);
+  const provisional=pairedRatings(stronger,stronger,1,[15,15]);
+  assert.ok(provisional[0].r>normal[0].r);
+  const settled={...stronger,n:15};
+  assert.deepEqual(pairedRatings(settled,settled,1,[15,15]),pairedRatings(settled,settled,1,[10,10]));
 });
