@@ -300,27 +300,32 @@ func _test_live_game_elo(demo: Control) -> void:
 		for color in [0, 1]:
 			demo._lichess_started(color)
 			await _frames(20)
-			var header: Control = demo.card_body.find_child("GameEloHeader", true, false)
-			_ok(header != null and _has_text(header, "ELO Lichess"), "partida del servicio externo: origen del ELO explícito")
-			if header != null:
-				var own: Label = header.find_child("MineName", true, false)
-				var rival: Label = header.find_child("RivalName", true, false)
-				var mine: Label = header.find_child("MineElo", true, false)
-				var theirs: Label = header.find_child("RivalElo", true, false)
-				_ok(own.text == "JugadorPropio" and rival.text == "satrancada" and mine.text == "1338" and theirs.text == "1358?", "ambos nombres y ELO correctos, sin invertir al cambiar de color")
-				_ok(mine.get_theme_font_size("font_size") >= 58 and own.get_theme_font_size("font_size") >= 38 and demo.card_scroll.get_global_rect().grow(1.0).encloses(header.get_global_rect()), "ELO y nombres grandes y visibles: %s color=%d" % [str(screen), color])
-				_ok(demo.chess_clock.labels == ["Tú", "Rival"] and demo.chess_clock.size.y >= 170.0, "reloj sin ocultar ELO ni nombres")
-				var bar: VScrollBar = demo.card_scroll.get_v_scroll_bar()
-				_ok(bar.max_value <= bar.page + 1.0, "partida Lichess sin scroll: %s" % str(screen))
+			var source: Label = demo.card_body.find_child("GameEloSource", true, false)
+			var clock: ChessClock = demo.chess_clock
+			_ok(source != null and source.text == "ELO Lichess", "partida del servicio externo: origen del ELO explícito")
+			_ok(clock.labels == ["JugadorPropio", "satrancada"] and clock.ratings == ["1338", "1358?"], "ambos nombres y ELO integrados, sin invertir al cambiar de color")
+			clock._setup_camera()
+			var name_fs := clock._front_font_size(clock.labels[0], clock.label_font, 0.072, 0.52, 0.482, 0.73, 0.98)
+			var elo_fs := clock._front_font_size("ELO " + clock.ratings[0], clock.label_font, 0.09, 0.73, 0.47, 0.94, 0.95)
+			var front_w := (clock._p(clock._front3(1.0, 1.0)) - clock._p(clock._front3(0.0, 1.0))).length()
+			_ok(name_fs >= 30 and elo_fs >= 30 and front_w >= 650.0, "nombre y ELO de tamaño legible dentro del reloj: %s color=%d (%d/%d, ancho %.0f)" % [str(screen), color, name_fs, elo_fs, front_w])
+			_ok(demo.card_scroll.get_global_rect().grow(1.0).encloses(clock.get_global_rect()), "reloj entero y visible")
+			var bar: VScrollBar = demo.card_scroll.get_v_scroll_bar()
+			_ok(bar.max_value <= bar.page + 1.0, "partida Lichess sin scroll: %s" % str(screen))
+
 	# Los nombres se ajustan conservando los caracteres reales y el provisional; no se traduce un alias.
 	demo.lichess.username = "WWWWWWWWWWWWWWWWWWWW"
 	demo.lichess.rival_name = "Sin reloj"
 	demo.lichess.my_rating = 0
 	demo._lichess_started(1)
 	await _frames(20)
-	var h: Control = demo.card_body.find_child("GameEloHeader", true, false)
-	_ok(h.find_child("MineName", true, false).text == demo.lichess.username and h.find_child("MineName", true, false).get_theme_font_size("font_size") < 46, "el alias largo ajusta su tamaño")
-	_ok(h.find_child("RivalName", true, false).text == "Sin reloj" and h.find_child("MineElo", true, false).text == "—", "nombre sin alterar, rating ausente no inventado")
+	var clock: ChessClock = demo.chess_clock
+	clock._setup_camera()
+	var long_fs := clock._front_font_size(clock.labels[0], clock.label_font, 0.072, 0.52, 0.482, 0.73, 0.98)
+	var short_fs := clock._front_font_size("Oso", clock.label_font, 0.072, 0.52, 0.482, 0.73, 0.98)
+	_ok(clock.labels[0] == demo.lichess.username and long_fs < short_fs, "el alias largo ajusta su tamaño")
+	_ok(clock.labels[1] == "Sin reloj" and clock.ratings[0] == "—", "nombre sin alterar, rating ausente no inventado")
+
 	# Mismo HUD con el rating de A Chess Way, nunca mezclado con Lichess.
 	demo.game["lichess"] = false
 	demo.game["ranked"] = true
@@ -329,14 +334,15 @@ func _test_live_game_elo(demo: Control) -> void:
 	demo.online.rating_pair = {"mine": {"r": 1499, "provisional": true}, "rival": {"r": 1625, "provisional": false}}
 	demo._refresh(false)
 	await _frames(12)
-	h = demo.card_body.find_child("GameEloHeader", true, false)
-	_ok(_has_text(h, "ELO online") and h.find_child("MineName", true, false).text == "Oso" and h.find_child("RivalName", true, false).text == "Otro", "cabecera propia: nombres de A Chess Way")
-	_ok(h.find_child("MineElo", true, false).text == "1499?" and h.find_child("RivalElo", true, false).text == "1625", "cabecera propia: ELO de la pareja del servidor")
+	var source: Label = demo.card_body.find_child("GameEloSource", true, false)
+	clock = demo.chess_clock
+	_ok(source.text == "ELO online" and clock.labels == ["Oso", "Otro"], "reloj propio: nombres de A Chess Way")
+	_ok(clock.ratings == ["1499?", "1625"], "reloj propio: ELO de la pareja del servidor")
 	demo.online.rating_pair["rival"]["r"] = 1626
 	demo._online_rating_changed()
 	await _frames(8)
-	h = demo.card_body.find_child("GameEloHeader", true, false)
-	_ok(h.find_child("RivalElo", true, false).text == "1626", "la cabecera se actualiza al recibir el rating del servidor")
+	_ok(demo.chess_clock.ratings[1] == "1626", "el reloj se actualiza al recibir el rating del servidor")
+
 	demo.game["lichess"] = true
 	demo._leave_game()
 	demo.size = old_size

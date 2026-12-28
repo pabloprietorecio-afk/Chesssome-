@@ -25,6 +25,16 @@ var call_press := false
 ## Puede pulsarse ahora (si no, un toque solo da `pressed_early`).
 var can_press := false
 var labels := ["TÚ", "RIVAL"]
+## No vacía en una partida clasificada: nombre original y ELO separados por jugador.
+var ratings: Array[String] = []
+const RATED_H := 3.65
+const RATED_CLOCK_HEIGHT := 480.0
+
+func has_ratings() -> bool:
+	return ratings.size() == 2
+
+func _body_height() -> float:
+	return RATED_H if has_ratings() else H
 var digits_font: Font
 var label_font: Font
 var dark := false
@@ -141,6 +151,9 @@ static func time_text(ms: float) -> String:
 # ---------------------------------------------------------------- proyección
 
 func _setup_camera() -> void:
+	# El reloj de competición deja ver más frontal y menos tapa, sin perder la perspectiva.
+	_cam = Vector3(0.0, 7.0, 16.5) if has_ratings() else Vector3(0.0, 12.5, 13.0)
+	_look = Vector3(0.0, 1.65, 0.0) if has_ratings() else Vector3(0.0, 0.9, 0.0)
 	_fwd = (_look - _cam).normalized()
 	_right = _fwd.cross(Vector3.UP).normalized()
 	_upv = _right.cross(_fwd)
@@ -150,8 +163,10 @@ func _setup_camera() -> void:
 	var pts: Array[Vector2] = []
 	for x: float in [-W * 0.5, W * 0.5]:
 		pts.append(_raw(Vector3(x, 0.0, Z_BOTTOM_FRONT)))
-		pts.append(_raw(Vector3(x, H, Z_BACK)))
-		pts.append(_raw(Vector3(x * 0.72, H + BTN_UP + 0.95, BTN_Z - BTN_D * 0.5)))
+		pts.append(_raw(Vector3(x, _body_height(), Z_BACK)))
+		pts.append(_raw(Vector3(x * 0.72, _body_height() + BTN_UP + 0.95, BTN_Z - BTN_D * 0.5)))
+		if has_ratings():
+			pts.append(_raw(Vector3(x, _body_height(), Z_TOP_FRONT)))
 	var r := Rect2(pts[0], Vector2.ZERO)
 	for p in pts:
 		r = r.expand(p)
@@ -204,12 +219,12 @@ func _textured(pts: PackedVector2Array, uv: PackedVector2Array, tex: Texture2D, 
 
 func _top3(u: float, v: float) -> Vector3:
 	# Cara de arriba: u de izquierda a derecha, v de atrás hacia delante.
-	return Vector3(lerpf(-W * 0.5, W * 0.5, u), H, lerpf(Z_BACK, Z_TOP_FRONT, v))
+	return Vector3(lerpf(-W * 0.5, W * 0.5, u), _body_height(), lerpf(Z_BACK, Z_TOP_FRONT, v))
 
 
 func _front3(u: float, v: float) -> Vector3:
 	# Cara de delante (inclinada hacia atrás): v de arriba abajo.
-	return Vector3(lerpf(-W * 0.5, W * 0.5, u), lerpf(H, 0.0, v), lerpf(Z_TOP_FRONT, Z_BOTTOM_FRONT, v))
+	return Vector3(lerpf(-W * 0.5, W * 0.5, u), lerpf(_body_height(), 0.0, v), lerpf(Z_TOP_FRONT, Z_BOTTOM_FRONT, v))
 
 
 # ---------------------------------------------------------------- dibujo
@@ -255,7 +270,7 @@ func _draw() -> void:
 	# Huecos de los pulsadores y pulsadores (primero el de detrás no importa: no se tapan).
 	for side in 2:
 		var cx := -BTN_X if side == 0 else BTN_X
-		var slot := _box_top_poly(cx, H + 0.001, BTN_W + 0.36, BTN_D + 0.3)
+		var slot := _box_top_poly(cx, _body_height() + 0.001, BTN_W + 0.36, BTN_D + 0.3)
 		draw_colored_polygon(slot, Color("141a28") if dark else Color("cfd7e6"))
 	for side in 2:
 		_draw_button(side)
@@ -275,52 +290,69 @@ func _draw_screen(side: int) -> void:
 	u0 += 0.035 if side == 0 else 0.0
 	u1 -= 0.0 if side == 0 else 0.035
 	var on := running == side
+	var rated := has_ratings()
+	var bottom := 0.51 if rated else 0.68
 	# Bisel: un marco claro arriba y oscuro abajo, como hundido en el panel.
-	var bezel := _face_poly(_front3, u0 - 0.008, 0.13, u1 + 0.008, 0.68, 0.028, 0.1)
+	var bezel := _face_poly(_front3, u0 - 0.008, 0.11 if rated else 0.13, u1 + 0.008, bottom, 0.028, 0.1)
 	draw_colored_polygon(bezel, Color("0b0d12"))
 	draw_polyline(_closed(bezel), Color(1, 1, 1, 0.12), 2.0, true)
 	var lcd_on := Color("142a22") if on else Color("10161a")
-	var lcd := _face_poly(_front3, u0, 0.15, u1, 0.66, 0.025, 0.09)
+	var lcd := _face_poly(_front3, u0, 0.13 if rated else 0.15, u1, bottom - 0.02, 0.025, 0.09)
 	draw_colored_polygon(lcd, lcd_on)
 	# Luz de la pantalla encendida (más clara por arriba).
 	if on:
-		draw_colored_polygon(_face_poly(_front3, u0 + 0.004, 0.16, u1 - 0.004, 0.42, 0.02, 0.07), Color(0.5, 1.0, 0.8, 0.06))
+		draw_colored_polygon(_face_poly(_front3, u0 + 0.004, 0.14 if rated else 0.16, u1 - 0.004, 0.31 if rated else 0.42, 0.02, 0.07), Color(0.5, 1.0, 0.8, 0.06))
 	var ms := float(times[side])
 	var low := ms < 10000.0 and running != -1
-	var ink := Color("ff7a8a") if low else (Color("d9fff0") if on else Color("5e6a72"))
+	var ink := Color("ff7a8a") if low else (Color("d9fff0") if on else (Color("bdc9d1") if rated else Color("5e6a72")))
 	if digits_font != null:
 		var text := time_text(ms)
 		# Segmentos apagados detrás de las cifras, como en una pantalla de cristal líquido.
 		var ghost := ""
 		for ch in text:
 			ghost += "8" if ch >= "0" and ch <= "9" else ch
-		_draw_on_front(ghost, digits_font, u0, 0.19, u1, 0.62, Color(1, 1, 1, 0.045), 0.78)
-		_draw_on_front(text, digits_font, u0, 0.19, u1, 0.62, ink, 0.78)
+		_draw_on_front(ghost, digits_font, u0, 0.15 if rated else 0.19, u1, bottom - 0.06, Color(1, 1, 1, 0.045), 0.90 if rated else 0.78)
+		_draw_on_front(text, digits_font, u0, 0.15 if rated else 0.19, u1, bottom - 0.06, ink, 0.90 if rated else 0.78)
 	# Brillo del cristal en diagonal.
 	var g0 := _p(_front3(u0 + 0.02, 0.17))
 	var g1 := _p(_front3(u0 + 0.12, 0.17))
-	var g2 := _p(_front3(u0 + 0.07, 0.62))
-	var g3 := _p(_front3(u0 - 0.0, 0.62))
+	var g2 := _p(_front3(u0 + 0.07, bottom - 0.06))
+	var g3 := _p(_front3(u0 - 0.0, bottom - 0.06))
 	draw_colored_polygon(PackedVector2Array([g0, g1, g2, g3]), Color(1, 1, 1, 0.04))
 	# Etiqueta grabada debajo; se ilumina la del lado que corre.
 	if label_font != null:
 		var lab_ink := accent if on else Color("9aa3b5")
-		_draw_on_front(Loc.t(str(labels[side])), label_font, u0, 0.72, u1, 0.9, lab_ink, 0.95)
+		if rated:
+			# Dos líneas grabadas en el frontal, con contraste también en el lado parado.
+			# El alias es dato del jugador, no una cadena que deba traducirse.
+			_draw_on_front(str(labels[side]), label_font, u0 - 0.018, 0.52, u1 + 0.012, 0.73, Color("fff3dc") if on else Color("edf1f7"), 0.98)
+			_draw_on_front("ELO " + ratings[side], label_font, u0, 0.73, u1, 0.94, accent.lightened(0.22) if on else Color("d0dbe8"), 0.95)
+		else:
+			_draw_on_front(Loc.t(str(labels[side])), label_font, u0, 0.72, u1, 0.9, lab_ink, 0.95)
 
 
-## Texto centrado en un recuadro de la cara de delante, con la deformación de la perspectiva (aproximada con una
-## transformación afín a partir de tres esquinas).
+## Tamaño real de letra en el frontal, incluido el ajuste de los alias largos.
+func _front_font_size(text: String, f: Font, u0: float, v0: float, u1: float, v1: float, fill: float) -> int:
+	var w := maxf((_p(_front3(u1, v0)) - _p(_front3(u0, v0))).length(), 1.0)
+	var h := maxf((_p(_front3(u0, v1)) - _p(_front3(u0, v0))).length(), 1.0)
+	var fs := maxi(1, int(h * fill))
+	var measured := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if measured > w * 0.92:
+		fs = maxi(1, int(float(fs) * w * 0.92 / measured))
+	while fs > 1 and f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w * 0.92:
+		fs -= 1
+	return fs
+
+
+## Texto centrado en un recuadro de la cara de delante, con la deformación de la perspectiva.
 func _draw_on_front(text: String, f: Font, u0: float, v0: float, u1: float, v1: float, ink: Color, fill: float) -> void:
 	var tl := _p(_front3(u0, v0))
 	var tr := _p(_front3(u1, v0))
 	var bl := _p(_front3(u0, v1))
 	var box_w := maxf((tr - tl).length(), 1.0)
-	var box_h := box_w * (bl - tl).length() / maxf((tr - tl).length(), 1.0)
-	var fs := int(box_h * fill)
+	var box_h := maxf((bl - tl).length(), 1.0)
+	var fs := _front_font_size(text, f, u0, v0, u1, v1, fill)
 	var ts := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	if ts.x > box_w * 0.92:
-		fs = int(float(fs) * box_w * 0.92 / ts.x)
-		ts = f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var xf := Transform2D((tr - tl) / box_w, (bl - tl) / box_h, tl)
 	draw_set_transform_matrix(xf)
 	var base := (box_h - (f.get_ascent(fs) + f.get_descent(fs))) * 0.5 + f.get_ascent(fs)
@@ -347,8 +379,8 @@ func _draw_button(side: int) -> void:
 	var x1 := cx + BTN_W * 0.5
 	var z0 := BTN_Z - BTN_D * 0.5
 	var z1 := BTN_Z + BTN_D * 0.5
-	var y0 := H
-	var y1 := H + h
+	var y0 := _body_height()
+	var y1 := _body_height() + h
 	var base: Color
 	if side == 0:
 		base = accent.lightened(0.12) if call_press else accent
@@ -374,7 +406,7 @@ func _draw_button(side: int) -> void:
 func _draw_call() -> void:
 	var t := float(Time.get_ticks_msec()) / 1000.0
 	var bob := sin(t * 6.0) * 0.18
-	var y := H + BTN_UP + 0.62 + bob
+	var y := _body_height() + BTN_UP + 0.62 + bob
 	var tip := _p(Vector3(-BTN_X, y, BTN_Z))
 	var l := _p(Vector3(-BTN_X - 0.42, y + 0.42, BTN_Z))
 	var r := _p(Vector3(-BTN_X + 0.42, y + 0.42, BTN_Z))

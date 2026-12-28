@@ -2368,7 +2368,7 @@ func _card_room() -> float:
 	if mode == "learn":
 		return 620.0
 	if mode == "game":
-		return 690.0 if _live_rated_clock() else 560.0
+		return 740.0 if _live_rated_clock() else 560.0
 	# En los problemas, igual: el tablero no se mueve. Una explicación larga sale en una ventana semitransparente
 	# que sube por encima del tablero (ver _fit_card).
 	return CARD_MIN + 230.0
@@ -2390,7 +2390,7 @@ func _layout(animate: bool = false) -> void:
 		if child != board_slot and child != top_gap and child != card_pad and child is Control:
 			fixed += (child as Control).get_combined_minimum_size().y
 	_fixed_height = fixed
-	var card_min := 585.0 if _live_rated_clock() else CARD_MIN
+	var card_min := 675.0 if _live_rated_clock() else CARD_MIN
 	var board_h := clampf(canvas.y - fixed - card_min, 320.0, maxf(canvas.x, 320.0))
 	if wide:
 		# El tablero está a la izquierda: en la columna, toda la altura para la tarjeta.
@@ -14486,55 +14486,30 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 	return row
 
 
-## En partidas con ELO el reloj conserva el tiempo; las identidades y el rating viven en controles
-## de texto independientes, sin depender de la escala del dibujo en perspectiva.
+## Identidad y ELO se pintan en el frontal del reloj. La fuente del rating queda explícita.
 func _live_rated_clock() -> bool:
 	return mode == "game" and game_clocked and game_state in ["play", "think", "press"] \
 		and (bool(game.get("lichess", false)) or bool(game.get("ranked", false)))
 
 
-func _game_elo_header() -> Control:
+func _configure_rated_clock(clock: ChessClock) -> Label:
 	var external := bool(game.get("lichess", false))
-	var box := VBoxContainer.new()
-	box.name = "GameEloHeader"
-	box.add_theme_constant_override("separation", 2)
-	box.add_child(_centered(_para("ELO Lichess" if external else "ELO online", F_FOOT, _c("accent_text"), font_semibold)))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	box.add_child(row)
+	var names: Array[String] = []
+	var values: Array[String] = []
 	for i in 2:
-		var col := VBoxContainer.new()
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_theme_constant_override("separation", 0)
 		var who := (lichess.username if external else online_name) if i == 0 else str(online_rival.get("nombre", ""))
 		if who.strip_edges() == "":
 			who = Loc.t("Tú" if i == 0 else "Rival")
-		var name_label := _text("", F_HEAD, _c("ink"), font_semibold)
-		name_label.name = "MineName" if i == 0 else "RivalName"
-		name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-		name_label.text = who
-		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_label.clip_text = true
-		name_label.tooltip_text = who
-		# Los nombres largos se ajustan antes de recurrir a los puntos suspensivos.
-		var fit_name := func() -> void:
-			if name_label.size.x < 2.0:
-				return
-			var fs := F_HEAD
-			var font := name_label.get_theme_font("font")
-			while fs > F_CAP and font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > name_label.size.x - 4.0:
-				fs -= 1
-			if name_label.get_theme_font_size("font_size") != fs:
-				name_label.add_theme_font_size_override("font_size", fs)
-		name_label.resized.connect(fit_name)
-		col.add_child(name_label)
-		var value := _lichess_elo(i == 0) if external else _elo_value(online.rating_pair.get("mine" if i == 0 else "rival", {}))
-		var elo := _text(value, F_TITLE, _c("ink"), font_display)
-		elo.name = "MineElo" if i == 0 else "RivalElo"
-		elo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(elo)
-		row.add_child(col)
-	return box
+		names.append(who)
+		values.append(_lichess_elo(i == 0) if external else _elo_value(online.rating_pair.get("mine" if i == 0 else "rival", {})))
+	clock.labels = names
+	clock.ratings = values
+	clock.custom_minimum_size.y = ChessClock.RATED_CLOCK_HEIGHT
+	# Ayuda adicional para ratón, sin cortar el nombre original en el reloj.
+	clock.tooltip_text = "%s · ELO %s\n%s · ELO %s" % [names[0], values[0], names[1], values[1]]
+	var source := _centered(_para("ELO Lichess" if external else "ELO online", F_SUB, _c("accent_text"), font_semibold))
+	source.name = "GameEloSource"
+	return source
 
 
 func _build_game_card() -> void:
@@ -14583,8 +14558,7 @@ func _build_game_card() -> void:
 		var who := str(online_rival.get("nombre", "")) if is_online else (str(game["rival_nombre"]).split(" ")[0] if game.has("rival_nombre") else Bot.level_name(int(game.get("level", 0))))
 		chess_clock.labels = ["TÚ", who.to_upper().left(14) if who != "" else "RIVAL"]
 		if _live_rated_clock():
-			chess_clock.labels = [Loc.t("Tú"), Loc.t("Rival")]
-			card_body.add_child(_game_elo_header())
+			card_body.add_child(_configure_rated_clock(chess_clock))
 		card_body.add_child(chess_clock)
 		if bool(game.get("lichess", false)):
 			card_body.add_child(_lichess_tools())
