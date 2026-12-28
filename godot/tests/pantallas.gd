@@ -6,6 +6,17 @@ extends Node
 var out_dir := ""
 
 
+class LobbyAlertFixture extends Object:
+	func rivalStatus() -> String:
+		return "ok"
+
+	func rivalTap() -> String:
+		return ""
+
+	func rivalPlaying(_playing: bool) -> void:
+		pass
+
+
 func _ready() -> void:
 	out_dir = OS.get_environment("SHOTS_DIR")
 	if out_dir == "":
@@ -54,6 +65,41 @@ func _ready() -> void:
 	demo._open_online_home()
 	await _frames(8)
 	await _shot("p4_online")
+	# Fixture visual sin consultar Firebase ni Lichess; ambas fuentes siguen independientes.
+	demo._lobby_polling = true
+	var previous_name: String = demo.online_name
+	var previous_spaces_ok: bool = demo.online_spaces_ok
+	var previous_spaces: Dictionary = demo.online_spaces.duplicate(true)
+	var previous_alert_status: String = demo.alert_last_status
+	var previous_ratings: Dictionary = demo.online.rating_profiles.duplicate(true)
+	var previous_alert: Dictionary = demo.rival_alert.duplicate(true)
+	var previous_token: String = demo.lichess._token
+	var previous_username: String = demo.lichess.username
+	var bridge := LobbyAlertFixture.new()
+	Engine.register_singleton("EsperaOnline", bridge)
+	demo.online_name = "Oso"
+	demo.online_spaces_ok = true
+	demo.online_spaces = {}
+	demo.alert_last_status = "ok"
+	demo.online.rating_profiles = {"bullet": {"r": 800}, "blitz": {"r": 800}, "general": {"r": 800}}
+	demo.lichess._token = "fixture"
+	demo.lichess.username = "Oso"
+	demo.rival_alert.on = true
+	demo._open_online()
+	demo._apply_linked_ratings(demo.progress.find_child("LobbyLichessRatings", true, false), {"bullet": {"r": 1500}, "blitz": {"r": 1500}, "rapid": {"r": 1350, "provisional": false}})
+	await _frames(8)
+	await _shot("p4a_online_naranja")
+	demo.online_name = previous_name
+	demo.online_spaces_ok = previous_spaces_ok
+	demo.online_spaces = previous_spaces
+	demo.alert_last_status = previous_alert_status
+	demo.online.rating_profiles = previous_ratings
+	demo.rival_alert = previous_alert
+	demo.lichess._token = previous_token
+	demo.lichess.username = previous_username
+	Engine.unregister_singleton("EsperaOnline")
+	bridge.free()
+	demo._lobby_polling = false
 	demo.online_busy = true
 	# 1:23 de espera, a punto de pasar a 1:24: una captura quieta y otra con la lámina cayendo.
 	demo.online_wait_ms = Time.get_ticks_msec() - 83000 + 600

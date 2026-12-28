@@ -7641,63 +7641,156 @@ func _online_rating_changed() -> void:
 		_refresh(false)
 
 
-## En pantallas cortas, la fuente ocupa la primera columna en lugar de añadir otra línea.
-func _lobby_rating_row(source: String, columns: HBoxContainer, short: bool, color: Color) -> Container:
-	var heading := _centered(_para(source, F_CAP if short else F_SUB, color, font_semibold))
-	if not short:
-		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 4)
-		stack.add_child(heading)
-		stack.add_child(columns)
-		return stack
+## Paleta exclusiva de la sala online: clara, cálida y con contraste en modo oscuro.
+func _lobby_color(key: String) -> Color:
+	var colors := {"accent": Color("c34e08"), "ink": Color("391b17"), "muted": Color("705b56"),
+		"surface": Color("fff7f1"), "edge": Color("fffdfb"), "line": Color("efd1bf"),
+		"shadow": Color(0.55, 0.23, 0.08, 0.12), "blue": Color("1559c4"),
+		"green": Color("176b38"), "mint": Color("e6f4e3"), "blue_bg": Color("deebff"),
+		"peach": Color("ffddc8")}
+	if dark:
+		colors = {"accent": Color("ffac73"), "ink": Color("f9e9df"), "muted": Color("cbb6ab"),
+			"surface": Color("332722"), "edge": Color("684c3d"), "line": Color("695045"),
+			"shadow": Color(0, 0, 0, 0.28), "blue": Color("9bc3ff"),
+			"green": Color("99dfaa"), "mint": Color("223c2c"), "blue_bg": Color("24374d"),
+			"peach": Color("503225")}
+	return colors[key]
+
+
+func _lobby_style(b: Button, fill: Color, fg: Color, radius: int = 36) -> void:
+	_style_button(b, fill, fg, radius, F_BODY, font_semibold, _lobby_color("shadow"), _lobby_color("edge"))
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var style := b.get_theme_stylebox(state) as StyleBoxFlat
+		style.set_border_width_all(2)
+		style.shadow_size = 8
+		style.shadow_offset = Vector2(0, 4)
+		# La altura se adapta al contenido; el borde y la sombra no añaden relleno.
+		style.content_margin_top = 0
+		style.content_margin_bottom = 0
+
+
+func _lobby_panel(fill: Color, radius: int = 36, pad: int = 12) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = _lobby_color("edge")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(radius)
+	style.shadow_color = _lobby_color("shadow")
+	style.shadow_size = 8
+	style.shadow_offset = Vector2(0, 4)
+	style.set_content_margin_all(pad)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return panel
+
+
+func _lobby_heading(roomy: bool) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	heading.custom_minimum_size.x = 244.0
-	heading.size_flags_horizontal = Control.SIZE_FILL
-	heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	columns.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(heading)
-	row.add_child(columns)
+	row.add_theme_constant_override("separation", 20)
+	row.add_child(_icon("piece_knight", 94.0 if roomy else 74.0, _lobby_color("accent")))
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_constant_override("separation", 0)
+	text.add_child(_para("Jugar online", 76 if roomy else 62, _lobby_color("ink"), font_display))
+	text.add_child(_para("ELO · A Chess Way", F_BODY if roomy else F_FOOT, _lobby_color("accent"), font_semibold))
+	row.add_child(text)
 	return row
 
 
-## Las escalas son independientes: la fila de Lichess muestra puntuaciones oficiales,
-## no la semilla ni una copia del ELO propio. General toma inicialmente la rápida.
-func _elo_overview(compact: bool = false, roomy: bool = false) -> Control:
+## Una tabla común, fuente y tres ritmos alineados. Los datos se actualizan por nombre,
+## exactamente igual que antes: no se confunden ratings propios y oficiales.
+func _lobby_rating_row(source: String, keys: Array, names: Array, values: Dictionary, prefix: String, roomy: bool) -> HBoxContainer:
+	var external := prefix == "Lichess_"
+	var fg := _lobby_color("blue" if external else "accent")
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var badge := _lobby_panel(_lobby_color("blue_bg" if external else "peach"), 18, 5)
+	badge.custom_minimum_size.x = 244
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	badge.add_child(_centered(_para(source, F_FOOT if roomy else F_CAP, fg, font_semibold)))
+	row.add_child(badge)
+	for i in keys.size():
+		var line := ColorRect.new()
+		line.color = _lobby_color("line")
+		line.custom_minimum_size.x = 2
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(line)
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_theme_constant_override("separation", 0)
+		col.add_child(_centered(_para(str(names[i]), F_FOOT if roomy else F_CAP, _lobby_color("muted"), font_semibold)))
+		var number := _centered(_para(_elo_value(values.get(keys[i], {})), F_BODY if roomy else F_SUB, fg, font_display))
+		number.name = prefix + str(keys[i])
+		col.add_child(number)
+		row.add_child(col)
+	return row
+
+
+func _elo_overview(_compact: bool = false, roomy: bool = false) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "EloOverview"
-	box.add_theme_constant_override("separation", 8 if roomy else 4)
-	var short := compact and not roomy
-	var label_size := F_FOOT if short else F_SUB
-	var value_size := F_BODY if roomy else F_SUB
-	var pill_label := F_CAP - 2 if short else F_CAP
-	box.add_child(_lobby_rating_row("ELO · A Chess Way", _rating_columns(RATING_POOLS, RATING_NAMES, online.rating_profiles, "ACW_", pill_label, value_size, true), short, _tint("lilac")[1]))
+	box.add_theme_constant_override("separation", 12 if roomy else 6)
+	var panel := _lobby_panel(_lobby_color("surface"), 36, 12 if roomy else 8)
+	panel.name = "LobbyRatingPanel"
+	var table := VBoxContainer.new()
+	table.add_theme_constant_override("separation", 8 if roomy else 4)
+	panel.add_child(table)
+	table.add_child(_lobby_rating_row("A Chess Way", RATING_POOLS, RATING_NAMES, online.rating_profiles, "ACW_", roomy))
 	if lichess.connected():
+		var rule := ColorRect.new()
+		rule.color = _lobby_color("line")
+		rule.custom_minimum_size.y = 2
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		table.add_child(rule)
 		var external := VBoxContainer.new()
 		external.name = "LobbyLichessRatings"
 		external.add_theme_constant_override("separation", 0)
-		external.add_child(_lobby_rating_row("ELO Lichess", _rating_columns(["bullet", "blitz", "rapid"], ["Bala", "Blitz", "Rápidas"], {}, "Lichess_", pill_label, value_size, true), short, _tint("sky")[1]))
-		var status := _centered(_para("Cargando…", F_CAP if short else F_FOOT, _c("quiet"), font_regular))
+		external.add_child(_lobby_rating_row("Lichess", ["bullet", "blitz", "rapid"], ["Bala", "Blitz", "Rápidas"], {}, "Lichess_", roomy))
+		var status := _centered(_para("Cargando…", F_CAP, _lobby_color("muted"), font_regular))
 		status.name = "ExternalRatingStatus"
 		external.add_child(status)
-		box.add_child(external)
+		table.add_child(external)
 		if use_settings and not Edicion.demo():
 			_load_linked_ratings.call_deferred(external)
-	var tint := _tint("lilac")
-	var ranking := _button("trend", "Clasificación mundial", _open_rating.bind(2), tint[0], tint[1], {"height": 94.0 if not short else 74.0, "font_size": label_size, "icon": 44.0 if roomy else 36.0, "wrap": true})
+	box.add_child(panel)
+	var ranking := _button("trend", "Clasificación mundial", _open_rating.bind(2), _lobby_color("surface"), _lobby_color("ink"),
+		{"height": 92.0 if roomy else 74.0, "font_size": F_SUB if roomy else F_FOOT, "icon": 42.0 if roomy else 34.0, "icon_color": _lobby_color("accent"), "wrap": true})
+	_lobby_style(ranking, _lobby_color("surface"), _lobby_color("ink"), 40)
 	if lichess.connected():
+		var inner := ranking.get_child(0) as HBoxContainer
+		inner.offset_left = 22
+		inner.offset_right = -22
+		var title := ranking.get_meta("label_node") as Label
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		inner.add_child(_icon("next", 34.0 if roomy else 28.0, _lobby_color("accent")))
 		box.add_child(ranking)
 	else:
 		var actions := HBoxContainer.new()
 		actions.add_theme_constant_override("separation", 12)
-		var sky := _tint("sky")
-		var connect := _button("users", "Conectar Lichess", _open_lichess_page, sky[0], sky[1], {"height": 94.0 if not short else 74.0, "font_size": label_size, "icon": 36.0, "pad_x": 8.0, "wrap": true})
+		var connect := _button("users", "Conectar Lichess", _open_lichess_page, _lobby_color("blue_bg"), _lobby_color("blue"), {"height": 92.0 if roomy else 74.0, "font_size": F_FOOT, "icon": 36.0, "pad_x": 8.0, "wrap": true})
+		_lobby_style(connect, _lobby_color("blue_bg"), _lobby_color("blue"), 40)
 		ranking.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		connect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		actions.add_child(ranking)
 		actions.add_child(connect)
 		box.add_child(actions)
 	return box
+
+
+func _lobby_modalities(roomy: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	for i in 2:
+		var selected := (i == int(online_war))
+		var fill := Color("bd4b06") if selected else _lobby_color("surface")
+		var fg := Color.WHITE if selected else _lobby_color("muted")
+		var button := _button("piece_knight" if i == 0 else "shield", "Clásica" if i == 0 else "War Chess", _set_online_war.bind(i), fill, fg,
+			{"height": 92.0 if roomy else 74.0, "font_size": F_SUB if roomy else F_FOOT, "icon": 48.0 if roomy else 36.0, "wrap": true, "pad_x": 8.0})
+		_lobby_style(button, fill, fg, 48)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(button)
+	return row
 
 
 func _load_elo_overview() -> void:
@@ -7812,7 +7905,10 @@ func _open_online() -> void:
 		tile.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		body.add_child(tile)
 		body.add_child(_spacer(24.0))
-	body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", (F_TITLE + 10 if roomy else F_TITLE) if compact else F_LARGE, _c("ink"), font_display)))
+	if compact:
+		body.add_child(_lobby_heading(roomy))
+	else:
+		body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
 	if not online_busy and not kids:
 		body.add_child(_spacer(4.0 if roomy else (0.0 if compact else 18.0)))
 		body.add_child(_elo_overview(compact, roomy))
@@ -7853,16 +7949,16 @@ func _open_online() -> void:
 		# Modalidad: cada una tiene sus espacios (los de War Chess llevan una «w» delante del ritmo).
 		if not compact:
 			body.add_child(_caption("Modalidad"))
-		body.add_child(_segments(["Clásica", "War Chess"], 1 if online_war else 0, _set_online_war, ["piece_knight", "shield"], false, compact and not roomy))
+		body.add_child(_lobby_modalities(roomy) if compact else _segments(["Clásica", "War Chess"], 1 if online_war else 0, _set_online_war, ["piece_knight", "shield"]))
 		if online_war and not compact:
 			body.add_child(_spacer(10.0))
 			body.add_child(_para(WAR_RULES, F_FOOT + 2, _c("quiet"), font_regular))
 		body.add_child(_spacer(8.0 if roomy else (4.0 if compact else 26.0)))
-		body.add_child(_caption("Espacios"))
+		body.add_child(_para("Elige el ritmo", F_HEAD if roomy else F_FOOT, _lobby_color("ink"), font_display) if compact else _caption("Espacios"))
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 14 if compact else 22)
-		grid.add_theme_constant_override("v_separation", 18 if roomy else (8 if compact else 22))
+		grid.add_theme_constant_override("v_separation", 16 if roomy else (8 if compact else 22))
 		var shown: Array = Online.SPACES.map(func(r: String) -> String: return Online.space_of(r, online_war))
 		# Los personalizados donde alguien espera (de esta modalidad), y el mío.
 		var extra: Array = []
@@ -7911,7 +8007,7 @@ func _open_online() -> void:
 			_online_settings_actions(body)
 
 		_poll_lobby()
-	body.add_child(_spacer(6.0 if roomy else (0.0 if compact else 10.0), true))
+	body.add_child(_spacer(120.0 if compact and _assistant_available() else (6.0 if roomy else (0.0 if compact else 10.0)), true))
 	if online_busy:
 		_wait_park_button = _option_button("wait_menu", "sky", "Volver al menú",
 			"Seguimos buscando rival. Te avisaremos cuando entre alguien.", _park_online)
@@ -7921,8 +8017,11 @@ func _open_online() -> void:
 			{"font_size": F_BODY, "height": 96.0, "icon": 48.0, "font": font_medium}))
 		_sync_online_offer()
 	else:
-		footer.add_child(_button("home", "Volver", _close_online, _c("field"), _c("ink"),
-			{"font_size": F_BODY, "height": 86.0 if compact else 104.0, "icon": 40.0 if compact else 48.0, "font": font_medium}))
+		var back := _button("home", "Volver", _close_online, _lobby_color("surface") if compact else _c("field"), _lobby_color("ink") if compact else _c("ink"),
+			{"font_size": F_BODY, "height": 86.0 if compact else 104.0, "icon": 40.0 if compact else 48.0, "font": font_medium})
+		if compact:
+			_lobby_style(back, _lobby_color("surface"), _lobby_color("ink"), 44)
+		footer.add_child(back)
 	if scroll > 0 and progress_scroll != null:
 		progress_scroll.set_deferred("scroll_vertical", scroll)
 	if entering and not online_busy and not kids:
@@ -7934,8 +8033,9 @@ func _online_link_row(items: Array, roomy: bool = false) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	for item: Array in items:
-		var tint := [_c("field"), _c("ink")] if item[3] == "" else _tint(item[3])
+		var tint := [_lobby_color("surface"), _lobby_color("ink")] if item[3] == "" else [_lobby_color("mint"), _lobby_color("green")] if item[3] == "mint" else [_lobby_color("blue_bg"), _lobby_color("blue")]
 		var link := _button(item[0], item[1], item[2], tint[0], tint[1], {"font_size": F_SUB if roomy else F_FOOT, "height": 96.0 if roomy else 82.0, "icon": 42.0 if roomy else 36.0, "pad_x": 8.0, "wrap": true})
+		_lobby_style(link, tint[0], tint[1], 35)
 		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(link)
 	return row
@@ -8031,7 +8131,9 @@ func _alert_tile(compact: bool = false, roomy: bool = false) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_button(b, ALERT_GREEN, Color.WHITE, 44, F_BODY, font_semibold, _c("shadow"))
 	b.pressed.connect(_open_alerts)
-	var pad := _pad(22, 18, 22, 18) if roomy else (_pad(18, 12, 18, 12) if compact else _pad(26, 24, 26, 24))
+	if compact:
+		_lobby_style(b, _lobby_color("mint"), _lobby_color("ink"), 36)
+	var pad := _pad(25, 16, 25, 16) if roomy else (_pad(18, 8, 18, 8) if compact else _pad(26, 24, 26, 24))
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pad)
@@ -8043,7 +8145,7 @@ func _alert_tile(compact: bool = false, roomy: bool = false) -> Button:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 8 if compact else 14)
-	var bell := _icon("bell", 48.0 if compact else 60.0, Color.WHITE)
+	var bell := _icon("bell", 70.0 if roomy else (48.0 if compact else 60.0), _lobby_color("green") if compact else Color.WHITE)
 	row.add_child(bell)
 	if active:
 		var status := _alerts_status()
@@ -8063,13 +8165,25 @@ func _alert_tile(compact: bool = false, roomy: bool = false) -> Button:
 		mark.position = Vector2(5, 5) if compact else Vector2(6, 6)
 		badge.add_child(mark)
 		bell.add_child(badge)
-	var title := _para(_alert_label(), F_HEAD if roomy else (F_FOOT + 4 if compact else (F_HEAD if active else F_TITLE2)), Color.WHITE, font_display)
+	var title := _para(_alert_label(), F_HEAD if roomy else (F_FOOT + 4 if compact else (F_HEAD if active else F_TITLE2)), _lobby_color("ink") if compact else Color.WHITE, font_display)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(title)
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_col.add_theme_constant_override("separation", 2)
+	row.add_child(text_col)
+	text_col.add_child(title)
 	col.add_child(row)
 	var rhythm := Loc.t("Cualquier ritmo") if rival_alert.rhythm == "" else Online.rhythm_label(str(rival_alert.rhythm))
-	col.add_child(_para(rhythm + " · " + Loc.t("Configurar") if active else "Cuando haya un rival disponible", F_FOOT if roomy else (F_CAP if compact else F_SUB), Color.WHITE, font_medium))
+	if compact:
+		text_col.add_child(_para(rhythm if active else "Cuando haya un rival disponible", F_FOOT if roomy else F_CAP, _lobby_color("muted"), font_medium))
+		if active:
+			var action := _lobby_panel(_lobby_color("mint").lerp(_lobby_color("green"), 0.08), 18, 2)
+			action.add_child(_centered(_para("Configurar", F_FOOT if roomy else F_CAP, _lobby_color("green"), font_semibold)))
+			text_col.add_child(action)
+	else:
+		col.add_child(_para(rhythm + " · " + Loc.t("Configurar") if active else "Cuando haya un rival disponible", F_SUB, Color.WHITE, font_medium))
 	var fit := func() -> void:
 		if is_instance_valid(b) and is_instance_valid(pad):
 			b.custom_minimum_size.y = pad.get_combined_minimum_size().y
@@ -8316,7 +8430,9 @@ func _space_tile(r: String, waiting: int, compact: bool = false, roomy: bool = f
 	var live := waiting > 0
 	_style_button(b, mint[0] if live else _c("surface"), _c("ink"), 44, F_BODY, font_semibold, _c("shadow"), mint[1] if live else Color(0, 0, 0, 0))
 	b.pressed.connect(_online_enter.bind(r) if r != "" else _open_online_custom)
-	var pad := _pad(22, 18, 22, 18) if roomy else (_pad(18, 12, 18, 12) if compact else _pad(26, 24, 26, 24))
+	if compact:
+		_lobby_style(b, _lobby_color("mint" if live else "surface"), _lobby_color("ink"), 36)
+	var pad := _pad(25, 16, 25, 16) if roomy else (_pad(18, 8, 18, 8) if compact else _pad(26, 24, 26, 24))
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pad)
@@ -8328,14 +8444,19 @@ func _space_tile(r: String, waiting: int, compact: bool = false, roomy: bool = f
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8 if compact else 14)
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.add_child(_icon(str(kind[1]), 42.0 if compact else 54.0, mint[1] if live else _c("quiet")))
-	var big := _para(_rhythm_name(r) if r != "" else "Otro ritmo", (F_TITLE2 if r != "" else F_HEAD) if roomy or not compact else (F_HEAD + 2 if r != "" else F_FOOT + 4), _c("ink"), font_display)
+	top.add_child(_icon(str(kind[1]), 75.0 if roomy else (48.0 if compact else 54.0), _lobby_color("green" if live else "accent") if compact else (mint[1] if live else _c("quiet"))))
+	var text_col := VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_col.add_theme_constant_override("separation", 1)
+	var big := _para(_rhythm_name(r) if r != "" else "Otro ritmo", (F_TITLE2 if r != "" else F_HEAD) if roomy or not compact else (F_HEAD + 2 if r != "" else F_FOOT + 4), _lobby_color("ink") if compact else _c("ink"), font_display)
 	big.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	top.add_child(big)
+	top.add_child(text_col)
+	text_col.add_child(big)
 	col.add_child(top)
 	if r != "" or not compact:
-		col.add_child(_para(str(kind[0]), F_FOOT if roomy else (F_CAP if compact else F_SUB), _c("quiet"), font_medium))
+		text_col.add_child(_para(str(kind[0]), F_FOOT if roomy else (F_CAP if compact else F_SUB), _lobby_color("muted") if compact else _c("quiet"), font_medium))
 	var state := ""
 	if r == "":
 		state = "Personalizado"
@@ -8346,8 +8467,22 @@ func _space_tile(r: String, waiting: int, compact: bool = false, roomy: bool = f
 	elif waiting > 1:
 		state = Loc.f("%d esperando · juegas ya", waiting)
 	else:
-		state = "Nadie: esperas tú"
-	col.add_child(_para(state, F_FOOT if roomy else (F_CAP if compact else F_SUB), mint[1] if live else _c("quiet"), font_semibold if live else font_regular))
+		state = "Sin rivales" if compact else "Nadie: esperas tú"
+	var state_row := HBoxContainer.new()
+	state_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	state_row.add_theme_constant_override("separation", 10)
+	if r != "" and compact:
+		var dot := Panel.new()
+		dot.custom_minimum_size = Vector2(16, 16)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var disc := StyleBoxFlat.new()
+		disc.set_corner_radius_all(8)
+		disc.bg_color = _lobby_color("green") if live else Color("9b9088")
+		dot.add_theme_stylebox_override("panel", disc)
+		state_row.add_child(dot)
+	state_row.add_child(_para(state, F_FOOT if roomy else (F_CAP if compact else F_SUB), _lobby_color("green" if live else "muted") if compact else (mint[1] if live else _c("quiet")), font_semibold if live else font_regular))
+	text_col.add_child(state_row)
 	var fit := func() -> void:
 		if is_instance_valid(b) and is_instance_valid(pad):
 			b.custom_minimum_size = Vector2(0.0, pad.get_combined_minimum_size().y)
@@ -13515,6 +13650,7 @@ func _coach_window_restore(window: PanelContainer) -> void:
 ## Va en una capa propia, por encima de todas las páginas: en el móvil de Pablo la página de inicio se dibujaba encima
 ## y lo tapaba (22 nov). Se comprueba cuatro veces por segundo si debe verse (páginas y ventanas cambian sin _refresh).
 var _assistant_layer: CanvasLayer
+var _assistant_lobby_color := false
 
 
 func _sync_assistant_button() -> void:
@@ -13535,6 +13671,11 @@ func _sync_assistant_button() -> void:
 		tick.autostart = true
 		tick.timeout.connect(_sync_assistant_button)
 		add_child(tick)
+	var lobby_color := progress_kind == "online" and not online_busy and not kids
+	if lobby_color != _assistant_lobby_color:
+		_assistant_lobby_color = lobby_color
+		var fg: Color = Color("bd4b06") if lobby_color else _tint("lilac")[1]
+		_style_button(assistant_button, fg, Color.WHITE, 58, F_BODY, font_semibold, _c("shadow"))
 	# Fuera mientras hay una ventana abierta (también la suya), en Kids y en la bienvenida.
 	assistant_button.visible = _assistant_available() and welcome == null and (confirm_node == null or not is_instance_valid(confirm_node))
 	if not assistant_button.visible:
@@ -13551,6 +13692,8 @@ func _assistant_fab_position() -> Vector2:
 	var ins := _insets()
 	var side := 116.0
 	var p := Vector2(vp.x - side - 28.0, vp.y - ins.y - BAR_HEIGHT - side - 64.0)
+	if progress_kind == "online" and not online_busy and not kids:
+		p.y = vp.y - ins.y - 40.0 - 86.0 - 20.0 - side - 4.0
 	if assistant_spot.x >= 0.0:
 		p = Vector2(assistant_spot.x * vp.x, assistant_spot.y * vp.y)
 	return Vector2(clampf(p.x, 12.0, vp.x - side - 12.0), clampf(p.y, ins.x + 12.0, vp.y - ins.y - side - 12.0))
@@ -17076,13 +17219,18 @@ func _page(kind: String) -> Dictionary:
 		[Vector2(0.0, 0.4), 0.5, Color(rose.r, rose.g, rose.b, glow * 0.8)],
 		[Vector2(0.92, 0.8), 0.56, Color(butter.r, butter.g, butter.b, glow * 0.9)],
 	]
+	if kind == "online" and not online_busy and not kids:
+		back.top = Color("fff5ee") if not dark else Color("241b19")
+		back.mid = Color("ffede0") if not dark else Color("30211d")
+		back.bottom = Color("fff1e7") if not dark else Color("241b19")
+		back.blobs = []
 	back.set_anchors_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_STOP
 	progress.add_child(back)
 	if kids:
 		progress.add_child(_kids_wall())
 	var inset := _insets()
-	var pad := _pad(48, int(maxf(inset.x, 60.0)) + 20, 48, int(inset.y) + 40)
+	var pad := _pad(32, int(maxf(inset.x, 30.0)) + 16, 32, int(inset.y) + 40) if kind == "online" and not online_busy and not kids else _pad(48, int(maxf(inset.x, 60.0)) + 20, 48, int(inset.y) + 40)
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	progress.add_child(pad)
 	var column := VBoxContainer.new()
