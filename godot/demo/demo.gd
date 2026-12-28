@@ -1289,6 +1289,7 @@ func _ready() -> void:
 	lichess.draw_changed.connect(_lichess_draw_changed)
 	lichess.opponent_gone.connect(_lichess_opponent_gone)
 	lichess.ended.connect(_lichess_ended)
+	lichess.result_rating_changed.connect(_lichess_result_rating_changed)
 	lichess.failed.connect(_lichess_failed)
 	Premium.load_state()
 	coach = CoachAI.new()
@@ -2600,6 +2601,7 @@ func _refresh(animate: bool = true) -> void:
 	_sync_learn_popup()
 	_sync_result_popup()
 	_layout(animate)
+	_sync_game_elo_popup()
 
 
 ## Botones del pie. Mientras se resuelve: Pista, Un paso, Solución y Saltar. Tras resolver un paso: Solución y
@@ -6618,6 +6620,7 @@ func _go_home() -> void:
 
 
 func _go_home_now() -> void:
+	_close_game_elo_popup()
 	CampeonatoUI.ambient_stop()
 	if lichess.phase in ["seeking", "playing"]:
 		lichess.leave()
@@ -7510,17 +7513,46 @@ func _player_rating_card() -> Control:
 	return made[0]
 
 
-func _rating_columns(keys: Array, names: Array, values: Dictionary, prefix: String, label_size: int = F_SUB, value_size: int = F_TITLE2) -> HBoxContainer:
+## Píldoras informativas, no botones: tono de la fuente y borde suave en ambos temas.
+func _elo_surface(tint_name: String, radius: int = 32, pad_x: float = 14.0, pad_y: float = 6.0, solid: bool = false) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var tint := _tint(tint_name)
+	var style := StyleBoxFlat.new()
+	style.bg_color = _c("surface").lerp(tint[0], 0.82 if solid else 0.58)
+	style.border_color = Color(tint[1].r, tint[1].g, tint[1].b, 0.25)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = pad_x
+	style.content_margin_right = pad_x
+	style.content_margin_top = pad_y
+	style.content_margin_bottom = pad_y
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return panel
+
+
+func _rating_columns(keys: Array, names: Array, values: Dictionary, prefix: String, label_size: int = F_SUB, value_size: int = F_TITLE2, pills: bool = false) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	for i in keys.size():
 		var column := VBoxContainer.new()
 		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if pills:
+			column.add_theme_constant_override("separation", 0)
+		var hue := "sky" if prefix == "Lichess_" else "lilac"
+		var fg: Color = _tint(hue)[1] if pills else _c("ink")
 		column.add_child(_centered(_para(str(names[i]), label_size, _c("quiet"), font_semibold)))
-		var value := _centered(_para(_elo_value(values.get(keys[i], {})), value_size, _c("ink"), font_display))
+		var value := _centered(_para(_elo_value(values.get(keys[i], {})), value_size, fg, font_semibold if pills else font_display))
 		value.name = prefix + str(keys[i])
 		column.add_child(value)
-		row.add_child(column)
+		if pills:
+			var pill := _elo_surface(hue, 27, 8.0, 3.0)
+			pill.name = prefix + str(keys[i]) + "_Pill"
+			pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pill.add_child(column)
+			row.add_child(pill)
+		else:
+			row.add_child(column)
 	return row
 
 
@@ -7597,10 +7629,10 @@ func _online_rating_changed() -> void:
 
 ## En pantallas cortas, la fuente ocupa la primera columna en lugar de añadir otra línea.
 func _lobby_rating_row(source: String, columns: HBoxContainer, short: bool, color: Color) -> Container:
-	var heading := _centered(_para(source, F_FOOT if short else F_HEAD, color, font_display))
+	var heading := _centered(_para(source, F_CAP if short else F_SUB, color, font_semibold))
 	if not short:
 		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 0)
+		stack.add_theme_constant_override("separation", 4)
 		stack.add_child(heading)
 		stack.add_child(columns)
 		return stack
@@ -7623,13 +7655,14 @@ func _elo_overview(compact: bool = false, roomy: bool = false) -> Control:
 	box.add_theme_constant_override("separation", 8 if roomy else 4)
 	var short := compact and not roomy
 	var label_size := F_FOOT if short else F_SUB
-	var value_size := F_TITLE if roomy else F_TITLE2
-	box.add_child(_lobby_rating_row("ELO · A Chess Way", _rating_columns(RATING_POOLS, RATING_NAMES, online.rating_profiles, "ACW_", label_size, value_size), short, _c("ink")))
+	var value_size := F_BODY if roomy else F_SUB
+	var pill_label := F_CAP - 2 if short else F_CAP
+	box.add_child(_lobby_rating_row("ELO · A Chess Way", _rating_columns(RATING_POOLS, RATING_NAMES, online.rating_profiles, "ACW_", pill_label, value_size, true), short, _tint("lilac")[1]))
 	if lichess.connected():
 		var external := VBoxContainer.new()
 		external.name = "LobbyLichessRatings"
 		external.add_theme_constant_override("separation", 0)
-		external.add_child(_lobby_rating_row("ELO Lichess", _rating_columns(["bullet", "blitz", "rapid"], ["Bala", "Blitz", "Rápidas"], {}, "Lichess_", label_size, value_size), short, _tint("sky")[1]))
+		external.add_child(_lobby_rating_row("ELO Lichess", _rating_columns(["bullet", "blitz", "rapid"], ["Bala", "Blitz", "Rápidas"], {}, "Lichess_", pill_label, value_size, true), short, _tint("sky")[1]))
 		var status := _centered(_para("Cargando…", F_CAP if short else F_FOOT, _c("quiet"), font_regular))
 		status.name = "ExternalRatingStatus"
 		external.add_child(status)
@@ -8794,7 +8827,7 @@ func _lichess_started(color: int) -> void:
 	_rival_tex = null
 	_start_game({"variant": "", "level": 0, "title": "Partida en Lichess", "text": "", "kids": "",
 		"unit": "", "clock": lichess.clock, "online": true, "lichess": true,
-		"lichess_rated": lichess.rated, "lichess_mine_elo": lichess.my_rating, "lichess_rival_elo": lichess.rival_rating,
+		"lichess_id": lichess.game_id, "lichess_rated": lichess.rated, "lichess_mine_elo": lichess.my_rating, "lichess_rival_elo": lichess.rival_rating,
 		"lichess_mine_provisional": lichess.my_provisional, "lichess_rival_provisional": lichess.rival_provisional}, color)
 	game_note = Loc.f("Partida de Lichess contra %s%s. Sin tutor ni pistas.",
 		[lichess.rival_name, Loc.f(" (%d)", lichess.rival_rating) if lichess.rival_rating > 0 else ""])
@@ -8848,7 +8881,7 @@ func _lichess_opponent_gone(claim_secs: int) -> void:
 
 
 func _lichess_ended(reason: String, winner: int) -> void:
-	if mode != "game" or not bool(game.get("lichess", false)) or game_state == "over":
+	if mode != "game" or not bool(game.get("lichess", false)) or game_state in ["review", "detail"]:
 		return
 	if game_back > 0:
 		game_back = 0
@@ -8874,7 +8907,14 @@ func _lichess_ended(reason: String, winner: int) -> void:
 			game_result = "La partida se anuló en Lichess."
 		_:
 			game_result = "La partida ha terminado en Lichess."
+	view.clear_premove()
 	_refresh()
+
+
+func _lichess_result_rating_changed(id: String) -> void:
+	if mode == "game" and game_state == "over" and bool(game.get("lichess", false)) and str(game.get("lichess_id", "")) == id:
+		if progress_kind == "" and sheet_kind == "":
+			_refresh(false)
 
 
 ## Fila bajo el reloj en Lichess: tablas (ofrecer, aceptar o rechazar). Sin gestos:
@@ -10072,7 +10112,8 @@ func _rival_line() -> String:
 	var text := (Loc.f("%s · Táctica %d · %s", [who, lv, str(_rank(lv)[1])])) if lv >= 0 else Loc.f("%s · todavía sin nivel", who)
 	var rj: Variant = online_rival.get("juego", {})
 	if bool(game.get("lichess", false)):
-		text = who + " · ELO Lichess " + _lichess_elo(false)
+		# En el resultado el ELO anterior/nuevo ya está en la tarjeta, no repetir el anterior.
+		text = who if game_state == "over" else who + " · ELO Lichess " + _lichess_elo(false)
 	elif bool(game.get("ranked", false)):
 		text = who + " · ELO " + _elo_value(online.rating_pair.get("rival", {}))
 	elif rj is Dictionary and (rj as Dictionary).has("r"):
@@ -10496,6 +10537,7 @@ func _new_game_config(cfg: Dictionary) -> Dictionary:
 
 ## Empieza una partida. color: 0 blancas, 1 negras, −1 lo elegido en la página (con «Al azar»).
 func _start_game(cfg: Dictionary, color: int) -> void:
+	_close_game_elo_popup()
 	view.board.ensure_built()
 	cfg = _new_game_config(cfg)
 	if Edicion.demo() and str(cfg.get("unit", "")) == "" and Bot.rank(clampi(int(cfg.get("level", 0)), 0, Bot.LEVELS.size() - 1)) > Bot.rank(Bot.group_levels(DEMO_MAX_GROUP)[DEMO_MAX_SUB - 1]):
@@ -13954,6 +13996,9 @@ func _stop_game_thread() -> void:
 ## ¿Se ha acabado la partida tras la jugada m (hecha desde before)? Si es así, la cierra y devuelve true.
 ## Con m == −1: el que mueve no tiene jugadas.
 func _game_check_end(before: Chess, m: int) -> bool:
+	# En Lichess el gameState final es la autoridad también para tablas y puntuación.
+	if bool(game.get("lichess", false)):
+		return false
 	var pos := view.board.chess
 	var variant := str(game.get("variant", ""))
 	var winner := -2
@@ -14308,6 +14353,10 @@ var _confirm_on_close := Callable()
 
 
 func _close_confirm() -> void:
+	if confirm_node == _game_elo_popup:
+		_game_elo_popup = null
+		_game_elo_content = null
+		_game_elo_render_key = ""
 	if confirm_node != null and is_instance_valid(confirm_node):
 		confirm_node.queue_free()
 	confirm_node = null
@@ -14315,6 +14364,10 @@ func _close_confirm() -> void:
 		var then := _confirm_on_close
 		_confirm_on_close = Callable()
 		then.call()
+	# Si había otra ventana abierta justo al terminar, mostrar el resultado cuando
+	# se cierre sin interrumpir lo que estaba leyendo el jugador.
+	if _can_show_game_elo() and _game_elo_seen_serial != game_serial:
+		_sync_game_elo_popup.call_deferred()
 
 
 func _game_resign() -> void:
@@ -14322,6 +14375,7 @@ func _game_resign() -> void:
 		return
 	if bool(game.get("lichess", false)):
 		lichess.resign()
+		return
 	elif bool(game.get("online", false)):
 		online.leave()
 	_stop_game_thread()
@@ -14336,6 +14390,7 @@ func _game_resign() -> void:
 
 
 func _game_again() -> void:
+	_close_game_elo_popup()
 	if str(game.get("campeonato", "")) != "":
 		_campeonato_after_game()
 		return
@@ -14352,6 +14407,7 @@ func _game_again() -> void:
 
 
 func _leave_game() -> void:
+	_close_game_elo_popup()
 	CampeonatoUI.ambient_stop()
 	if bool(game.get("lichess", false)):
 		lichess.leave()
@@ -14404,22 +14460,171 @@ func _shows_game_score() -> bool:
 			and (bool(game.get("online", false)) or str(game.get("variant", "")) == "")
 
 
+## Resultado oficial flotante: se abre una sola vez por partida. Si llega el recibo
+## más tarde, se actualiza en la misma ventana (sin reabrirla si el jugador la cerró).
+var _game_elo_popup: Control
+var _game_elo_content: VBoxContainer
+var _game_elo_seen_serial := -1
+var _game_elo_render_key := ""
+
+
+func _official_elo_result() -> bool:
+	return bool(game.get("lichess", false)) or bool(game.get("ranked", false))
+
+
+func _can_show_game_elo() -> bool:
+	return mode == "game" and game_state == "over" and _shows_game_score() and _official_elo_result() and progress_kind == "" and sheet_kind == ""
+
+
+func _close_game_elo_popup() -> void:
+	if is_instance_valid(_game_elo_popup) and confirm_node == _game_elo_popup:
+		_close_confirm()
+
+
+func _sync_game_elo_popup() -> void:
+	if not _can_show_game_elo():
+		_close_game_elo_popup()
+		return
+	if is_instance_valid(_game_elo_popup) and confirm_node == _game_elo_popup:
+		_update_game_elo_popup()
+	elif _game_elo_seen_serial != game_serial and not is_instance_valid(confirm_node):
+		_open_game_elo_popup()
+
+
+func _open_game_elo_popup() -> void:
+	if not _can_show_game_elo() or is_instance_valid(confirm_node):
+		return
+	_game_elo_seen_serial = game_serial
+	var outcome := "mint" if game_won > 0 else ("rose" if game_won < 0 else "sky")
+	var tone := _tint(outcome)
+	var source := _tint("sky" if bool(game.get("lichess", false)) else "lilac")
+	var column := _popup("¡Has ganado!" if game_won > 0 else ("Has perdido" if game_won < 0 else "Tablas"), "")
+	_game_elo_popup = confirm_node
+	_game_elo_popup.name = "GameEloPopup"
+	var window := column.get_parent().get_parent() as PanelContainer
+	window.name = "EloGlass"
+	var glass := window.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	var paper: Color = _c("surface").lerp(source[0], 0.44)
+	glass.bg_color = Color(paper.r, paper.g, paper.b, 0.88)
+	glass.border_color = Color(source[1].r, source[1].g, source[1].b, 0.36)
+	glass.set_border_width_all(2)
+	window.add_theme_stylebox_override("panel", glass)
+	var heading := column.get_child(0) as Label
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", tone[1])
+	heading.add_theme_font_size_override("font_size", F_TITLE2)
+	var mark := _icon_tile("piece_king" if game_won > 0 else ("close" if game_won < 0 else "trend"), outcome, 112.0, 66.0)
+	mark.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(mark)
+	column.move_child(mark, 0)
+	_game_elo_content = VBoxContainer.new()
+	_game_elo_content.add_theme_constant_override("separation", 10)
+	column.add_child(_game_elo_content)
+	_game_elo_render_key = ""
+	_update_game_elo_popup()
+	var ok := _button("check", "Entendido", _close_game_elo_popup, _c("accent"), _c("accent_ink"), {"font_size": F_BODY, "height": 104.0, "radius": 52, "icon": 44.0, "glow": _c("glow")})
+	ok.name = "DismissGameElo"
+	column.add_child(ok)
+
+
+func _update_game_elo_popup() -> void:
+	if not is_instance_valid(_game_elo_content):
+		return
+	var external := bool(game.get("lichess", false))
+	var key := str([lichess.game_id, lichess.result_rating_state, lichess.result_rating, game.get("lichess_rated", false), game.get("lichess_id", "")]) if external else str(online.rating_receipts.get(str(game.get("rating_id", "")), {}))
+	if key == _game_elo_render_key:
+		return
+	_game_elo_render_key = key
+	for child in _game_elo_content.get_children():
+		_game_elo_content.remove_child(child)
+		child.queue_free()
+	_game_elo_content.add_child(_game_score_row())
+
+
 func _game_score_row() -> Control:
 	if bool(game.get("lichess", false)):
-		var info := VBoxContainer.new()
-		info.add_child(_para("ELO Lichess · " + _lichess_elo(true) + " / " + _lichess_elo(false), F_BODY, _c("ink"), font_semibold))
-		info.add_child(_para("La partida cuenta para tu rating de Lichess." if bool(game.get("lichess_rated", false)) else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_medium))
-		return info
+		return _lichess_score_card()
 	if bool(game.get("ranked", false)):
 		var data: Dictionary = online.rating_receipts.get(str(game.get("rating_id", "")), {})
+		var info := VBoxContainer.new()
+		info.add_theme_constant_override("separation", 10)
+		info.add_child(_elo_source_badge("ELO · A Chess Way", "lilac"))
 		if data.get("state") == "rated":
 			var first_ranked := not _result_presented
 			_result_presented = true
-			return _score_row(int(data["before"]), int(data["after"]), game_won, first_ranked, false, true, true)
-		return _para("ELO pendiente de confirmación" if data.is_empty() else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_semibold)
+			if first_ranked:
+				_score_sound(game_won)
+			var before := int(data["before"])
+			var after := int(data["after"])
+			info.add_child(_centered(_para("Anterior → nuevo", F_CAP, _c("quiet"), font_medium)))
+			info.add_child(_official_elo_player("Tú", true, {"before": before, "after": after, "delta": after - before}, "lilac", "—"))
+		else:
+			info.add_child(_centered(_para("ELO pendiente de confirmación" if data.is_empty() else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_semibold)))
+		return info
 	var first := not _result_presented
 	_result_presented = true
 	return _score_row(_rating_before, _rating_after, game_won, first, false, _game_rated)
+
+
+## Resultado compacto: anterior → nuevo y variación, con la propia puntuación primero.
+func _lichess_score_card() -> Control:
+	var info := VBoxContainer.new()
+	info.name = "LichessResult"
+	info.add_theme_constant_override("separation", 10)
+	info.add_child(_elo_source_badge("ELO Lichess", "sky"))
+	info.add_child(_centered(_para("Anterior → nuevo", F_CAP, _c("quiet"), font_medium)))
+	var same_game := str(game.get("lichess_id", "")) == lichess.game_id and not lichess.game_id.is_empty()
+	var state := lichess.result_rating_state if same_game else "pending"
+	var data := lichess.result_rating if same_game else {}
+	if not bool(game.get("lichess_rated", false)):
+		state = "unrated"
+	if state == "unrated":
+		data = {}
+	info.add_child(_official_elo_player("Tú", true, data.get("mine", {}), "sky", _lichess_elo(true)))
+	info.add_child(_official_elo_player("Rival", false, data.get("rival", {}), "sky", _lichess_elo(false)))
+	if state != "rated":
+		var note := "ELO pendiente de confirmación"
+		if state == "unrated":
+			note = "Partida sin puntuación ELO"
+		elif state == "unavailable":
+			note = "Variación de ELO no disponible"
+		info.add_child(_centered(_para(note, F_SUB, _c("quiet"), font_medium)))
+	info.add_child(_elo_source_badge("ELO de A Chess Way sin cambios", "lilac"))
+	return info
+
+
+func _elo_source_badge(caption: String, hue: String) -> Control:
+	var tint := _tint(hue)
+	var badge := _elo_surface(hue, 32, 18, 8, true)
+	badge.add_child(_centered(_para(caption, F_SUB, tint[1], font_semibold)))
+	return badge
+
+
+func _official_elo_player(who: String, mine: bool, receipt: Dictionary, hue: String, fallback: String) -> Control:
+	var surface := _elo_surface(hue, 30, 18, 10)
+	surface.name = ("LichessMine" if mine else "LichessRival") if hue == "sky" else "ACWMine"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	surface.add_child(row)
+	var label := _para(who, F_BODY if mine else F_SUB, _c("ink"), font_semibold)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var previous := _text(str(receipt["before"]) if receipt.has("before") else fallback, F_BODY, _c("quiet"), font_medium)
+	previous.name = "RatingBefore"
+	previous.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	row.add_child(previous)
+	row.add_child(_icon("next", 32, _c("quiet")))
+	var value := _text(str(receipt["after"]) if receipt.has("after") else "—", F_HEAD if mine else F_BODY, _tint(hue)[1], font_display)
+	value.name = "RatingValue"
+	value.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	row.add_child(value)
+	if not receipt.is_empty():
+		var change := int(receipt["delta"])
+		var tint := _tint("mint" if change > 0 else ("rose" if change < 0 else "sky"))
+		var badge := _chip(("+" if change > 0 else "") + str(change), tint[0], tint[1])
+		badge.name = "RatingDelta"
+		row.add_child(badge)
+	return surface
 
 
 func _unrated_reason() -> String:
@@ -14451,7 +14656,7 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 	var knight := _icon("target" if tactics else "piece_knight", 56, tint[1])
 	slot.add_child(knight)
 	row.add_child(slot)
-	var caption := _text("ELO online" if competitive else ("Táctica" if tactics else ("Nivel de juego" if bool(game.get("online", false)) else "ELO estimado")), F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
+	var caption := _text("Tú" if competitive else ("Táctica" if tactics else ("Nivel de juego" if bool(game.get("online", false)) else "ELO estimado")), F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(caption)
 	if rated:
@@ -14483,6 +14688,11 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 		if result != 0:
 			knight.position.y = 32.0 * result
 			intro.parallel().tween_property(knight, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if competitive:
+		var group := VBoxContainer.new()
+		group.add_child(_para("ELO · A Chess Way", F_HEAD, _c("ink"), font_semibold))
+		group.add_child(row)
+		return group
 	return row
 
 
@@ -14581,7 +14791,13 @@ func _build_game_card() -> void:
 		card_body.add_child(title)
 	if game_state == "over" and _shows_game_score():
 		_record_game()
-		card_body.add_child(_game_score_row())
+		if _official_elo_result():
+			var source_tint := _tint("sky" if bool(game.get("lichess", false)) else "lilac")
+			var show := _button("trend", "Ver ELO", _open_game_elo_popup, source_tint[0], source_tint[1], {"height": 82.0, "font_size": F_SUB, "icon": 36.0, "radius": 40})
+			show.name = "OpenGameElo"
+			card_body.add_child(show)
+		else:
+			card_body.add_child(_game_score_row())
 	var chips := HFlowContainer.new()
 	chips.add_theme_constant_override("h_separation", 12)
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -10,7 +10,11 @@
   modifica los dos jugadores; volver a consultar el recibo no cambia ningún punto.
 - Solo ajedrez clásico entre dos clientes compatibles del online propio. War Chess,
   bots, problemas, partidas sin jugadas y Lichess no se puntúan aquí. Lichess
-  informa los ratings reales de ambos jugadores en gameFull, que se muestran aparte.
+  informa los ratings previos de ambos jugadores en gameFull. Al finalizar, se
+  consulta el export JSON de esa partida (/game/export/{id}) para mostrar rating
+  anterior, nuevo (rating + ratingDiff) y variación de cada jugador. Si faltan
+  datos, se señala que están pendientes o no disponibles sin calcular puntos
+  ficticios. El ELO propio no se modifica.
 - Las jugadas se obtienen directamente de Firebase, no de la petición de la app;
   las nuevas reglas restringen autor y color, evitan borrar evidencia y obligan
   a que las dos apps sean compatibles al inicio. Una vez iniciada la partida
