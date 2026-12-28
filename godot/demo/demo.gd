@@ -7730,11 +7730,11 @@ func _lobby_rating_row(source: String, keys: Array, names: Array, values: Dictio
 func _elo_overview(_compact: bool = false, roomy: bool = false) -> Control:
 	var box := VBoxContainer.new()
 	box.name = "EloOverview"
-	box.add_theme_constant_override("separation", 12 if roomy else 6)
-	var panel := _lobby_panel(_lobby_color("surface"), 36, 12 if roomy else 8)
+	box.add_theme_constant_override("separation", 22 if roomy else 6)
+	var panel := _lobby_panel(_lobby_color("surface"), 36, 18 if roomy else 8)
 	panel.name = "LobbyRatingPanel"
 	var table := VBoxContainer.new()
-	table.add_theme_constant_override("separation", 8 if roomy else 4)
+	table.add_theme_constant_override("separation", 12 if roomy else 4)
 	panel.add_child(table)
 	table.add_child(_lobby_rating_row("A Chess Way", RATING_POOLS, RATING_NAMES, online.rating_profiles, "ACW_", roomy))
 	if lichess.connected():
@@ -7788,6 +7788,10 @@ func _lobby_modalities(roomy: bool) -> HBoxContainer:
 		var button := _button("piece_knight" if i == 0 else "shield", "Clásica" if i == 0 else "War Chess", _set_online_war.bind(i), fill, fg,
 			{"height": 92.0 if roomy else 74.0, "font_size": F_SUB if roomy else F_FOOT, "icon": 48.0 if roomy else 36.0, "wrap": true, "pad_x": 8.0})
 		_lobby_style(button, fill, fg, 48)
+		if roomy:
+			var inner := button.get_child(0) as HBoxContainer
+			inner.offset_left = 22
+			inner.offset_right = -22
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(button)
 	return row
@@ -7898,6 +7902,11 @@ func _open_online() -> void:
 	# En pantallas altas usamos el espacio libre sin recuperar la antigua columna larga.
 	# La sala corta conserva el formato compacto y el scroll de seguridad.
 	var roomy := compact and size.y >= size.x * 2.05
+	# La composición alta aprovecha el lienzo sin agrandar el ELO. Si aparecen
+	# accesos adicionales (foto, bloqueos) se conserva el espaciado compacto.
+	var airy := roomy and online_blocked.is_empty() and not (avatar == "foto" and _avatar_photo() != null)
+	if airy:
+		body.add_theme_constant_override("separation", 10)
 	if not compact:
 		body.add_child(_spacer(10.0, true))
 	if online_busy:
@@ -7958,7 +7967,7 @@ func _open_online() -> void:
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 14 if compact else 22)
-		grid.add_theme_constant_override("v_separation", 16 if roomy else (8 if compact else 22))
+		grid.add_theme_constant_override("v_separation", 25 if airy else (16 if roomy else (8 if compact else 22)))
 		var shown: Array = Online.SPACES.map(func(r: String) -> String: return Online.space_of(r, online_war))
 		# Los personalizados donde alguien espera (de esta modalidad), y el mío.
 		var extra: Array = []
@@ -7976,6 +7985,11 @@ func _open_online() -> void:
 			grid.add_child(Control.new())
 		grid.add_child(_space_tile("", 0, compact, roomy))
 		grid.add_child(_alert_tile(compact, roomy))
+		if airy:
+			# Las tarjetas ganan un poco de aire, sin forzar líneas de texto.
+			for card: Control in grid.get_children():
+				if card is Button:
+					card.custom_minimum_size.y = maxf(card.custom_minimum_size.y, 210.0)
 		body.add_child(grid)
 		if compact:
 			body.add_child(_spacer(12.0 if roomy else 4.0))
@@ -7983,7 +7997,7 @@ func _open_online() -> void:
 				["trend", "Mis partidas", _open_my_games_from.bind("online"), "mint"],
 				["users", "Buscar en Lichess", _open_lichess_page, "sky"]], roomy))
 			body.add_child(_spacer(8.0 if roomy else 4.0))
-			body.add_child(_centered(_para(Loc.f("Juegas como «%s».", online_name), F_BODY if roomy else F_FOOT, _c("ink"), font_semibold)))
+			body.add_child(_centered(_para(Loc.f("Juegas como «%s».", online_name), F_BODY if roomy else F_FOOT, _lobby_color("ink"), font_semibold)))
 			body.add_child(_spacer(6.0 if roomy else 2.0))
 			body.add_child(_online_link_row([
 				["sliders", "Cambiar mi nombre", _change_online_name, ""],
@@ -8036,6 +8050,10 @@ func _online_link_row(items: Array, roomy: bool = false) -> HBoxContainer:
 		var tint := [_lobby_color("surface"), _lobby_color("ink")] if item[3] == "" else [_lobby_color("mint"), _lobby_color("green")] if item[3] == "mint" else [_lobby_color("blue_bg"), _lobby_color("blue")]
 		var link := _button(item[0], item[1], item[2], tint[0], tint[1], {"font_size": F_SUB if roomy else F_FOOT, "height": 96.0 if roomy else 82.0, "icon": 42.0 if roomy else 36.0, "pad_x": 8.0, "wrap": true})
 		_lobby_style(link, tint[0], tint[1], 35)
+		if roomy:
+			var inner := link.get_child(0) as HBoxContainer
+			inner.offset_left = 18
+			inner.offset_right = -18
 		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(link)
 	return row

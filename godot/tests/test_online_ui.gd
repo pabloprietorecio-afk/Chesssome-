@@ -227,6 +227,21 @@ func _test_compact_lobby(demo: Control) -> void:
 						for label in button.find_children("*", "Label", true, false):
 							visible_all = visible_all and button.get_global_rect().grow(1.0).encloses(label.get_global_rect())
 					_ok(visible_all, "sala compacta sin scroll ni recortes: %s %s war=%s linked=%s (%.0f/%.0f)" % [str(screen), lang, str(war), str(linked), bar.max_value, bar.page])
+	# Composición aireada de la propuesta, sin accesos adicionales de perfil.
+	demo.online_blocked = {}
+	demo.avatar = ""
+	demo.online_spaces = {}
+	demo.size = Vector2(1080, 2400)
+	for lang in Loc.LANGUAGES:
+		Loc.apply(lang)
+		demo._open_online()
+		demo._apply_linked_ratings(demo.progress.find_child("LobbyLichessRatings", true, false), {"bullet": {"r": 1500}, "rapid": {"r": 1350, "provisional": false}})
+		await _frames(8)
+		var bar: VScrollBar = demo.progress_scroll.get_v_scroll_bar()
+		_ok(bar.max_value <= bar.page + 1.0, "sala naranja alta completa: " + lang)
+	demo.online_blocked = {"fake": "Rival"}
+	demo.avatar = "foto"
+	demo.online_spaces = {"5+3": 2}
 	demo.online.rating_profiles = {"bullet": {"r": 1401, "provisional": false}}
 	demo._open_online()
 	await _frames(8)
