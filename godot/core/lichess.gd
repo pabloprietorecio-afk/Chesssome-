@@ -36,6 +36,7 @@ signal clock_changed
 signal draw_changed
 signal opponent_gone(claim_secs: int)
 signal ended(reason: String, winner: int)
+signal result_rating_changed(id: String)
 signal failed(message: String)
 
 const HOST := "https://lichess.org"
@@ -70,6 +71,9 @@ var my_rating := 0
 var rival_provisional := false
 var my_provisional := false
 var game_id := ""
+## Recibo oficial de esta partida, nunca calculado con el perfil ni con el ELO propio.
+var result_rating := {}
+var result_rating_state := "pending"
 var my_color := -1
 var rated := true
 var clock := [10, 0]
@@ -350,6 +354,36 @@ static func parse_state(ev: Dictionary, me: String) -> Dictionary:
 	return out
 
 
+## El export JSON de una partida terminada contiene el rating ANTERIOR y ratingDiff
+## de cada color. Cero es un cambio válido; un campo ausente nunca equivale a cero.
+static func parse_result_rating(data: Variant, id: String, color: int) -> Dictionary:
+	if not data is Dictionary or str(data.get("id", "")) != id or id.is_empty() or color not in [0, 1]:
+		return {}
+	var status := str(data.get("status", ""))
+	if not is_over(status) or status in ["aborted", "noStart"] or data.get("rated") != true:
+		return {}
+	var players: Variant = data.get("players")
+	if not players is Dictionary:
+		return {}
+	var out := {}
+	for i in 2:
+		var player: Variant = players.get("white" if i == 0 else "black")
+		if not player is Dictionary:
+			continue
+		var previous: Variant = player.get("rating")
+		var delta: Variant = player.get("ratingDiff")
+		if not _integer_number(previous) or not _integer_number(delta):
+			continue
+		if int(previous) <= 0 or int(previous) + int(delta) <= 0:
+			continue
+		out["mine" if i == color else "rival"] = {"before": int(previous), "after": int(previous) + int(delta), "delta": int(delta)}
+	return out
+
+
+static func _integer_number(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value)) and absf(float(value)) < 1000000.0
+
+
 ## ¿La partida ha terminado? Lichess: created/started = en curso; el resto, fin
 ## (mate, resign, stalemate, timeout, draw, outoftime, cheat, noStart, unknownFinish, aborted…).
 static func is_over(status: String) -> bool:
@@ -604,6 +638,8 @@ func seek(minutes: int, increment: int, rated_game: bool) -> void:
 	rated = rated_game
 	clock = [maxi(minutes, 10), clampi(increment, 0, 60)]
 	game_id = ""
+	result_rating = {}
+	result_rating_state = "pending"
 	_started_sent = false
 	_ended_sent = false
 	_applied = 0
@@ -648,7 +684,10 @@ func play(uci: String) -> void:
 func resign() -> void:
 	if phase != "playing" or game_id == "":
 		return
-	_http(HTTPClient.METHOD_POST, "%s/api/board/game/%s/resign" % [HOST, game_id], _token, "", "")
+	var gen := _gen
+	var reply := await _http(HTTPClient.METHOD_POST, "%s/api/board/game/%s/resign" % [HOST, game_id], _token, "", "")
+	if gen == _gen and phase == "playing" and int(reply["code"]) != 200:
+		failed.emit("Lichess no ha confirmado la rendición. Revisa tu conexión.")
 
 
 ## Ofrecer tablas, o aceptar las del rival (el mismo endpoint: draw/yes).
@@ -678,6 +717,8 @@ func leave() -> void:
 	_close_stream("event")
 	_close_stream("game")
 	game_id = ""
+	result_rating = {}
+	result_rating_state = "pending"
 
 
 func clock_now() -> Dictionary:
@@ -751,7 +792,50 @@ func _on_game(ev: Dictionary) -> void:
 		phase = "ended"
 		_close_stream("game")
 		_close_stream("event")
+		_clear_profile_cache()
+		var finished_id := game_id
+		var finished_gen := _gen
+		result_rating_state = "pending" if rated and _status not in ["aborted", "noStart"] else "unrated"
 		ended.emit(_status, int(st["winner"]))
+		if result_rating_state == "pending" and finished_gen == _gen and finished_id == game_id:
+			_fetch_result_rating(finished_id, finished_gen)
+		elif finished_gen == _gen and finished_id == game_id:
+			result_rating_changed.emit(finished_id)
+
+
+## Se consulta la partida exacta, no el perfil (que puede haber cambiado por otra partida).
+## El cálculo puede tardar unos segundos después del gameState final; reintentos limitados.
+func _fetch_result_rating(id: String, gen: int) -> void:
+	if id.is_empty() or gen != _gen or id != game_id or phase != "ended":
+		return
+	var color := my_color
+	for attempt in 3:
+		if attempt > 0:
+			await get_tree().create_timer(2.0 * attempt).timeout
+		if gen != _gen or id != game_id or phase != "ended":
+			return
+		var reply := await _http(HTTPClient.METHOD_GET, HOST + "/game/export/" + id.uri_encode() + "?moves=false&clocks=false", _token, "", "")
+		if gen != _gen or id != game_id or phase != "ended":
+			return
+		var code := int(reply["code"])
+		if code == 200:
+			var data: Variant = JSON.parse_string(str(reply["body"]))
+			var receipt := parse_result_rating(data, id, color)
+			# Si solo ha llegado un jugador, conservarlo mientras se espera al otro.
+			result_rating.merge(receipt, true)
+			if result_rating.has("mine") and result_rating.has("rival"):
+				result_rating_state = "rated"
+				_clear_profile_cache()
+				result_rating_changed.emit(id)
+				return
+		if code == 429:
+			_profile_retry_at = Time.get_ticks_msec() + 60000
+		if code == 429 or code in [401, 403]:
+			# No insistir si el servicio pide limitar las consultas.
+			break
+	result_rating_state = "unavailable"
+	_clear_profile_cache()
+	result_rating_changed.emit(id)
 
 
 # ---------------------------------------------------------------- red: peticiones y streams

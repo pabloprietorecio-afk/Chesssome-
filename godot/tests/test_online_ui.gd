@@ -343,7 +343,36 @@ func _test_live_game_elo(demo: Control) -> void:
 	await _frames(8)
 	_ok(demo.chess_clock.ratings[1] == "1626", "el reloj se actualiza al recibir el rating del servidor")
 
+	# Resultado Lichess: distinto del ELO propio, con el dato de cada bando.
 	demo.game["lichess"] = true
+	demo.game["ranked"] = false
+	demo.game["lichess_id"] = "test-lichess"
+	demo.game["lichess_rated"] = true
+	demo.lichess.game_id = "test-lichess"
+	demo.lichess.result_rating_state = "pending"
+	var result_card: Control = demo._game_score_row()
+	_ok(_has_text(result_card, "ELO pendiente de confirmación") and result_card.find_child("RatingDelta", true, false) == null, "resultado pendiente sin delta inventado")
+	result_card.free()
+	demo.lichess.result_rating = {"mine": {"before": 1336, "after": 1345, "delta": 9}, "rival": {"before": 1326, "after": 1318, "delta": -8}}
+	demo.lichess.result_rating_state = "rated"
+	result_card = demo._game_score_row()
+	_ok(_has_text(result_card, "ELO Lichess") and _has_text(result_card, "ELO de A Chess Way sin cambios"), "resultado: ambas clasificaciones inequívocas")
+	_ok(_has_text(result_card.get_node("LichessMine"), "1336") and _has_text(result_card.get_node("LichessMine"), "1345") and _has_text(result_card.get_node("LichessMine"), "+9"), "resultado: mi ELO anterior, nuevo y ganancia")
+	_ok(_has_text(result_card.get_node("LichessRival"), "1326") and _has_text(result_card.get_node("LichessRival"), "1318") and _has_text(result_card.get_node("LichessRival"), "-8"), "resultado: rival anterior, nuevo y pérdida real")
+	result_card.free()
+	# Verificar la tarjeta en el HUD real, no solo el árbol de controles aislado.
+	demo.game_state = "over"
+	demo.game_won = 1
+	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
+		demo.size = screen
+		demo._refresh(false)
+		await _frames(12)
+		var rendered: Control = demo.card_body.find_child("LichessResult", true, false)
+		_ok(rendered != null and demo.card_scroll.get_global_rect().grow(1.0).encloses(rendered.get_global_rect()), "resultado: ambos ELO y sus cambios visibles sin desplazar la tarjeta " + str(screen))
+	demo.game["lichess_id"] = "otra"
+	result_card = demo._game_score_row()
+	_ok(result_card.find_child("RatingDelta", true, false) == null, "no arrastrar variaciones de otra partida")
+	result_card.free()
 	demo._leave_game()
 	demo.size = old_size
 	demo.position = old_pos
@@ -625,7 +654,7 @@ func _initialize() -> void:
 	demo.game = {"online": true, "ranked": true, "rating_id": "test-ranked"}
 	demo.online.rating_receipts["test-ranked"] = {"state": "rated", "before": 1658, "after": 1676}
 	var score: Control = demo._game_score_row()
-	_ok(score.find_child("RatingDelta", true, false) != null and _has_text(score, "+18"), "tarjeta ELO aplica el recibo del servidor")
+	_ok(score.find_child("RatingDelta", true, false) != null and _has_text(score, "+18") and _has_text(score, "ELO · A Chess Way"), "tarjeta ELO aplica el recibo del servidor propio")
 	score.free()
 	demo._close_online()
 	await _frames(2)

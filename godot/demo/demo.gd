@@ -1289,6 +1289,7 @@ func _ready() -> void:
 	lichess.draw_changed.connect(_lichess_draw_changed)
 	lichess.opponent_gone.connect(_lichess_opponent_gone)
 	lichess.ended.connect(_lichess_ended)
+	lichess.result_rating_changed.connect(_lichess_result_rating_changed)
 	lichess.failed.connect(_lichess_failed)
 	Premium.load_state()
 	coach = CoachAI.new()
@@ -2435,12 +2436,19 @@ func _fit_card() -> void:
 	# desaparece el cielo de encima del tablero y después el tablero se encoge (hasta un 60 % del ancho), así se ve
 	# entero con sus flechas; lo que siga sin caber se desplaza dentro de la tarjeta. Con poco texto, vuelve a su tamaño.
 	var lift := 0.0
+	# En el resultado puntuable, priorizar el título y los ELO completos sobre
+	# los gestos/reloj inferiores. Solo reducir el tablero lo imprescindible.
+	var lichess_result := card_body.get_node_or_null("LichessResult") as Control
+	var show_lichess_result := mode == "game" and game_state == "over" and lichess_result != null
+	var visible_need := need
+	if show_lichess_result:
+		visible_need = lichess_result.get_combined_minimum_size().y + (card_body.get_child(0) as Control).get_combined_minimum_size().y + 20.0
 	if wide:
 		pass
-	elif mode != "learn" and (mode != "game" or game_state == "review" or game_state == "detail"):
+	elif mode != "learn" and (mode != "game" or game_state == "review" or game_state == "detail" or show_lichess_result):
 		var canvas_w := size.x
 		var nat_room := room + board_slot.custom_minimum_size.y + top_gap.custom_minimum_size.y - _natural_board_h - _natural_gap
-		var deficit := maxf(need - nat_room, 0.0)
+		var deficit := maxf(visible_need - nat_room, 0.0)
 		var gap := _natural_gap
 		var bh := _natural_board_h
 		if deficit > 0.0:
@@ -2451,7 +2459,7 @@ func _fit_card() -> void:
 		var tweening := _gap_tween != null and _gap_tween.is_valid() and _gap_tween.is_running()
 		if absf(bh - board_slot.custom_minimum_size.y) > 0.5:
 			board_slot.custom_minimum_size = Vector2(0.0, bh)
-		if need > nat_room or not tweening:
+		if visible_need > nat_room or not tweening:
 			if tweening:
 				_gap_tween.kill()
 			if absf(gap - top_gap.custom_minimum_size.y) > 0.5:
@@ -8794,7 +8802,7 @@ func _lichess_started(color: int) -> void:
 	_rival_tex = null
 	_start_game({"variant": "", "level": 0, "title": "Partida en Lichess", "text": "", "kids": "",
 		"unit": "", "clock": lichess.clock, "online": true, "lichess": true,
-		"lichess_rated": lichess.rated, "lichess_mine_elo": lichess.my_rating, "lichess_rival_elo": lichess.rival_rating,
+		"lichess_id": lichess.game_id, "lichess_rated": lichess.rated, "lichess_mine_elo": lichess.my_rating, "lichess_rival_elo": lichess.rival_rating,
 		"lichess_mine_provisional": lichess.my_provisional, "lichess_rival_provisional": lichess.rival_provisional}, color)
 	game_note = Loc.f("Partida de Lichess contra %s%s. Sin tutor ni pistas.",
 		[lichess.rival_name, Loc.f(" (%d)", lichess.rival_rating) if lichess.rival_rating > 0 else ""])
@@ -8848,7 +8856,7 @@ func _lichess_opponent_gone(claim_secs: int) -> void:
 
 
 func _lichess_ended(reason: String, winner: int) -> void:
-	if mode != "game" or not bool(game.get("lichess", false)) or game_state == "over":
+	if mode != "game" or not bool(game.get("lichess", false)) or game_state in ["review", "detail"]:
 		return
 	if game_back > 0:
 		game_back = 0
@@ -8874,7 +8882,14 @@ func _lichess_ended(reason: String, winner: int) -> void:
 			game_result = "La partida se anuló en Lichess."
 		_:
 			game_result = "La partida ha terminado en Lichess."
+	view.clear_premove()
 	_refresh()
+
+
+func _lichess_result_rating_changed(id: String) -> void:
+	if mode == "game" and game_state == "over" and bool(game.get("lichess", false)) and str(game.get("lichess_id", "")) == id:
+		if progress_kind == "" and sheet_kind == "":
+			_refresh(false)
 
 
 ## Fila bajo el reloj en Lichess: tablas (ofrecer, aceptar o rechazar). Sin gestos:
@@ -10072,7 +10087,8 @@ func _rival_line() -> String:
 	var text := (Loc.f("%s · Táctica %d · %s", [who, lv, str(_rank(lv)[1])])) if lv >= 0 else Loc.f("%s · todavía sin nivel", who)
 	var rj: Variant = online_rival.get("juego", {})
 	if bool(game.get("lichess", false)):
-		text = who + " · ELO Lichess " + _lichess_elo(false)
+		# En el resultado el ELO anterior/nuevo ya está en la tarjeta, no repetir el anterior.
+		text = who if game_state == "over" else who + " · ELO Lichess " + _lichess_elo(false)
 	elif bool(game.get("ranked", false)):
 		text = who + " · ELO " + _elo_value(online.rating_pair.get("rival", {}))
 	elif rj is Dictionary and (rj as Dictionary).has("r"):
@@ -13954,6 +13970,9 @@ func _stop_game_thread() -> void:
 ## ¿Se ha acabado la partida tras la jugada m (hecha desde before)? Si es así, la cierra y devuelve true.
 ## Con m == −1: el que mueve no tiene jugadas.
 func _game_check_end(before: Chess, m: int) -> bool:
+	# En Lichess el gameState final es la autoridad también para tablas y puntuación.
+	if bool(game.get("lichess", false)):
+		return false
 	var pos := view.board.chess
 	var variant := str(game.get("variant", ""))
 	var winner := -2
@@ -14322,6 +14341,7 @@ func _game_resign() -> void:
 		return
 	if bool(game.get("lichess", false)):
 		lichess.resign()
+		return
 	elif bool(game.get("online", false)):
 		online.leave()
 	_stop_game_thread()
@@ -14406,20 +14426,71 @@ func _shows_game_score() -> bool:
 
 func _game_score_row() -> Control:
 	if bool(game.get("lichess", false)):
-		var info := VBoxContainer.new()
-		info.add_child(_para("ELO Lichess · " + _lichess_elo(true) + " / " + _lichess_elo(false), F_BODY, _c("ink"), font_semibold))
-		info.add_child(_para("La partida cuenta para tu rating de Lichess." if bool(game.get("lichess_rated", false)) else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_medium))
-		return info
+		return _lichess_score_card()
 	if bool(game.get("ranked", false)):
 		var data: Dictionary = online.rating_receipts.get(str(game.get("rating_id", "")), {})
 		if data.get("state") == "rated":
 			var first_ranked := not _result_presented
 			_result_presented = true
 			return _score_row(int(data["before"]), int(data["after"]), game_won, first_ranked, false, true, true)
-		return _para("ELO pendiente de confirmación" if data.is_empty() else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_semibold)
+		var pending := VBoxContainer.new()
+		pending.add_child(_para("ELO · A Chess Way", F_BODY, _c("ink"), font_semibold))
+		pending.add_child(_para("ELO pendiente de confirmación" if data.is_empty() else "Partida sin puntuación ELO", F_SUB, _c("quiet"), font_semibold))
+		return pending
 	var first := not _result_presented
 	_result_presented = true
 	return _score_row(_rating_before, _rating_after, game_won, first, false, _game_rated)
+
+
+## Resultado compacto: anterior → nuevo y variación, con la propia puntuación primero.
+func _lichess_score_card() -> Control:
+	var info := VBoxContainer.new()
+	info.name = "LichessResult"
+	info.add_theme_constant_override("separation", 6)
+	info.add_child(_para(Loc.t("ELO Lichess") + " · " + Loc.t("Anterior → nuevo"), F_SUB, _c("ink"), font_semibold))
+	var same_game := str(game.get("lichess_id", "")) == lichess.game_id and not lichess.game_id.is_empty()
+	var state := lichess.result_rating_state if same_game else "pending"
+	var data := lichess.result_rating if same_game else {}
+	if not bool(game.get("lichess_rated", false)):
+		state = "unrated"
+	if state == "unrated":
+		data = {}
+	info.add_child(_lichess_score_player("Tú", true, data.get("mine", {})))
+	info.add_child(_lichess_score_player("Rival", false, data.get("rival", {})))
+	if state != "rated":
+		var note := "ELO pendiente de confirmación"
+		if state == "unrated":
+			note = "Partida sin puntuación ELO"
+		elif state == "unavailable":
+			note = "Variación de ELO no disponible"
+		info.add_child(_para(note, F_SUB, _c("quiet"), font_medium))
+	info.add_child(_para("ELO de A Chess Way sin cambios", F_SUB, _c("quiet"), font_medium))
+	return info
+
+
+func _lichess_score_player(who: String, mine: bool, receipt: Dictionary) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "LichessMine" if mine else "LichessRival"
+	row.add_theme_constant_override("separation", 12)
+	var label := _para(who, F_BODY if mine else F_SUB, _c("ink"), font_semibold)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var previous := _text(str(receipt["before"]) if receipt.has("before") else _lichess_elo(mine), F_BODY, _c("quiet"), font_medium)
+	previous.name = "RatingBefore"
+	previous.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	row.add_child(previous)
+	row.add_child(_icon("next", 32, _c("quiet")))
+	var value := _text(str(receipt["after"]) if receipt.has("after") else "—", F_TITLE2 if mine else F_BODY, _c("ink"), font_display)
+	value.name = "RatingValue"
+	value.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	row.add_child(value)
+	if not receipt.is_empty():
+		var change := int(receipt["delta"])
+		var tint := _tint("mint" if change > 0 else ("rose" if change < 0 else "sky"))
+		var badge := _chip(("+" if change > 0 else "") + str(change), tint[0], tint[1])
+		badge.name = "RatingDelta"
+		row.add_child(badge)
+	return row
 
 
 func _unrated_reason() -> String:
@@ -14451,7 +14522,7 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 	var knight := _icon("target" if tactics else "piece_knight", 56, tint[1])
 	slot.add_child(knight)
 	row.add_child(slot)
-	var caption := _text("ELO online" if competitive else ("Táctica" if tactics else ("Nivel de juego" if bool(game.get("online", false)) else "ELO estimado")), F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
+	var caption := _text("Tú" if competitive else ("Táctica" if tactics else ("Nivel de juego" if bool(game.get("online", false)) else "ELO estimado")), F_SUB, _c("quiet"), font_semibold) if rated else _para(_unrated_reason(), F_SUB, _c("quiet"), font_semibold)
 	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(caption)
 	if rated:
@@ -14483,6 +14554,11 @@ func _score_row(previous: int, current: int, result: int, first: bool, tactics: 
 		if result != 0:
 			knight.position.y = 32.0 * result
 			intro.parallel().tween_property(knight, "position:y", 0.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if competitive:
+		var group := VBoxContainer.new()
+		group.add_child(_para("ELO · A Chess Way", F_HEAD, _c("ink"), font_semibold))
+		group.add_child(row)
+		return group
 	return row
 
 

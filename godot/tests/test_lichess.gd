@@ -12,9 +12,14 @@ class ProfileMock extends Lichess:
 	var response := {"code": 200, "body": '{"username":"Pablo","perfs":{"rapid":{"rating":1700}}}'}
 	var calls := 0
 	var change_account := false
+	var last_url := ""
+	var change_game := false
 
 	func _http(_method: HTTPClient.Method, _url: String, _auth: String, _content_type: String, _body: String) -> Dictionary:
 		calls += 1
+		last_url = _url
+		if change_game:
+			leave()
 		if change_account:
 			username = "Otro"
 			_token = "otro"
@@ -135,6 +140,30 @@ func _init() -> void:
 	_ok(Lichess.is_over("aborted") and Lichess.is_over("outoftime") and not Lichess.is_over("created"),
 		"estados de fin")
 
+	# Export específico de la partida: el delta real de los dos colores no tiene por
+	# qué ser simétrico. No sustituirlo por el rating del perfil ni por el de inicio.
+	var exported := {"id": "g1", "rated": true, "status": "resign", "players": {
+		"white": {"rating": 1326, "ratingDiff": -8}, "black": {"rating": 1336, "ratingDiff": 9}}}
+	var receipt := Lichess.parse_result_rating(exported, "g1", 1)
+	_ok(receipt.mine == {"before": 1336, "after": 1345, "delta": 9} and receipt.rival == {"before": 1326, "after": 1318, "delta": -8}, "resultado oficial negras: ambas variaciones independientes")
+	receipt = Lichess.parse_result_rating(exported, "g1", 0)
+	_ok(receipt.mine.delta == -8 and receipt.rival.delta == 9, "resultado oficial blancas: derrota")
+	exported.status = "draw"
+	exported.players.white.ratingDiff = 0
+	_ok(Lichess.parse_result_rating(exported, "g1", 0).mine.delta == 0, "tablas: cero real no es dato ausente")
+	exported.players.black.erase("ratingDiff")
+	_ok(not Lichess.parse_result_rating(exported, "g1", 0).has("rival"), "no inventar delta ausente")
+	_ok(Lichess.parse_result_rating(exported, "otra", 0).is_empty(), "rechazar recibo de otra partida")
+	exported.players.black.ratingDiff = "9"
+	_ok(not Lichess.parse_result_rating(exported, "g1", 0).has("rival"), "rechazar variación no numérica")
+	exported.rated = false
+	_ok(Lichess.parse_result_rating(exported, "g1", 0).is_empty(), "amistosa no muestra variación")
+	exported.rated = true
+	exported.status = "aborted"
+	_ok(Lichess.parse_result_rating(exported, "g1", 0).is_empty(), "anulada sin puntos")
+	exported.status = "started"
+	_ok(Lichess.parse_result_rating(exported, "g1", 0).is_empty(), "no leer variación antes del fin")
+
 	# Relojes: tras e4 le toca a negras y su reloj baja; terminado, no baja ninguno.
 	_ok(Lichess.clock_left([598000.0, 600000.0], 1, 1000, 11000, false) == [598000.0, 590000.0],
 		"reloj de negras corriendo")
@@ -159,6 +188,30 @@ func _init() -> void:
 	_ok((await client.profile_ratings()).is_empty(), "perfil: tolera límite de consultas")
 	var count := client.calls
 	_ok((await client.profile_ratings()).is_empty() and client.calls == count, "perfil: respeta pausa de un minuto tras 429")
+	# Consulta y publicación de un recibo oficial al recibir el fin del stream.
+	client.game_id = "g1"
+	client.phase = "playing"
+	client.my_color = 1
+	client.rated = true
+	client.response = {"code": 200, "body": JSON.stringify({"id": "g1", "status": "resign", "rated": true,
+		"players": {"white": {"rating": 1326, "ratingDiff": -8}, "black": {"rating": 1336, "ratingDiff": 9}}})}
+	var notifications := []
+	client.result_rating_changed.connect(func(id: String) -> void: notifications.append(id))
+	client._on_game({"type": "gameState", "status": "resign", "winner": "black"})
+	_ok(client.last_url.contains("/game/export/g1?") and client.result_rating_state == "rated" and client.result_rating.mine.delta == 9, "fin del stream: consulta la partida exacta y publica el recibo")
+	_ok(notifications == ["g1"], "avisa a la interfaz cuando hay recibo")
+	client.leave()
+	client.game_id = "g2"
+	client.phase = "ended"
+	client.response = {"code": 429, "body": ""}
+	count = client.calls
+	await client._fetch_result_rating("g2", client._gen)
+	_ok(client.result_rating_state == "unavailable" and client.result_rating.is_empty() and client.calls == count + 1, "límite API: sin estimación ni reintento inmediato")
+	client.game_id = "g3"
+	client.phase = "ended"
+	client.change_game = true
+	await client._fetch_result_rating("g3", client._gen)
+	_ok(client.result_rating.is_empty() and client.result_rating_state == "pending", "descarta el resultado cuando se sale de la partida durante la consulta")
 	client.free()
 
 	print("test_lichess: %d comprobaciones, %d fallos" % [hechos, fallos])
