@@ -235,6 +235,14 @@ func _test_compact_lobby(demo: Control) -> void:
 	demo._apply_linked_ratings(external, {"bullet": {"r": 1805, "provisional": true}, "rapid": {"r": 1922, "provisional": false}})
 	_ok(overview.find_child("ACW_bullet", true, false).text == "1401" and overview.find_child("Lichess_bullet", true, false).text == "1805?" and overview.find_child("Lichess_rapid", true, false).text == "1922", "sala: ambas escalas visibles e independientes")
 	_ok(overview.find_child("Lichess_blitz", true, false).text == "—", "sala: no inventa ELO externo ausente")
+	for prefix in ["ACW_", "Lichess_"]:
+		for key in (["bullet", "blitz", "general"] if prefix == "ACW_" else ["bullet", "blitz", "rapid"]):
+			var pill := overview.find_child(prefix + key + "_Pill", true, false) as PanelContainer
+			var value := overview.find_child(prefix + key, true, false) as Label
+			_ok(pill != null and value != null and value.get_theme_font_size("font_size") <= 42 and (pill.get_theme_stylebox("panel") as StyleBoxFlat).corner_radius_top_left > 0, "sala: píldora compacta de rating " + prefix + key)
+	var own_pill := overview.find_child("ACW_bullet_Pill", true, false) as PanelContainer
+	var external_pill := overview.find_child("Lichess_bullet_Pill", true, false) as PanelContainer
+	_ok((own_pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color != (external_pill.get_theme_stylebox("panel") as StyleBoxFlat).bg_color, "sala: color diferente para cada escala")
 	demo._apply_linked_ratings(external, {})
 	_ok(external.get_node("ExternalRatingStatus").visible and external.get_node("ExternalRatingStatus").text == Loc.t("ELO no disponible"), "sala: informa cuándo falla la consulta")
 	demo.lichess._token = ""
@@ -360,15 +368,68 @@ func _test_live_game_elo(demo: Control) -> void:
 	_ok(_has_text(result_card.get_node("LichessMine"), "1336") and _has_text(result_card.get_node("LichessMine"), "1345") and _has_text(result_card.get_node("LichessMine"), "+9"), "resultado: mi ELO anterior, nuevo y ganancia")
 	_ok(_has_text(result_card.get_node("LichessRival"), "1326") and _has_text(result_card.get_node("LichessRival"), "1318") and _has_text(result_card.get_node("LichessRival"), "-8"), "resultado: rival anterior, nuevo y pérdida real")
 	result_card.free()
-	# Verificar la tarjeta en el HUD real, no solo el árbol de controles aislado.
+	# La ventana se abre una vez, se actualiza sin parpadear y puede volver a abrirse.
 	demo.game_state = "over"
 	demo.game_won = 1
+	demo.lichess.result_rating_state = "pending"
+	demo.lichess.result_rating = {}
+	demo._refresh(false)
+	await _frames(12)
+	var overlay: Control = demo._game_elo_popup
+	_ok(is_instance_valid(overlay) and _has_text(overlay, "ELO pendiente de confirmación"), "resultado: ventana flotante automática mientras se espera el recibo")
+	demo.lichess.result_rating = {"mine": {"before": 1336, "after": 1345, "delta": 9}, "rival": {"before": 1326, "after": 1318, "delta": -8}}
+	demo.lichess.result_rating_state = "rated"
+	demo._lichess_result_rating_changed("test-lichess")
+	await _frames(8)
+	_ok(demo._game_elo_popup == overlay and _has_text(overlay, "+9") and _has_text(overlay, "-8"), "resultado: el recibo actualiza la misma ventana")
 	for screen in [Vector2(1080, 1920), Vector2(1080, 2400)]:
 		demo.size = screen
 		demo._refresh(false)
 		await _frames(12)
-		var rendered: Control = demo.card_body.find_child("LichessResult", true, false)
-		_ok(rendered != null and demo.card_scroll.get_global_rect().grow(1.0).encloses(rendered.get_global_rect()), "resultado: ambos ELO y sus cambios visibles sin desplazar la tarjeta " + str(screen))
+		var rendered: PanelContainer = overlay.find_child("EloGlass", true, false)
+		var glass := rendered.get_theme_stylebox("panel") as StyleBoxFlat
+		_ok(glass.bg_color.a < 1.0 and glass.bg_color.a > 0.70 and glass.corner_radius_top_left > 0 and demo.get_global_rect().grow(1.0).encloses(rendered.get_global_rect()), "resultado flotante translúcido e íntegro " + str(screen))
+		var all := true
+		for label in rendered.find_children("*", "Label", true, false):
+			all = all and rendered.get_global_rect().grow(1.0).encloses(label.get_global_rect())
+		_ok(all, "resultado: todas las cifras legibles dentro de la ventana " + str(screen))
+	_ok(demo.card_body.find_child("LichessResult", true, false) == null, "resultado no vuelve a colocar el bloque en la tarjeta blanca")
+	overlay.find_child("DismissGameElo", true, false).pressed.emit()
+	await _frames(3)
+	demo._refresh(false)
+	_ok(not is_instance_valid(demo._game_elo_popup), "resultado: cerrar no vuelve a abrir la ventana automáticamente")
+	demo.card_body.find_child("OpenGameElo", true, false).pressed.emit()
+	await _frames(3)
+	_ok(is_instance_valid(demo._game_elo_popup) and _has_text(demo._game_elo_popup, "+9"), "resultado: se puede reabrir el recibo cuando se quiera")
+	demo._close_game_elo_popup()
+	await _frames(3)
+	# Comprobar la variante oscura con una derrota y una variación cero del rival.
+	var old_dark: bool = demo.dark
+	demo.dark = true
+	demo.game_won = -1
+	demo.lichess.result_rating = {"mine": {"before": 1345, "after": 1336, "delta": -9}, "rival": {"before": 1318, "after": 1318, "delta": 0}}
+	demo._open_game_elo_popup()
+	await _frames(8)
+	var loss_overlay: Control = demo._game_elo_popup
+	_ok(_has_text(loss_overlay, "Has perdido") and _has_text(loss_overlay, "-9") and _has_text(loss_overlay, "0"), "ventana oscura: derrota, signo de pérdida y cero confirmado")
+	var dark_glass := (loss_overlay.find_child("EloGlass", true, false) as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
+	_ok(dark_glass.bg_color.a < 1.0 and dark_glass.bg_color.r < 0.4, "ventana oscura: superficie azulada y translúcida")
+	demo._close_game_elo_popup()
+	demo.dark = old_dark
+	await _frames(3)
+	# La puntuación propia utiliza la misma ventana con su propia fuente.
+	demo.game["lichess"] = false
+	demo.game["ranked"] = true
+	demo.game["rating_id"] = "popup-ranked"
+	demo.online.rating_receipts["popup-ranked"] = {"state": "rated", "before": 1500, "after": 1514}
+	demo.game_won = 1
+	demo._open_game_elo_popup()
+	await _frames(8)
+	_ok(_has_text(demo._game_elo_popup, "ELO · A Chess Way") and _has_text(demo._game_elo_popup, "+14") and not _has_text(demo._game_elo_popup, "ELO Lichess"), "ventana propia: recibo del servidor y no el ELO externo")
+	demo._close_game_elo_popup()
+	demo.game["ranked"] = false
+	demo.game["lichess"] = true
+	await _frames(3)
 	demo.game["lichess_id"] = "otra"
 	result_card = demo._game_score_row()
 	_ok(result_card.find_child("RatingDelta", true, false) == null, "no arrastrar variaciones de otra partida")
@@ -655,6 +716,7 @@ func _initialize() -> void:
 	demo.online.rating_receipts["test-ranked"] = {"state": "rated", "before": 1658, "after": 1676}
 	var score: Control = demo._game_score_row()
 	_ok(score.find_child("RatingDelta", true, false) != null and _has_text(score, "+18") and _has_text(score, "ELO · A Chess Way"), "tarjeta ELO aplica el recibo del servidor propio")
+	_ok(score.find_child("ACWMine", true, false) != null and not _has_text(score, "ELO Lichess"), "resultado propio: píldora violeta y ninguna cifra externa")
 	score.free()
 	demo._close_online()
 	await _frames(2)
