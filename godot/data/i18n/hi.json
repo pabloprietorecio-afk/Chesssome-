@@ -1,4 +1,11 @@
 {
+  "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "वैकल्पिक टेक्स्ट और वॉइस चैट। प्रतिद्वंद्वी से बात करने के लिए इसे चालू करें। अपमान, उत्पीड़न और निजी जानकारी साझा करना मना है। खेल शुरू होने के 24 घंटे बाद संदेश हटाए जाते हैं; रिपोर्ट किए गए सबूत 30 दिन रखे जाते हैं। चैट चालू करके आप इन नियमों से सहमत हैं।",
+  "No se permiten insultos, enlaces ni datos de contacto.": "अपमान, लिंक और संपर्क विवरण की अनुमति नहीं है।",
+  "Denunciar mensaje": "संदेश की रिपोर्ट करें",
+  "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.": "जाँच के लिए केवल रिपोर्ट किया गया संदेश सबूत के रूप में रखा जाएगा।",
+  "Confirmar denuncia": "रिपोर्ट की पुष्टि करें",
+  "Puedes silenciar o bloquear al rival.": "आप प्रतिद्वंद्वी को म्यूट या ब्लॉक कर सकते हैं।",
+  "Puede que ya hayas denunciado este mensaje.": "हो सकता है कि आपने पहले ही इस संदेश की रिपोर्ट की हो।",
   "Chat": "चैट",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. Respeta a los demás y no compartas datos personales.": "वैकल्पिक टेक्स्ट और वॉइस चैट। प्रतिद्वंद्वी से बात करने के लिए इसे चालू करें। दूसरों का सम्मान करें और निजी जानकारी साझा न करें।",
   "Activar chat": "चैट चालू करें",

@@ -288,6 +288,8 @@ func _init() -> void:
 	for pair: Array in [["1+0", "bullet"], ["2+1", "bullet"], ["3+0", "blitz"], ["5+3", "blitz"], ["8+0", "general"], ["10+5", "general"], ["30+0", "general"], ["0+0", "general"], ["w5+3", ""]]:
 		_ok(Online.rating_pool(pair[0]) == pair[1], "bolsa ELO " + str(pair[0]))
 	_ok(OnlineChat.clean_text("  Hola  ") == "Hola", "chat: texto simple")
+	_ok(OnlineChat.clean_text("¡IDIOTA!") == "" and OnlineChat.clean_text("eres imbécil") == "", "chat: filtro ofensivo")
+	_ok(OnlineChat.clean_text("Computadora") == "Computadora", "chat: sin falsos positivos por subcadena")
 	_ok(OnlineChat.clean_text("https://example.com") == "" and OnlineChat.clean_text("123456789") == "", "chat: enlaces y números personales no permitidos")
 	var voice := AudioStreamWAV.new()
 	voice.mix_rate = 16000

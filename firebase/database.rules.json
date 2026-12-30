@@ -143,7 +143,7 @@
         },
         "chatConsent": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".write": "auth != null && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (newData.val() === false || (root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000 && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists()))",
             ".validate": "newData.isBoolean()"
           }
         },
@@ -224,10 +224,10 @@
     "chatPartidas": {
       "$id": {
         "$uid": {
-          ".read": "auth != null && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && ($uid === root.child('partidas').child($id).child('creador').val() || $uid === root.child('partidas').child($id).child('rival').val()) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true",
+          ".read": "auth != null && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && ($uid === root.child('partidas').child($id).child('creador').val() || $uid === root.child('partidas').child($id).child('rival').val()) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists() && !root.child('chatSuspended').child($uid).exists()",
           "$slot": {
-            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && !data.exists() && newData.exists() && $slot.matches(/^m[0-5][0-9]$/) && !root.child('vetados').child(auth.uid).exists()",
-            ".validate": "newData.hasChildren(['kind','body','t']) && ((newData.child('kind').val() === 'text' && newData.child('body').isString() && newData.child('body').val().length > 0 && newData.child('body').val().length <= 240) || (newData.child('kind').val() === 'voice' && newData.child('body').isString() && newData.child('body').val().length >= 4000 && newData.child('body').val().length <= 128000 && newData.child('body').val().matches(/^[A-Za-z0-9+\\/=]+$/)))",
+            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && !data.exists() && newData.exists() && $slot.matches(/^m[0-5][0-9]$/) && !root.child('vetados').child(auth.uid).exists() && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists() && !root.child('chatSuspended').child($uid).exists() && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000 && !root.child('chatSuspended').child(root.child('partidas').child($id).child('creador').val()).exists() && !root.child('chatSuspended').child(root.child('partidas').child($id).child('rival').val()).exists()",
+            ".validate": "newData.hasChildren(['kind','body','t']) && ((newData.child('kind').val() === 'text' && newData.child('body').isString() && newData.child('body').val().length > 0 && newData.child('body').val().length <= 240 && !newData.child('body').val().contains('\\n') && !newData.child('body').val().contains('\\r') && !newData.child('body').val().contains('\\t') && !newData.child('body').val().matches(/^(idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)$/i) && !newData.child('body').val().matches(/^(idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)[^A-Za-zÀ-ÿ].*/i) && !newData.child('body').val().matches(/.*[^A-Za-zÀ-ÿ](idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)$/i) && !newData.child('body').val().matches(/.*[^A-Za-zÀ-ÿ](idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)[^A-Za-zÀ-ÿ].*/i) && !newData.child('body').val().matches(/.*(https?:|www\\.|@).*/i) && !newData.child('body').val().matches(/.*([0-9][^0-9]*){8}.*/)) || (newData.child('kind').val() === 'voice' && newData.child('body').isString() && newData.child('body').val().length >= 4000 && newData.child('body').val().length <= 128000 && newData.child('body').val().matches(/^[A-Za-z0-9+\\/=]+$/)))",
             "kind": {
               ".validate": "newData.val() === 'text' || newData.val() === 'voice'"
             },
@@ -247,6 +247,58 @@
     "vetados": {
       ".read": false,
       ".write": false
+    },
+    "chatExpiry": {
+      ".indexOn": [
+        ".value"
+      ],
+      "$id": {
+        ".write": "auth != null && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now < root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && newData.isNumber() && newData.val() === root.child('partidas').child($id).child('listo').val() && (!data.exists() || data.val() === newData.val()) && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000"
+      }
+    },
+    "chatMaintenance": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "chatSuspended": {
+      ".read": false,
+      ".write": false
+    },
+    "chatReports": {
+      ".indexOn": [
+        "t"
+      ],
+      "$key": {
+        ".write": "auth != null && !data.exists() && newData.exists() && newData.child('de').val() === auth.uid && $key === newData.child('game').val() + '_' + auth.uid + '_' + newData.child('slot').val() && ((root.child('partidas').child(newData.child('game').val()).child('creador').val() === auth.uid && root.child('partidas').child(newData.child('game').val()).child('rival').val() === newData.child('against').val()) || (root.child('partidas').child(newData.child('game').val()).child('rival').val() === auth.uid && root.child('partidas').child(newData.child('game').val()).child('creador').val() === newData.child('against').val())) && root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).exists() && now < root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('t').val() + 86400000",
+        ".validate": "newData.hasChildren(['game','de','against','slot','kind','body','messageTime','t']) && newData.child('kind').val() === root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('kind').val() && newData.child('body').val() === root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('body').val() && newData.child('messageTime').val() === root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('t').val() && newData.child('t').val() === now",
+        "game": {
+          ".validate": "newData.isString()"
+        },
+        "de": {
+          ".validate": "newData.isString()"
+        },
+        "against": {
+          ".validate": "newData.isString()"
+        },
+        "slot": {
+          ".validate": "newData.isString()"
+        },
+        "kind": {
+          ".validate": "newData.isString()"
+        },
+        "body": {
+          ".validate": "newData.isString()"
+        },
+        "messageTime": {
+          ".validate": "newData.isNumber()"
+        },
+        "t": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

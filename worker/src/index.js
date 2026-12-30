@@ -1,3 +1,4 @@
+import { cleanupChat } from "./chat-cleanup.js";
 import { ratingRoute } from "./rating.js";
 export { OnlineRatings } from "./rating.js";
 import { announce } from "./rivals.js";
@@ -89,6 +90,9 @@ const json = (obj, status = 200) =>
 const ROUTES = { "/rating": "RATING_IP", "/rival": "PER_IP", "/profesor": "PER_IP", "/tutor": "TUTOR_IP", "/tutor/leccion": "PER_IP", "/tutor/pregunta": "PER_IP", "/asistente": "ASSIST_IP", "/voz": "ASSIST_IP", "/premium/estado": "ASSIST_IP", "/premium/alta": "ASSIST_IP", "/premium/recarga": "ASSIST_IP" };
 
 export default {
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(cleanupChat(env).then(result => console.log("chat_cleanup", result)));
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/admob/reward" && request.method === "GET") return rewardCallback(url, env);

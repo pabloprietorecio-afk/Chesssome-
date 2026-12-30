@@ -1,4 +1,11 @@
 {
+  "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "Obrolan teks dan suara opsional. Aktifkan untuk berbicara dengan lawan. Hinaan, pelecehan dan data pribadi dilarang. Pesan dihapus 24 jam sejak pertandingan dimulai; bukti yang dilaporkan disimpan selama 30 hari. Dengan mengaktifkan obrolan, Anda menyetujui aturan ini.",
+  "No se permiten insultos, enlaces ni datos de contacto.": "Hinaan, tautan dan informasi kontak tidak diizinkan.",
+  "Denunciar mensaje": "Laporkan pesan",
+  "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.": "Hanya pesan yang dilaporkan akan disimpan sebagai bukti untuk ditinjau.",
+  "Confirmar denuncia": "Konfirmasi laporan",
+  "Puedes silenciar o bloquear al rival.": "Anda dapat membisukan atau memblokir lawan.",
+  "Puede que ya hayas denunciado este mensaje.": "Anda mungkin sudah melaporkan pesan ini.",
   "Chat": "Obrolan",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. Respeta a los demás y no compartas datos personales.": "Obrolan teks dan suara opsional. Aktifkan jika ingin berbicara dengan lawan. Hormati orang lain dan jangan bagikan data pribadi.",
   "Activar chat": "Aktifkan obrolan",

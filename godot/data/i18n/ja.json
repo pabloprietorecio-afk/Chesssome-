@@ -1,4 +1,11 @@
 {
+  "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "任意のテキスト・音声チャットです。対戦相手と話すには有効にしてください。侮辱、嫌がらせ、個人情報の共有は禁止です。メッセージは対局開始から24時間後に削除され、通報の証拠は30日間保存されます。チャットを有効にすると、このルールに同意したことになります。",
+  "No se permiten insultos, enlaces ni datos de contacto.": "侮辱、リンク、連絡先は禁止です。",
+  "Denunciar mensaje": "メッセージを通報",
+  "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.": "確認用の証拠として通報されたメッセージのみ保存されます。",
+  "Confirmar denuncia": "通報を確認",
+  "Puedes silenciar o bloquear al rival.": "対戦相手をミュートまたはブロックできます。",
+  "Puede que ya hayas denunciado este mensaje.": "このメッセージは既に通報済みかもしれません。",
   "Chat": "チャット",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. Respeta a los demás y no compartas datos personales.": "任意のテキスト・音声チャットです。対戦相手と話したい場合に有効にしてください。相手を尊重し、個人情報を共有しないでください。",
   "Activar chat": "チャットを有効にする",

@@ -23,6 +23,10 @@ static func clean_text(raw: String) -> String:
 			digits += 1
 		if c == "\n" or c == "\r" or c == "\t":
 			return ""
+	var offensive := RegEx.new()
+	offensive.compile("(^|[^a-zà-ÿ])(idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)([^a-zà-ÿ]|$)")
+	if offensive.search(lower) != null:
+		return ""
 	if digits >= 8: # Evita números de teléfono y otros contactos directos.
 		return ""
 	return text

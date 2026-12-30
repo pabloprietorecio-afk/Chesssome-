@@ -2,6 +2,6 @@
   "name": "achessway-profesor",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test test.mjs test-rating.mjs" },
+  "scripts": { "test": "node --test test.mjs test-rating.mjs test-chat.mjs" },
   "dependencies": { "chess.js": "^1.4.0" }
 }

@@ -1,4 +1,11 @@
 {
+  "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "Необязательный текстовый и голосовой чат. Включите его для общения с соперником. Оскорбления, домогательства и личные данные запрещены. Сообщения удаляются через 24 часа после начала игры; материалы жалоб хранятся 30 дней. Включая чат, вы принимаете эти правила.",
+  "No se permiten insultos, enlaces ni datos de contacto.": "Оскорбления, ссылки и контакты запрещены.",
+  "Denunciar mensaje": "Пожаловаться на сообщение",
+  "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.": "Для проверки будет сохранено только указанное в жалобе сообщение.",
+  "Confirmar denuncia": "Подтвердить жалобу",
+  "Puedes silenciar o bloquear al rival.": "Вы можете отключить звук или заблокировать соперника.",
+  "Puede que ya hayas denunciado este mensaje.": "Возможно, вы уже пожаловались на это сообщение.",
   "Chat": "Чат",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. Respeta a los demás y no compartas datos personales.": "Необязательный текстовый и голосовой чат. Включи его, если хочешь поговорить с соперником. Уважай других и не делись личными данными.",
   "Activar chat": "Включить чат",

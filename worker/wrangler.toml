@@ -89,3 +89,7 @@ namespace_id = "4474"
 [ratelimits.simple]
 limit = 40
 period = 60
+
+# Borrado real de texto y voz, incluso si todos los jugadores están desconectados.
+[triggers]
+crons = ["*/5 * * * *"]

@@ -1,4 +1,11 @@
 {
+  "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "Chat de texto e voz opcional. Ative-o para falar com o adversário. Insultos, assédio e dados pessoais são proibidos. As mensagens são eliminadas 24 horas após o início da partida; as provas denunciadas são guardadas por 30 dias. Ao ativar o chat, aceita estas regras.",
+  "No se permiten insultos, enlaces ni datos de contacto.": "Insultos, links e dados de contacto não são permitidos.",
+  "Denunciar mensaje": "Denunciar mensagem",
+  "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.": "Só a mensagem denunciada será guardada como prova para análise.",
+  "Confirmar denuncia": "Confirmar denúncia",
+  "Puedes silenciar o bloquear al rival.": "Pode silenciar ou bloquear o adversário.",
+  "Puede que ya hayas denunciado este mensaje.": "É possível que já tenha denunciado esta mensagem.",
   "Chat": "Chat",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. Respeta a los demás y no compartas datos personales.": "Chat de texto e voz opcional. Ative se quiser falar com seu adversário. Respeite os outros e não compartilhe dados pessoais.",
   "Activar chat": "Ativar chat",

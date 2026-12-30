@@ -482,7 +482,7 @@ func _test_chat_ui(demo: Control) -> void:
 	_ok(demo._chat_is_open() and is_instance_valid(demo._chat_input) and is_instance_valid(demo._chat_mic), "adulto: chat separado con texto y micrófono")
 	demo._chat_rows = [{"kind":"text","mine":false,"body":"Hola","slot":0,"t":1}]
 	demo._chat_draw()
-	_ok(demo._chat_list.get_child_count() == 1 and (demo._chat_list.get_child(0) as Label).text.ends_with("Hola"), "chat: el mensaje se muestra sin interpretar")
+	_ok(demo._chat_list.get_child_count() == 2 and (demo._chat_list.get_child(0) as Label).text.ends_with("Hola"), "chat: el mensaje se muestra sin interpretar")
 	var row: HBoxContainer = demo._rival_tools()
 	_ok(row.get_child_count() == 5, "adulto: gestos y chat son botones separados")
 	row.free()

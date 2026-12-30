@@ -948,7 +948,8 @@ func check_presence(probe: String) -> String:
 
 ## Chat con consentimiento bilateral. Nunca forma parte del stream de audio o jugadas.
 func chat_allowed() -> bool:
-	return phase == "playing" and rival_uid != "" and not blocked.has(rival_uid)
+	var started := float(_sse_tree.get("listo", 0))
+	return phase == "playing" and rival_uid != "" and not blocked.has(rival_uid) and (started <= 0 or _server_now() < started + 86400000)
 
 
 func chat_consents() -> Dictionary:
@@ -966,6 +967,13 @@ func chat_consent(enabled: bool) -> bool:
 		return false
 	var id := game_id
 	var gen := _gen
+	if enabled:
+		var started: Variant = _sse_tree.get("listo") if _sse_tree is Dictionary else null
+		if not (started is int or started is float):
+			return false
+		var expiry := await request(HTTPClient.METHOD_PUT, "chatExpiry/" + id, started)
+		if gen != _gen or id != game_id or int(expiry["status"]) != 200:
+			return false
 	var r := await request(HTTPClient.METHOD_PUT, "partidas/%s/chatConsent/%s" % [id, uid], enabled)
 	return gen == _gen and id == game_id and int(r["status"]) == 200
 
@@ -995,6 +1003,17 @@ func chat_send(slot: int, kind: String, body: String) -> bool:
 	var gen := _gen
 	var r := await request(HTTPClient.METHOD_PUT, "chatPartidas/%s/%s/m%02d" % [id, uid, slot], {"kind":kind, "body":body, "t":{".sv":"timestamp"}})
 	return gen == _gen and id == game_id and int(r["status"]) == 200
+
+
+## Denuncia de un mensaje concreto. Firebase comprueba que la evidencia es idéntica al original.
+func chat_report(msg: Dictionary) -> bool:
+	if not chat_allowed() or bool(msg.get("mine", true)):
+		return false
+	var id := game_id
+	var slot := "m%02d" % int(msg["slot"])
+	var key := id + "_" + uid + "_" + slot
+	var r := await request(HTTPClient.METHOD_PUT, "chatReports/" + key, {"game":id,"de":uid,"against":rival_uid,"slot":slot,"kind":msg["kind"],"body":msg["body"],"messageTime":msg["t"],"t":{".sv":"timestamp"}})
+	return int(r["status"]) == 200
 
 
 ## Bloqueados para la fila de `espera`: {"no/<uid>": true, …}, los 50 últimos.

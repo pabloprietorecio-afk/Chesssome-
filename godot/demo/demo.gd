@@ -10414,7 +10414,7 @@ func _open_online_chat() -> void:
 	column.add_child(_chat_status)
 	var opts := {"font_size":F_SUB,"height":92.0,"icon":42.0,"radius":46,"wrap":true}
 	if not bool(consents.get(online.uid, false)):
-		_chat_status.text = Loc.t("Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. Respeta a los demás y no compartas datos personales.")
+		_chat_status.text = Loc.t("Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.")
 		column.add_child(_button("check", "Activar chat", _chat_set_enabled.bind(true), _c("accent"), _c("accent_ink"), opts))
 		column.add_child(_button("back", "Cerrar", _close_confirm, _c("field"), _c("ink"), opts))
 		return
@@ -10494,13 +10494,34 @@ func _chat_draw() -> void:
 			_chat_list.add_child(label)
 		else:
 			_chat_list.add_child(_button("play", who + " · " + Loc.t("Mensaje de voz"), _chat_play.bind(str(msg["body"])), _c("field"), color, {"font_size":F_SUB,"height":80.0,"icon":40.0,"wrap":true}))
+		if not msg["mine"]:
+			_chat_list.add_child(_button("report", "Denunciar mensaje", _chat_report_message.bind(msg), _c("field"), color, {"font_size":F_SUB,"height":64.0,"icon":32.0,"wrap":true}))
 	_chat_scroll.set_deferred("scroll_vertical", int(_chat_scroll.get_v_scroll_bar().max_value))
+
+
+func _chat_report_message(msg: Dictionary) -> void:
+	var id := online.game_id
+	var column := _popup("Denunciar mensaje", "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.")
+	var opts := {"font_size":F_SUB,"height":92.0,"icon":42.0,"wrap":true}
+	column.add_child(_button("report", "Confirmar denuncia", func() -> void:
+		if id != online.game_id:
+			return
+		_close_confirm()
+		var ok := await online.chat_report(msg)
+		if id != online.game_id:
+			return
+		var result := _popup("Denuncia enviada" if ok else "No se pudo enviar", "Puedes silenciar o bloquear al rival." if ok else "Puede que ya hayas denunciado este mensaje.")
+		result.add_child(_button("block", "Bloquear", _block_rival, _c("field"), _c("ink"), opts))
+		result.add_child(_button("back", "Cerrar", _close_confirm, _c("field"), _c("ink"), opts))
+	, _c("accent"), _c("accent_ink"), opts))
+	column.add_child(_button("back", "Cancelar", _open_online_chat, _c("field"), _c("ink"), opts))
 
 
 func _chat_tick() -> void:
 	if kids or online == null or not online.chat_allowed():
 		if _chat_game != "":
 			_chat_reset()
+			_chat_game = ""
 		return
 	if _chat_game != online.game_id:
 		_chat_reset()
@@ -10552,7 +10573,7 @@ func _chat_send_text() -> void:
 		return
 	var text := OnlineChat.clean_text(_chat_input.text)
 	if text.is_empty():
-		_chat_status.text = Loc.t("Escribe un mensaje sin enlaces ni datos de contacto.")
+		_chat_status.text = Loc.t("No se permiten insultos, enlaces ni datos de contacto.")
 		_chat_feedback_until = Time.get_ticks_msec() + 4000
 		return
 	await _chat_send("text", text)
@@ -10716,7 +10737,11 @@ func _block_rival() -> void:
 	var who := str(online_rival.get("nombre", "Rival"))
 	if online.rival_uid == "":
 		return
-	online_blocked[online.rival_uid] = who
+	# Revoca el chat sin retrasar el bloqueo local.
+	var against := online.rival_uid
+	if online.chat_allowed():
+		online.chat_consent(false)
+	online_blocked[against] = who
 	_sync_alerts()
 	_save_settings()
 	var column := _popup("Bloqueado", Loc.f("No volverás a jugar con %s. Puedes desbloquearlo en «Partida online».", who))
