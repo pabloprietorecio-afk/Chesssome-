@@ -256,7 +256,7 @@
       "$id": {
         ".write": "(auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now < root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && newData.isNumber() && newData.val() === root.child('partidas').child($id).child('listo').val() && (!data.exists() || data.val() === newData.val()) && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000) || (auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && data.isNumber() && data.val() <= now - 86400000 && !newData.exists() && !newData.parent().parent().child('chatPartidas').child($id).exists())"
       },
-      ".read": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && query.orderByValue && query.startAt === 0 && query.endAt >= 0 && query.endAt <= now - 86400000 && query.limitToFirst > 0 && query.limitToFirst <= 50"
+      ".read": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && query.orderByValue && query.startAt === 0 && root.child('chatCleanupCutoffs').child('rooms').isNumber() && root.child('chatCleanupCutoffs').child('rooms').val() <= now - 86400000 && query.endAt === root.child('chatCleanupCutoffs').child('rooms').val() && query.limitToFirst > 0 && query.limitToFirst <= 50"
     },
     "chatMaintenance": {
       ".read": "auth != null",
@@ -301,11 +301,24 @@
           ".validate": false
         }
       },
-      ".read": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && query.orderByChild === 't' && query.startAt === 0 && query.endAt >= 0 && query.endAt <= now - 2592000000 && query.limitToFirst > 0 && query.limitToFirst <= 50"
+      ".read": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && query.orderByChild === 't' && query.startAt === 0 && root.child('chatCleanupCutoffs').child('reports').isNumber() && root.child('chatCleanupCutoffs').child('reports').val() <= now - 2592000000 && query.endAt === root.child('chatCleanupCutoffs').child('reports').val() && query.limitToFirst > 0 && query.limitToFirst <= 50"
     },
     "chatCleanupPrincipal": {
       ".read": false,
       ".write": false
+    },
+    "chatCleanupCutoffs": {
+      ".read": false,
+      ".write": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && newData.hasChildren(['rooms','reports'])",
+      "rooms": {
+        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now - 86400000"
+      },
+      "reports": {
+        ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now - 2592000000"
+      },
+      "$other": {
+        ".validate": false
+      }
     }
   }
 }

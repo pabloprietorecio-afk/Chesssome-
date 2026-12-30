@@ -17,7 +17,7 @@ test("deletes expired rooms and index together, leaves fresh rooms and reported 
 });
 test("does not renew heartbeat when cleanup fails",async()=>{
   let heartbeat=false;
-  await assert.rejects(cleanChat(async(path,method)=>{if(method==="PUT")heartbeat=true;throw Error("denied")},now));
+  await assert.rejects(cleanChat(async(path,method)=>{if(path==="chatMaintenance"&&method==="PUT")heartbeat=true;throw Error("denied")},now));
   assert.equal(heartbeat,false);
 });
 
@@ -35,7 +35,7 @@ test("uses Firebase ID token and never falls back to Google Play credentials", a
       assert.equal(u.searchParams.get("limitToFirst"),"50");
       return Response.json(null);
     }
-    assert.equal(u.pathname,"/chatMaintenance.json");
+    assert.ok(["/chatMaintenance.json","/chatCleanupCutoffs.json"].includes(u.pathname));
     return Response.json(1234);
   };
   try {
@@ -43,6 +43,6 @@ test("uses Firebase ID token and never falls back to Google Play credentials", a
     assert.equal(calls.length,0);
     assert.deepEqual(await cleanupChat({CHAT_FIREBASE_REFRESH_TOKEN:"synthetic-refresh"}),{rooms:0,reports:0});
     assert.equal(calls[0].body.get("refresh_token"),"synthetic-refresh");
-    assert.equal(calls.length,4);
+    assert.equal(calls.length,5);
   } finally {globalThis.fetch=original;}
 });

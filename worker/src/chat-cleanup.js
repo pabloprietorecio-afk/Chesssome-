@@ -7,6 +7,7 @@ const BATCH = 50;
 // A room is closed by security rules at 24h; the cron removes the actual data.
 export async function cleanChat(db, now = Date.now()) {
   let rooms = 0, reports = 0;
+  await db("chatCleanupCutoffs", "PUT", {rooms:now-DAY,reports:now-30*DAY});
   for (const [index, order, cutoff] of [["chatExpiry", "$value", now - DAY], ["chatReports", "t", now - 30 * DAY]]) {
     for (;;) {
       const rows = await db(index, "GET", undefined, new URLSearchParams({orderBy: JSON.stringify(order), startAt: "0", endAt: String(cutoff), limitToFirst: String(BATCH)}));

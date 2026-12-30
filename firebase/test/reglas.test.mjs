@@ -311,6 +311,9 @@ test('chat cleanup: dedicated identity can only query and atomically delete expi
   });
   const d=db('cleaner'), other=db('attacker');
   const q=(p,order,cutoff,limit=50)=>query(ref(d,p),order,startAt(0),endAt(cutoff),limitToFirst(limit));
+  await assertSucceeds(set(ref(d,'chatCleanupCutoffs'),{rooms:now-day,reports:now-30*day}));
+  assert.deepEqual((await assertSucceeds(get(q('chatExpiry',orderByValue(),now-day)))).val(),{old:now-day});
+  assert.deepEqual((await assertSucceeds(get(q('chatReports',orderByChild('t'),now-30*day)))).val(),{old:{t:now-30*day}});
   await assertFails(get(ref(d,'partidas/other')));
   await assertFails(get(ref(d,'espera')));
   await assertFails(set(ref(d,'espera/new/creador'),'cleaner'));
@@ -324,6 +327,8 @@ test('chat cleanup: dedicated identity can only query and atomically delete expi
   await assertFails(set(ref(d,'chatCleanupPrincipal'),'attacker'));
   await assertFails(set(ref(other,'chatMaintenance'),ts()));
   await assertFails(set(ref(d,'chatMaintenance'),now+day));
+  await assertFails(set(ref(d,'chatCleanupCutoffs'),{rooms:now,reports:now}));
+  await assertFails(set(ref(other,'chatCleanupCutoffs'),{rooms:now-day,reports:now-30*day}));
   await assertFails(remove(ref(d,'chatExpiry/old')));
   await assertFails(remove(ref(d,'chatPartidas/old')));
   await assertFails(update(ref(d),{'chatExpiry/fresh':null,'chatPartidas/fresh':null}));
