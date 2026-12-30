@@ -1,9 +1,7 @@
-import { googleToken } from "./cuentas.js";
+import { chatIdToken, chatDatabase } from "./chat-auth.js";
 
-const DB = "https://a-chess-way-default-rtdb.europe-west1.firebasedatabase.app";
 const DAY = 86400000;
 const BATCH = 50;
-const SCOPE = "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email";
 
 // The index contains only room IDs and server-validated game start timestamps.
 // A room is closed by security rules at 24h; the cron removes the actual data.
@@ -11,7 +9,7 @@ export async function cleanChat(db, now = Date.now()) {
   let rooms = 0, reports = 0;
   for (const [index, order, cutoff] of [["chatExpiry", "$value", now - DAY], ["chatReports", "t", now - 30 * DAY]]) {
     for (;;) {
-      const rows = await db(index, "GET", undefined, new URLSearchParams({orderBy: JSON.stringify(order), endAt: String(cutoff), limitToFirst: String(BATCH)}));
+      const rows = await db(index, "GET", undefined, new URLSearchParams({orderBy: JSON.stringify(order), startAt: "0", endAt: String(cutoff), limitToFirst: String(BATCH)}));
       const ids = Object.keys(rows || {});
       if (!ids.length) break;
       const patch = {};
@@ -30,14 +28,7 @@ export async function cleanChat(db, now = Date.now()) {
 }
 
 export async function cleanupChat(env) {
-  const token = await googleToken(env.CHAT_FIREBASE_SA ? {GOOGLE_PLAY_SA:env.CHAT_FIREBASE_SA} : env, SCOPE);
-  const db = async (path, method, body, query) => {
-    const res = await fetch(DB + "/" + path + ".json" + (query ? "?" + query : ""), {
-      method, headers: {authorization:"Bearer " + token, "content-type":"application/json"},
-      body: body === undefined ? undefined : JSON.stringify(body)
-    });
-    if (!res.ok) throw new Error("Chat cleanup RTDB HTTP " + res.status);
-    return res.json();
-  };
-  return cleanChat(db);
+  const token = await chatIdToken(env.CHAT_FIREBASE_REFRESH_TOKEN);
+  // A small grace period prevents server clock skew from requesting unexpired rows.
+  return cleanChat(chatDatabase(token), Date.now()-10000);
 }

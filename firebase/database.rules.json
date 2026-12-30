@@ -1,35 +1,35 @@
 {
   "rules": {
     "abiertas": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val()",
       "$id": {
-        ".write": "auth != null && !newData.exists() && data.child('creador').val() === auth.uid",
+        ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !newData.exists() && data.child('creador').val() === auth.uid",
         "creador": {
-          ".write": "auth != null && !data.exists() && newData.val() === auth.uid"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === auth.uid"
         },
         "latido": {
-          ".write": "auth != null && newData.val() === now && (data.parent().child('creador').val() === auth.uid || newData.parent().child('creador').val() === auth.uid)"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && newData.val() === now && (data.parent().child('creador').val() === auth.uid || newData.parent().child('creador').val() === auth.uid)"
         }
       }
     },
     "espera": {
-      ".read": "auth != null",
+      ".read": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val()",
       "$id": {
-        ".write": "auth != null && !newData.exists() && data.child('creador').val() === auth.uid",
+        ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !newData.exists() && data.child('creador').val() === auth.uid",
         "creador": {
-          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && !root.child('vetados').child(auth.uid).exists()"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === auth.uid && !root.child('vetados').child(auth.uid).exists()"
         },
         "latido": {
-          ".write": "auth != null && newData.val() === now && (data.parent().child('creador').val() === auth.uid || newData.parent().child('creador').val() === auth.uid)"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && newData.val() === now && (data.parent().child('creador').val() === auth.uid || newData.parent().child('creador').val() === auth.uid)"
         },
         "ritmo": {
-          ".write": "auth != null && !data.exists() && newData.parent().child('creador').val() === auth.uid",
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.parent().child('creador').val() === auth.uid",
           ".validate": "newData.isString() && newData.val().matches(/^w?(0\\+0|([1-9]|[1-9][0-9]|1[0-7][0-9]|180)\\+([0-9]|[1-5][0-9]|60))$/)"
         },
         "no": {
-          ".write": "auth != null && newData.parent().child('creador').val() === auth.uid",
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && newData.parent().child('creador').val() === auth.uid",
           "$uid": {
-            ".write": "auth != null && newData.parent().parent().child('creador').val() === auth.uid",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && newData.parent().parent().child('creador').val() === auth.uid",
             ".validate": "newData.val() === true"
           }
         }
@@ -37,57 +37,57 @@
     },
     "partidas": {
       "$id": {
-        ".read": "auth != null && (!(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists()) || data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid)",
-        ".write": "auth != null && !newData.exists() && (data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid) && !(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists())",
+        ".read": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && (!(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists()) || data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid)",
+        ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !newData.exists() && (data.child('creador').val() === auth.uid || data.child('rival').val() === auth.uid) && !(data.child('ratedHost').val() === true && data.child('ratedGuest').val() === true && data.child('listo').exists())",
         "creador": {
-          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && !root.child('vetados').child(auth.uid).exists()"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === auth.uid && !root.child('vetados').child(auth.uid).exists()"
         },
         "ritmo": {
-          ".write": "auth != null && !data.exists() && newData.parent().child('creador').val() === auth.uid",
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.parent().child('creador').val() === auth.uid",
           ".validate": "newData.isString() && newData.val().matches(/^w?(0\\+0|([1-9]|[1-9][0-9]|1[0-7][0-9]|180)\\+([0-9]|[1-5][0-9]|60))$/)"
         },
         "rival": {
-          ".write": "auth != null && !data.exists() && newData.val() === auth.uid && root.child('partidas').child($id).child('creador').exists() && root.child('partidas').child($id).child('creador').val() !== auth.uid && !root.child('vetados').child(auth.uid).exists()"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === auth.uid && root.child('partidas').child($id).child('creador').exists() && root.child('partidas').child($id).child('creador').val() !== auth.uid && !root.child('vetados').child(auth.uid).exists()"
         },
         "unidoEn": {
-          ".write": "auth != null && !data.exists() && newData.val() === now",
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === now",
           ".validate": "newData.parent().child('rival').val() === auth.uid"
         },
         "confirmacion": {
-          ".write": "auth != null && !data.exists() && newData.val() === true && !data.parent().child('creador').exists() && newData.parent().child('creador').val() === auth.uid"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === true && !data.parent().child('creador').exists() && newData.parent().child('creador').val() === auth.uid"
         },
         "confirmarRival": {
-          ".write": "auth != null && !data.exists() && newData.val() === true && data.parent().child('confirmacion').val() === true && !data.parent().child('rival').exists() && newData.parent().child('rival').val() === auth.uid && newData.parent().child('unidoEn').val() === now"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.val() === true && data.parent().child('confirmacion').val() === true && !data.parent().child('rival').exists() && newData.parent().child('rival').val() === auth.uid && newData.parent().child('unidoEn').val() === now"
         },
         "confirmados": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.val() === true && data.parent().parent().child('confirmarRival').val() === true && !data.parent().parent().child('listo').exists() && (data.parent().parent().child('creador').val() === auth.uid || data.parent().parent().child('rival').val() === auth.uid) && data.parent().parent().child('unidoEn').isNumber() && now <= data.parent().parent().child('unidoEn').val() + 30000"
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && auth.uid === $uid && !data.exists() && newData.val() === true && data.parent().parent().child('confirmarRival').val() === true && !data.parent().parent().child('listo').exists() && (data.parent().parent().child('creador').val() === auth.uid || data.parent().parent().child('rival').val() === auth.uid) && data.parent().parent().child('unidoEn').isNumber() && now <= data.parent().parent().child('unidoEn').val() + 30000"
           }
         },
         "listo": {
-          ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('creador').val() === auth.uid && root.child('partidas').child($id).child('rival').exists() && (data.parent().child('confirmarRival').val() !== true || (data.parent().child('confirmados').child(auth.uid).val() === true && data.parent().child('confirmados').child(data.parent().child('rival').val()).val() === true && now <= data.parent().child('unidoEn').val() + 35000))",
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && root.child('partidas').child($id).child('creador').val() === auth.uid && root.child('partidas').child($id).child('rival').exists() && (data.parent().child('confirmarRival').val() !== true || (data.parent().child('confirmados').child(auth.uid).val() === true && data.parent().child('confirmados').child(data.parent().child('rival').val()).val() === true && now <= data.parent().child('unidoEn').val() + 35000))",
           ".validate": "newData.val() === now"
         },
         "jugadas": {
           "$n": {
-            ".write": "auth != null && !data.exists() && (root.child('partidas').child($id).child('listo').exists() || (root.child('partidas').child($id).child('unidoEn').exists() && !root.child('partidas').child($id).child('ritmo').exists())) && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || ((($n.matches(/^(0|[1-9][0-9]*[02468]|[2468])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || ($n.matches(/^([13579]|[1-9][0-9]*[13579])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && $n.matches(/^(0|[1-9][0-9]{0,2})$/)))",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && (root.child('partidas').child($id).child('listo').exists() || (root.child('partidas').child($id).child('unidoEn').exists() && !root.child('partidas').child($id).child('ritmo').exists())) && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || ((($n.matches(/^(0|[1-9][0-9]*[02468]|[2468])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || ($n.matches(/^([13579]|[1-9][0-9]*[13579])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && $n.matches(/^(0|[1-9][0-9]{0,2})$/)))",
             ".validate": "newData.isString() && newData.val().length <= 8"
           }
         },
         "pulsos": {
           "$n": {
-            ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && newData.parent().parent().child('jugadas').child($n).exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || ((($n.matches(/^(0|[1-9][0-9]*[02468]|[2468])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || ($n.matches(/^([13579]|[1-9][0-9]*[13579])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && $n.matches(/^(0|[1-9][0-9]{0,2})$/)))",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && newData.parent().parent().child('jugadas').child($n).exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || ((($n.matches(/^(0|[1-9][0-9]*[02468]|[2468])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || ($n.matches(/^([13579]|[1-9][0-9]*[13579])$/) && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && $n.matches(/^(0|[1-9][0-9]{0,2})$/)))",
             ".validate": "newData.val() === now"
           }
         },
         "sigo": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
             ".validate": "newData.val() === now"
           }
         },
         "fin": {
-          ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('listo').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() === 'rendicion')",
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && root.child('partidas').child($id).child('listo').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() === 'rendicion')",
           ".validate": "newData.hasChildren(['tipo', 'pierde', 'de', 't']) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() !== 'rendicion' || (newData.child('pierde').val() === 0 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || (newData.child('pierde').val() === 1 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid))) && (!(root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) || newData.child('tipo').val() !== 'abandono' || (newData.child('pierde').val() === 0 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('rival').val() === auth.uid)) || (newData.child('pierde').val() === 1 && (root.child('partidas').child($id).child('unidoEn').val() % 2 === 0 && root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('unidoEn').val() % 2 === 1 && root.child('partidas').child($id).child('rival').val() === auth.uid)))",
           "tipo": {
             ".validate": "newData.val() === 'tiempo' || newData.val() === 'abandono' || ((root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) && newData.val() === 'rendicion')"
@@ -107,7 +107,7 @@
         },
         "perfiles": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
             ".validate": "newData.hasChild('nivel')",
             "nivel": {
               ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 10"
@@ -143,13 +143,13 @@
         },
         "chatConsent": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (newData.val() === false || (root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000 && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists()))",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && (newData.val() === false || (root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000 && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists()))",
             ".validate": "newData.isBoolean()"
           }
         },
         "gestos": {
           "$g": {
-            ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('unidoEn').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && root.child('partidas').child($id).child('unidoEn').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
             ".validate": "newData.hasChildren(['de', 'g'])",
             "de": {
               ".validate": "newData.val() === auth.uid"
@@ -166,14 +166,14 @@
           }
         },
         "ratedHost": {
-          ".write": "auth != null && !data.exists() && !data.parent().child('creador').exists() && newData.parent().child('creador').val() === auth.uid && newData.val() === true && newData.parent().child('ritmo').isString() && !newData.parent().child('ritmo').val().matches(/^w.*/) "
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && !data.parent().child('creador').exists() && newData.parent().child('creador').val() === auth.uid && newData.val() === true && newData.parent().child('ritmo').isString() && !newData.parent().child('ritmo').val().matches(/^w.*/) "
         },
         "ratedGuest": {
-          ".write": "auth != null && !data.exists() && data.parent().child('ratedHost').val() === true && !data.parent().child('rival').exists() && newData.parent().child('rival').val() === auth.uid && newData.parent().child('unidoEn').val() === now && newData.val() === true"
+          ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && data.parent().child('ratedHost').val() === true && !data.parent().child('rival').exists() && newData.parent().child('rival').val() === auth.uid && newData.parent().child('unidoEn').val() === now && newData.val() === true"
         },
         "claims": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && newData.exists()",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && auth.uid === $uid && (root.child('partidas').child($id).child('ratedHost').val() === true && root.child('partidas').child($id).child('ratedGuest').val() === true) && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && newData.exists()",
             ".validate": "newData.hasChildren(['tipo','pierde','de','t'])",
             "tipo": {
               ".validate": "newData.val() === 'tiempo' || newData.val() === 'abandono'"
@@ -196,7 +196,7 @@
     },
     "denuncias": {
       "$id": {
-        ".write": "auth != null && !data.exists()",
+        ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists()",
         ".validate": "newData.hasChildren(['de', 'contra', 'motivo', 't'])",
         "de": {
           ".validate": "newData.val() === auth.uid"
@@ -224,9 +224,9 @@
     "chatPartidas": {
       "$id": {
         "$uid": {
-          ".read": "auth != null && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && ($uid === root.child('partidas').child($id).child('creador').val() || $uid === root.child('partidas').child($id).child('rival').val()) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists() && !root.child('chatSuspended').child($uid).exists()",
+          ".read": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && ($uid === root.child('partidas').child($id).child('creador').val() || $uid === root.child('partidas').child($id).child('rival').val()) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists() && !root.child('chatSuspended').child($uid).exists()",
           "$slot": {
-            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && !data.exists() && newData.exists() && $slot.matches(/^m[0-5][0-9]$/) && !root.child('vetados').child(auth.uid).exists() && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists() && !root.child('chatSuspended').child($uid).exists() && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000 && !root.child('chatSuspended').child(root.child('partidas').child($id).child('creador').val()).exists() && !root.child('chatSuspended').child(root.child('partidas').child($id).child('rival').val()).exists()",
+            ".write": "auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && !data.exists() && newData.exists() && $slot.matches(/^m[0-5][0-9]$/) && !root.child('vetados').child(auth.uid).exists() && root.child('chatExpiry').child($id).val() === root.child('partidas').child($id).child('listo').val() && !root.child('chatSuspended').child(auth.uid).exists() && !root.child('chatSuspended').child($uid).exists() && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000 && !root.child('chatSuspended').child(root.child('partidas').child($id).child('creador').val()).exists() && !root.child('chatSuspended').child(root.child('partidas').child($id).child('rival').val()).exists()",
             ".validate": "newData.hasChildren(['kind','body','t']) && ((newData.child('kind').val() === 'text' && newData.child('body').isString() && newData.child('body').val().length > 0 && newData.child('body').val().length <= 240 && !newData.child('body').val().contains('\\n') && !newData.child('body').val().contains('\\r') && !newData.child('body').val().contains('\\t') && !newData.child('body').val().matches(/^(idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)$/i) && !newData.child('body').val().matches(/^(idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)[^A-Za-zÀ-ÿ].*/i) && !newData.child('body').val().matches(/.*[^A-Za-zÀ-ÿ](idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)$/i) && !newData.child('body').val().matches(/.*[^A-Za-zÀ-ÿ](idiota|imb[eé]cil|gilipollas|cabr[oó]n|puta|puto|mierda|fuck|fucking|bitch|asshole|idiot|stupid|nigger|faggot)[^A-Za-zÀ-ÿ].*/i) && !newData.child('body').val().matches(/.*(https?:|www\\.|@).*/i) && !newData.child('body').val().matches(/.*([0-9][^0-9]*){8}.*/)) || (newData.child('kind').val() === 'voice' && newData.child('body').isString() && newData.child('body').val().length >= 4000 && newData.child('body').val().length <= 128000 && newData.child('body').val().matches(/^[A-Za-z0-9+\\/=]+$/)))",
             "kind": {
               ".validate": "newData.val() === 'text' || newData.val() === 'voice'"
@@ -241,7 +241,8 @@
               ".validate": false
             }
           }
-        }
+        },
+        ".write": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && !newData.exists() && root.child('chatExpiry').child($id).isNumber() && root.child('chatExpiry').child($id).val() <= now - 86400000 && !newData.parent().parent().child('chatExpiry').child($id).exists()"
       }
     },
     "vetados": {
@@ -253,12 +254,13 @@
         ".value"
       ],
       "$id": {
-        ".write": "auth != null && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now < root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && newData.isNumber() && newData.val() === root.child('partidas').child($id).child('listo').val() && (!data.exists() || data.val() === newData.val()) && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000"
-      }
+        ".write": "(auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now < root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && newData.isNumber() && newData.val() === root.child('partidas').child($id).child('listo').val() && (!data.exists() || data.val() === newData.val()) && root.child('chatMaintenance').isNumber() && root.child('chatMaintenance').val() <= now && now - root.child('chatMaintenance').val() < 900000) || (auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && data.isNumber() && data.val() <= now - 86400000 && !newData.exists() && !newData.parent().parent().child('chatPartidas').child($id).exists())"
+      },
+      ".read": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && query.orderByValue && query.startAt === 0 && query.endAt >= 0 && query.endAt <= now - 86400000 && query.limitToFirst > 0 && query.limitToFirst <= 50"
     },
     "chatMaintenance": {
       ".read": "auth != null",
-      ".write": false
+      ".write": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && newData.val() === now"
     },
     "chatSuspended": {
       ".read": false,
@@ -269,7 +271,7 @@
         "t"
       ],
       "$key": {
-        ".write": "auth != null && !data.exists() && newData.exists() && newData.child('de').val() === auth.uid && $key === newData.child('game').val() + '_' + auth.uid + '_' + newData.child('slot').val() && ((root.child('partidas').child(newData.child('game').val()).child('creador').val() === auth.uid && root.child('partidas').child(newData.child('game').val()).child('rival').val() === newData.child('against').val()) || (root.child('partidas').child(newData.child('game').val()).child('rival').val() === auth.uid && root.child('partidas').child(newData.child('game').val()).child('creador').val() === newData.child('against').val())) && root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).exists() && now < root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('t').val() + 86400000",
+        ".write": "(auth != null && auth.uid !== root.child('chatCleanupPrincipal').val() && !data.exists() && newData.exists() && newData.child('de').val() === auth.uid && $key === newData.child('game').val() + '_' + auth.uid + '_' + newData.child('slot').val() && ((root.child('partidas').child(newData.child('game').val()).child('creador').val() === auth.uid && root.child('partidas').child(newData.child('game').val()).child('rival').val() === newData.child('against').val()) || (root.child('partidas').child(newData.child('game').val()).child('rival').val() === auth.uid && root.child('partidas').child(newData.child('game').val()).child('creador').val() === newData.child('against').val())) && root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).exists() && now < root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('t').val() + 86400000) || (auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && data.child('t').isNumber() && data.child('t').val() <= now - 2592000000 && !newData.exists())",
         ".validate": "newData.hasChildren(['game','de','against','slot','kind','body','messageTime','t']) && newData.child('kind').val() === root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('kind').val() && newData.child('body').val() === root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('body').val() && newData.child('messageTime').val() === root.child('chatPartidas').child(newData.child('game').val()).child(newData.child('against').val()).child(newData.child('slot').val()).child('t').val() && newData.child('t').val() === now",
         "game": {
           ".validate": "newData.isString()"
@@ -298,7 +300,12 @@
         "$other": {
           ".validate": false
         }
-      }
+      },
+      ".read": "auth != null && auth.uid === root.child('chatCleanupPrincipal').val() && query.orderByChild === 't' && query.startAt === 0 && query.endAt >= 0 && query.endAt <= now - 2592000000 && query.limitToFirst > 0 && query.limitToFirst <= 50"
+    },
+    "chatCleanupPrincipal": {
+      ".read": false,
+      ".write": false
     }
   }
 }

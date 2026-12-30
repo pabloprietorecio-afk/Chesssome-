@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { ref, set, update, get, remove, push, serverTimestamp, query, orderByValue, orderByChild, endAt, limitToFirst } from 'firebase/database';
+import { ref, set, update, get, remove, push, serverTimestamp, query, orderByValue, orderByChild, startAt, endAt, limitToFirst } from 'firebase/database';
 
 import { cleanChat } from '../../worker/src/chat-cleanup.js';
 
@@ -300,25 +300,46 @@ test('chat: mutual consent, participants only, bounded immutable text and voice'
   await assertFails(set(ref(db('a'),'chatPartidas/chat1/a/m01'),msg));
 });
 
-test('chat cleanup: actual expired Firebase records removed, new rooms and evidence preserved', async () => {
+test('chat cleanup: dedicated identity can only query and atomically delete expired chat records', async () => {
   await env.clearDatabase();
-  const now=Date.now(), day=86400000;
+  const now=Date.now()-10000, day=86400000;
   await env.withSecurityRulesDisabled(async c => {
-    const d=c.database();
-    await set(ref(d), {chatExpiry:{old:now-day,fresh:now-day+1},
+    await set(ref(c.database()), {chatCleanupPrincipal:'cleaner', chatExpiry:{old:now-day,fresh:now-day+60000},
       chatPartidas:{old:{a:{m00:{body:'voice'}}},fresh:{b:{m00:{body:'text'}}}},
-      chatReports:{old:{t:now-30*day},fresh:{t:now-1}}});
-    const adapter=async(path,method,body,q)=>{
-      if(method==='GET') return (await get(query(ref(d,path),JSON.parse(q.get('orderBy'))==='$value'?orderByValue():orderByChild('t'),endAt(Number(q.get('endAt'))),limitToFirst(Number(q.get('limitToFirst')))))).val();
-      if(method==='PATCH') return update(ref(d),body);
-      if(method==='PUT') return set(ref(d,path),body);
-    };
-    assert.deepEqual(await cleanChat(adapter,now),{rooms:1,reports:1});
-    assert.equal((await get(ref(d,'chatPartidas/old'))).exists(),false);
-    assert.equal((await get(ref(d,'chatExpiry/old'))).exists(),false);
-    assert.equal((await get(ref(d,'chatReports/old'))).exists(),false);
-    assert.equal((await get(ref(d,'chatPartidas/fresh'))).exists(),true);
-    assert.equal((await get(ref(d,'chatReports/fresh'))).exists(),true);
-    assert.ok((await get(ref(d,'chatMaintenance'))).val() >= now);
+      chatReports:{old:{t:now-30*day},fresh:{t:now-1}},
+      partidas:{other:{creador:'a'}}, espera:{sample:{creador:'b'}}});
+  });
+  const d=db('cleaner'), other=db('attacker');
+  const q=(p,order,cutoff,limit=50)=>query(ref(d,p),order,startAt(0),endAt(cutoff),limitToFirst(limit));
+  await assertFails(get(ref(d,'partidas/other')));
+  await assertFails(get(ref(d,'espera')));
+  await assertFails(set(ref(d,'espera/new/creador'),'cleaner'));
+  await assertFails(get(ref(d,'chatPartidas/old')));
+  await assertFails(get(ref(d,'chatReports')));
+  await assertFails(get(q('chatReports',orderByChild('t'),now)));
+  await assertFails(get(q('chatExpiry',orderByValue(),now-day,51)));
+  await assertFails(get(query(ref(other,'chatExpiry'),orderByValue(),startAt(0),endAt(now-day),limitToFirst(50))));
+  await assertFails(get(ref(other,'chatCleanupPrincipal')));
+  await assertFails(set(ref(other,'chatCleanupPrincipal'),'attacker'));
+  await assertFails(set(ref(d,'chatCleanupPrincipal'),'attacker'));
+  await assertFails(set(ref(other,'chatMaintenance'),ts()));
+  await assertFails(set(ref(d,'chatMaintenance'),now+day));
+  await assertFails(remove(ref(d,'chatExpiry/old')));
+  await assertFails(remove(ref(d,'chatPartidas/old')));
+  await assertFails(update(ref(d),{'chatExpiry/fresh':null,'chatPartidas/fresh':null}));
+  await assertFails(remove(ref(d,'chatReports/fresh')));
+  await assertFails(set(ref(d,'chatExpiry/new'),now-day));
+  await assertFails(set(ref(d,'chatReports/new'),{t:now-30*day}));
+  const adapter=async(path,method,body,qry)=>{
+    if(method==='GET') return (await get(query(ref(d,path),JSON.parse(qry.get('orderBy'))==='$value'?orderByValue():orderByChild('t'),startAt(Number(qry.get('startAt'))),endAt(Number(qry.get('endAt'))),limitToFirst(Number(qry.get('limitToFirst')))))).val();
+    if(method==='PATCH') return update(ref(d),body);
+    if(method==='PUT') return set(ref(d,path),body);
+  };
+  assert.deepEqual(await cleanChat(adapter,now),{rooms:1,reports:1});
+  await env.withSecurityRulesDisabled(async c => {
+    const a=c.database();
+    for(const p of ['chatPartidas/old','chatExpiry/old','chatReports/old']) assert.equal((await get(ref(a,p))).exists(),false);
+    for(const p of ['chatPartidas/fresh','chatExpiry/fresh','chatReports/fresh','partidas/other','espera/sample']) assert.equal((await get(ref(a,p))).exists(),true);
+    assert.ok((await get(ref(a,'chatMaintenance'))).val() >= now);
   });
 });
