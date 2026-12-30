@@ -1,0 +1,5 @@
+# Chat online (prueba interna)
+- Disponible para adultos en partidas propias de ACW, opcional y con consentimiento de ambos por partida. El menú de gestos no cambia; en Kids se conserva sin chat libre. No se toca Lichess.
+- Texto: 240 caracteres; se rechazan enlaces y números de contacto en el cliente. Voz: pulsar y mantener, máximo 6 s, PCM mono 8 kHz, reproducción explícita. Nunca se activa el micrófono ni se reproduce audio automáticamente.
+- Las reglas RTDB separan los mensajes del documento de juego y limitan a 60 mensajes por jugador y partida. Solo participantes que han aceptado pueden enviar/leer. No se sobrescriben mensajes. El acceso vence a las 24 horas desde el inicio, o al acabar una partida con `fin`. Silenciar revoca el consentimiento. Denunciar usa el sistema de denuncias por partida y rival ya existente.
+- Antes de producción: validar grabación/reproducción con dos Android reales, comprobar la política de moderación y la eliminación efectiva de mensajes mediante el Worker independiente (ver chat-moderacion.md), y revisar accesibilidad / traducciones en pantalla. El despliegue de reglas Firebase es independiente del AAB y del Worker de ELO.

@@ -881,6 +881,82 @@ func send_gesture(kind: String) -> bool:
 	return int(r["status"]) == 200
 
 
+## Chat con consentimiento bilateral. Nunca forma parte del stream de audio o jugadas.
+func chat_allowed() -> bool:
+	# El stream puede no haber entregado la partida aún (o reiniciarse al reconectar).
+	# No habilitar el chat hasta conocer un inicio válido, igual que las reglas de Firebase.
+	if phase != "playing" or game_id == "" or rival_uid == "" or blocked.has(rival_uid) or not _sse_tree is Dictionary:
+		return false
+	var started: Variant = _sse_tree.get("listo")
+	if not (started is int or started is float) or float(started) <= 0 or _sse_tree.has("fin"):
+		return false
+	return _server_now() < float(started) + 86400000
+
+
+func chat_consents() -> Dictionary:
+	var consent: Variant = _sse_tree.get("chatConsent", {}) if _sse_tree is Dictionary else {}
+	return consent if consent is Dictionary else {}
+
+
+func chat_ready() -> bool:
+	var consent := chat_consents()
+	return chat_allowed() and bool(consent.get(uid, false)) and bool(consent.get(rival_uid, false))
+
+
+func chat_consent(enabled: bool) -> bool:
+	if not chat_allowed():
+		return false
+	var id := game_id
+	var gen := _gen
+	if enabled:
+		var started: Variant = _sse_tree.get("listo") if _sse_tree is Dictionary else null
+		if not (started is int or started is float):
+			return false
+		var expiry := await request(HTTPClient.METHOD_PUT, "chatExpiry/" + id, started)
+		if gen != _gen or id != game_id or int(expiry["status"]) != 200:
+			return false
+	var r := await request(HTTPClient.METHOD_PUT, "partidas/%s/chatConsent/%s" % [id, uid], enabled)
+	return gen == _gen and id == game_id and int(r["status"]) == 200
+
+
+func chat_read(who: String, start: int) -> Dictionary:
+	if not chat_ready() or who not in [uid, rival_uid] or start >= OnlineChat.MAX_MESSAGES:
+		return {"ok": false, "rows": []}
+	var id := game_id
+	var gen := _gen
+	var query := "orderBy=%22%24key%22&startAt=%22m%02d%22" % maxi(start, 0)
+	var r := await request(HTTPClient.METHOD_GET, "chatPartidas/%s/%s" % [id, who], null, query)
+	if gen != _gen or id != game_id or int(r["status"]) != 200:
+		return {"ok": false, "rows": []}
+	return {"ok": true, "rows": OnlineChat.read_rows(r["json"], who == uid)}
+
+
+func chat_send(slot: int, kind: String, body: String) -> bool:
+	if not chat_ready() or slot < 0 or slot >= OnlineChat.MAX_MESSAGES:
+		return false
+	if kind == "text":
+		body = OnlineChat.clean_text(body)
+	elif kind != "voice" or OnlineChat.decode_voice(body) == null:
+		return false
+	if body.is_empty():
+		return false
+	var id := game_id
+	var gen := _gen
+	var r := await request(HTTPClient.METHOD_PUT, "chatPartidas/%s/%s/m%02d" % [id, uid, slot], {"kind":kind, "body":body, "t":{".sv":"timestamp"}})
+	return gen == _gen and id == game_id and int(r["status"]) == 200
+
+
+## Denuncia de un mensaje concreto. Firebase comprueba que la evidencia es idéntica al original.
+func chat_report(msg: Dictionary) -> bool:
+	if not chat_allowed() or bool(msg.get("mine", true)):
+		return false
+	var id := game_id
+	var slot := "m%02d" % int(msg["slot"])
+	var key := id + "_" + uid + "_" + slot
+	var r := await request(HTTPClient.METHOD_PUT, "chatReports/" + key, {"game":id,"de":uid,"against":rival_uid,"slot":slot,"kind":msg["kind"],"body":msg["body"],"messageTime":msg["t"],"t":{".sv":"timestamp"}})
+	return int(r["status"]) == 200
+
+
 ## Bloqueados para la fila de `espera`: {"no/<uid>": true, …}, los 50 últimos.
 static func blocked_row(list: Dictionary) -> Dictionary:
 	var out := {}

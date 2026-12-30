@@ -1,0 +1,39 @@
+name: Servicio independiente de limpieza del chat
+on:
+  push:
+    branches: [fix/chat-independent-20261230]
+    paths: ["chat-worker/**", ".github/workflows/chat-cleanup.yml"]
+  workflow_dispatch:
+    inputs:
+      verify:
+        description: "Comprobar el latido real después de activar reglas y UID en Firebase"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: achessway-chat-cleanup
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: chat-worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Comprobar configuración
+        run: test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Desplegar solo Worker de limpieza
+        run: npx --yes wrangler@4 deploy --config wrangler.toml
+      - name: Configurar identidad de limpieza sin sustituir una existente
+        run: node provision-chat-identity.mjs
+      - name: Verificar latido programado en Firebase
+        if: github.event_name == 'workflow_dispatch' && inputs.verify
+        run: node check-chat-cleanup.mjs
