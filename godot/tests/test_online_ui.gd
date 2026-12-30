@@ -475,9 +475,14 @@ func _test_chat_ui(demo: Control) -> void:
 	mock.game_id = "chat_fixture"
 	mock.uid = "a"
 	mock.rival_uid = "b"
-	mock._sse_tree = {"chatConsent":{"a":true,"b":true}}
 	var previous: bool = demo.kids
 	demo.kids = false
+	# Antes de llegar el primer evento SSE, pulsar el chat no debe causar un error.
+	mock._sse_tree = null
+	demo._open_online_chat()
+	_ok(not demo._chat_is_open(), "chat: no abre antes de recibir la partida")
+	demo._chat_tick()
+	mock._sse_tree = {"listo": mock._server_now(), "chatConsent":{"a":true,"b":true}}
 	demo._open_online_chat()
 	_ok(demo._chat_is_open() and is_instance_valid(demo._chat_input) and is_instance_valid(demo._chat_mic), "adulto: chat separado con texto y micrófono")
 	demo._chat_rows = [{"kind":"text","mine":false,"body":"Hola","slot":0,"t":1}]

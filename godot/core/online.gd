@@ -948,8 +948,14 @@ func check_presence(probe: String) -> String:
 
 ## Chat con consentimiento bilateral. Nunca forma parte del stream de audio o jugadas.
 func chat_allowed() -> bool:
-	var started := float(_sse_tree.get("listo", 0))
-	return phase == "playing" and rival_uid != "" and not blocked.has(rival_uid) and (started <= 0 or _server_now() < started + 86400000)
+	# El stream puede no haber entregado la partida aún (o reiniciarse al reconectar).
+	# No habilitar el chat hasta conocer un inicio válido, igual que las reglas de Firebase.
+	if phase != "playing" or game_id == "" or rival_uid == "" or blocked.has(rival_uid) or not _sse_tree is Dictionary:
+		return false
+	var started: Variant = _sse_tree.get("listo")
+	if not (started is int or started is float) or float(started) <= 0 or _sse_tree.has("fin"):
+		return false
+	return _server_now() < float(started) + 86400000
 
 
 func chat_consents() -> Dictionary:

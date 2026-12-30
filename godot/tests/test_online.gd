@@ -287,6 +287,25 @@ func _init() -> void:
 	_ok(not row.has("no") and Online.blocked_row({}).is_empty(), "nunca la lista entera «no» (daba 401)")
 	for pair: Array in [["1+0", "bullet"], ["2+1", "bullet"], ["3+0", "blitz"], ["5+3", "blitz"], ["8+0", "general"], ["10+5", "general"], ["30+0", "general"], ["0+0", "general"], ["w5+3", ""]]:
 		_ok(Online.rating_pool(pair[0]) == pair[1], "bolsa ELO " + str(pair[0]))
+	var chat := Online.new()
+	chat.phase = "playing"
+	chat.game_id = "fixture"
+	chat.uid = "a"
+	chat.rival_uid = "b"
+	var chat_now := chat._server_now()
+	for chat_doc: Variant in [null, [], {}, {"listo": "invalid"}, {"listo": 0}, {"listo": chat_now - 86401000}, {"listo": chat_now, "fin": {}}]:
+		chat._sse_tree = chat_doc
+		_ok(not chat.chat_allowed() and not chat.chat_ready(), "chat: cerrado sin partida activa y vigente: " + str(chat_doc))
+	chat._sse_tree = {"listo":chat_now, "chatConsent":{"a":true}}
+	_ok(chat.chat_allowed() and not chat.chat_ready(), "chat: espera el consentimiento del rival")
+	chat._sse_tree["chatConsent"]["b"] = true
+	_ok(chat.chat_ready(), "chat: disponible con ambos consentimientos")
+	chat._sse_tree = null
+	_ok(not chat.chat_ready(), "chat: se deshabilita al perder el documento SSE")
+	chat._sse_tree = {"listo":chat_now, "chatConsent":{"a":true,"b":true}}
+	chat.blocked["b"] = "rival"
+	_ok(not chat.chat_allowed(), "chat: el bloqueo impide el acceso")
+	chat.free()
 	_ok(OnlineChat.clean_text("  Hola  ") == "Hola", "chat: texto simple")
 	_ok(OnlineChat.clean_text("¡IDIOTA!") == "" and OnlineChat.clean_text("eres imbécil") == "", "chat: filtro ofensivo")
 	_ok(OnlineChat.clean_text("Computadora") == "Computadora", "chat: sin falsos positivos por subcadena")
