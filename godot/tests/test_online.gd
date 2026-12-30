@@ -185,6 +185,22 @@ func _init() -> void:
 	_ok(Online.idle_limit_ms(300000.0) == 60000.0 and Online.idle_limit_ms(600000.0) == 120000.0, "5+3 → 1 min, 10+5 → 2 min")
 	_ok(Online.idle_limit_ms(1800000.0) == 300000.0 and Online.idle_limit_ms(10800000.0) == 300000.0, "30 min o más → 5 min")
 	_ok(Online.idle_limit_ms(60000.0) == 60000.0, "1 minuto → al menos 1 min")
+	_ok(Online.presence_delay_ms(60000.0) == 10000 and Online.presence_delay_ms(0.0) == 30000 and Online.presence_delay_ms(300000.0) == 30000, "sondeo temprano adaptado al ritmo")
+	var presence := {"creador": "a", "rival": "b", "unidoEn": 1000000, "listo": 1000000, "jugadas": ["e2e4"], "pulsos": [1001000], "gestos": {"p": {"de": "a", "g": "pregunta", "t": 1030000}}}
+	_ok(Online.presence_state(presence, "p", "a", "b", 1049999, 0, 0) == "waiting", "espera completa de 20 segundos")
+	_ok(Online.presence_state(presence, "p", "a", "b", 1050000, 0, 0) == "gone", "sin respuesta, se puede reclamar antes de 4 min")
+	_ok(Online.presence_state(presence, "p", "a", "b", 1050000, 300000, 0) == "gone", "también en partida con reloj")
+	_ok(Online.presence_state(null, "p", "a", "b", 1050000, 0, 0) == "unknown", "sin lectura de servidor no hay oferta")
+	presence["sigo"] = {"b": 1035000}
+	_ok(Online.presence_state(presence, "p", "a", "b", 1050000, 0, 0) == "alive", "respuesta automática impide reclamar")
+	presence.erase("sigo")
+	presence["gestos"]["r"] = {"de": "b", "g": "saludo", "t": 1035000}
+	_ok(Online.presence_state(presence, "p", "a", "b", 1050000, 0, 0) == "alive", "un gesto del rival prueba presencia")
+	presence["gestos"].erase("r")
+	presence["jugadas"].append("e7e5")
+	_ok(Online.presence_state(presence, "p", "a", "b", 1050000, 300000, 0) == "unknown", "jugada sin pulsar impide reclamar")
+	presence["pulsos"].append(1040000)
+	_ok(Online.presence_state(presence, "p", "a", "b", 1050000, 0, 0) == "alive", "jugada posterior cancela la reclamación")
 	var o: Online = Online.new()
 	o.phase = "playing"
 	o.uid = "a"

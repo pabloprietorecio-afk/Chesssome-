@@ -9133,7 +9133,7 @@ func _lichess_claim() -> void:
 
 func _online_started(color: int) -> void:
 	ads.update_waiting_banner(-1, Vector2i.ZERO)
-	_ping_at = -1
+	_reset_presence()
 	online_busy = false
 	online_note = ""
 	online_bot_offer = false
@@ -9147,6 +9147,7 @@ func _online_started(color: int) -> void:
 func _online_move(uci: String) -> void:
 	# «Tu rival está pensando»: ya ha movido.
 	_close_thinking()
+	_reset_presence()
 	if mode != "game" or not bool(game.get("online", false)) or game_state != "think":
 		return
 	if game_back > 0:
@@ -9244,9 +9245,8 @@ func _online_ended(reason: String, winner: int) -> void:
 	_refresh()
 
 
-## «¿Sigues ahí?»: a quien le toca y lleva idle_limit_ms sin jugar se le pregunta (con vibración); si no contesta,
-## a su rival se le ofrece ganar por abandono pasado el tiempo de respuesta y un margen. Cerrar la pregunta tocando
-## fuera también vale como «Sigo aquí»; cerrar la oferta, como «Seguir esperando».
+## Se comprueba automáticamente al rival inactivo. Conservamos «Sigo aquí» para rivales con apps antiguas.
+## Cerrar la oferta equivale a «Seguir esperando».
 var _idle_ask_node: Control = null
 var _idle_offer_node: Control = null
 var _idle_snooze_until := 0
@@ -9255,7 +9255,11 @@ var _idle_snooze_until := 0
 func _online_idle_tick() -> void:
 	if online.phase != "playing":
 		return
+	if _idle_offer_node != null and (not is_instance_valid(_idle_offer_node) or confirm_node != _idle_offer_node):
+		_keep_waiting()
 	_ping_tick()
+	if _idle_offer_node == null and online.on_move() != game_color and online.idle_ms(1 - game_color) >= Online.presence_delay_ms(online.base_ms) and Time.get_ticks_msec() >= _idle_snooze_until:
+		_ask_rival_here(false, true)
 	if online.base_ms <= 0.0:
 		_untimed_abandon_tick()
 		return
@@ -9265,9 +9269,6 @@ func _online_idle_tick() -> void:
 		# Se cerró tocando fuera: estaba ahí.
 		_idle_ask_node = null
 		online.still_here()
-	if _idle_offer_node != null and not is_instance_valid(_idle_offer_node):
-		_idle_offer_node = null
-		_idle_snooze_until = Time.get_ticks_msec() + 60000
 	if mover == game_color:
 		if not _ping_offer:
 			_close_idle_offer()
@@ -9278,11 +9279,7 @@ func _online_idle_tick() -> void:
 			_close_idle_ask()
 	else:
 		_close_idle_ask()
-		var idle2 := online.idle_ms(mover)
-		if idle2 > limit + Online.IDLE_ANSWER_MS + Online.IDLE_GRACE_MS and _idle_offer_node == null and Time.get_ticks_msec() >= _idle_snooze_until:
-			_offer_idle_win(idle2)
-		elif idle2 <= limit and _idle_offer_node != null and not _ping_offer:
-			_close_idle_offer()
+
 
 
 ## Sin reloj (Pablo, 21/12/2026): a los 4 minutos sin mover se puede reclamar el abandono, conteste o no a
@@ -9373,11 +9370,18 @@ func _claim_idle_win() -> void:
 
 ## Ganar tras el «?» sin respuesta (app cerrada): no espera a los 4 minutos de sin reloj.
 func _claim_ping_win() -> void:
-	_close_idle_offer()
-	online.claim_abandon(1 - game_color, true)
+	var probe := _ping_id
+	_reset_presence()
+	_ping_next = Time.get_ticks_msec() + Online.PRESENCE_REPEAT_MS
+	if probe != "":
+		var id := online.game_id
+		var ok: bool = await online.claim_abandon(1 - game_color, probe)
+		if not ok and online.game_id == id and online.phase == "playing":
+			_board_bubble("why", "No se ha podido reclamar la victoria.", "rose", false)
 
 
 func _keep_waiting() -> void:
+	_reset_presence()
 	_close_idle_offer()
 	_idle_snooze_until = Time.get_ticks_msec() + 60000
 
@@ -9396,6 +9400,8 @@ func _close_idle_offer() -> void:
 
 
 func _close_idle_popups() -> void:
+	_reset_presence()
+	_close_thinking()
 	_close_idle_ask()
 	_close_idle_offer()
 	_idle_snooze_until = 0
@@ -10318,6 +10324,7 @@ var _hurry_at := -100000
 
 
 func _hurry_rival() -> void:
+	_ask_rival_here()
 	if online.on_move() == game_color:
 		_board_bubble("g_tiempo", "Ahora te toca a ti.", "peach", false)
 		return
@@ -10430,27 +10437,53 @@ func _send_gesture(kind: String) -> void:
 	online.send_gesture(kind)
 
 
-## «¿Sigues ahí?» al rival: su app contesta sola si está abierta. Sin respuesta en PING_SILENT_MS, sale la ventana de
+## «¿Sigues ahí?» al rival: su app contesta sola si está abierta. Sin respuesta en PRESENCE_SILENT_MS, sale la ventana de
 ## abandono (ganar o seguir esperando). Si contesta después, la ventana se cierra y sale «Tu rival está pensando».
-const PING_SILENT_MS := 20000
-## Cuándo pregunté «¿Sigues ahí?» (ms) o −1.
+## Una sola comprobación pendiente; se repite como máximo cada 30 s y nunca en cada frame.
 var _ping_at := -1
-var _ping_told := false
-## La ventana de abandono abierta viene del «?» (la lógica del turno no la cierra).
+var _ping_id := ""
+var _ping_busy := false
+var _ping_generation := 0
+var _ping_next := 0
+var _ping_turn := ""
+var _ping_manual := false
 var _ping_offer := false
 
 
-func _ask_rival_here(again: bool = false) -> void:
+func _reset_presence() -> void:
+	_ping_generation += 1
+	_ping_at = -1
+	_ping_id = ""
+	_ping_busy = false
+	_ping_next = 0
+	if _ping_offer:
+		_close_idle_offer()
+
+
+func _ask_rival_here(again: bool = false, automatic: bool = false) -> void:
+	if online.phase != "playing" or online.game_id == "":
+		return
 	var now := Time.get_ticks_msec()
-	if not again and _ping_at != -1 and now - _ping_at < 30000:
-		_board_bubble("why", "Ya se lo has preguntado. Espera un poco.", "sky", false)
+	if _ping_busy or _ping_id != "" or (not again and now < _ping_next):
+		if not automatic:
+			_ping_manual = true
+			_board_bubble("why", "Ya se lo has preguntado. Espera un poco.", "sky", false)
 		return
-	var ok: bool = await online.send_gesture("pregunta")
-	if not ok:
-		_board_bubble("why", "No se ha podido preguntar. Revisa tu conexión.", "rose", false)
+	_ping_manual = not automatic
+	_ping_busy = true
+	_ping_next = now + Online.PRESENCE_REPEAT_MS
+	_ping_turn = online._turn_key
+	var gen := _ping_generation
+	var id: String = await online.send_presence_probe()
+	if gen != _ping_generation:
 		return
-	_ping_at = Time.get_ticks_msec()
-	_ping_told = false
+	_ping_busy = false
+	if id == "":
+		if not automatic:
+			_board_bubble("why", "No se ha podido preguntar. Revisa tu conexión.", "rose", false)
+		return
+	_ping_id = id
+	_ping_at = now
 
 
 ## Su app ha contestado: «Tu rival está pensando» (o, si me toca a mí, que sigue en la partida), con «Volver a
@@ -10509,27 +10542,55 @@ func _close_thinking() -> void:
 
 func _ping_tick() -> void:
 	_recheck_tick()
-	if _ping_at == -1 or online.phase != "playing":
-		_ping_at = -1
+	if _ping_id == "" or _ping_busy:
 		return
-	var now := Time.get_ticks_msec()
+	if online.phase != "playing" or _ping_turn != online._turn_key:
+		_reset_presence()
+		return
 	if online.rival_alive_at > _ping_at:
-		_ping_at = -1
-		if _ping_told and confirm_node != null and is_instance_valid(confirm_node) and confirm_node == _idle_offer_node:
-			_close_idle_offer()
-		_show_rival_thinking()
+		var manual := _ping_manual
+		_reset_presence()
+		_ping_next = Time.get_ticks_msec() + Online.PRESENCE_REPEAT_MS
+		if manual:
+			_show_rival_thinking()
 		return
-	# Sin respuesta: la ventana de abandono de siempre («Ganar por abandono» / «Seguir esperando»), al momento y sea
-	# el turno de quien sea (Pablo, 22 nov). Si hay otra ventana abierta, espera a que se cierre.
-	if not _ping_told and now - _ping_at >= PING_SILENT_MS and _idle_offer_node == null and (confirm_node == null or not is_instance_valid(confirm_node)):
-		_ping_told = true
-		var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión.") + " " + Loc.t("Puedes ganar la partida por abandono o seguir esperando."))
-		var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-		column.add_child(_button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts))
-		column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
-		_idle_offer_node = confirm_node
-		_ping_offer = true
-		Input.vibrate_handheld(200)
+	if _ping_offer or Time.get_ticks_msec() - _ping_at < Online.PRESENCE_SILENT_MS:
+		return
+	# No atribuir el fallo al rival si nuestra propia conexión no consigue leer el servidor.
+	_ping_busy = true
+	var gen := _ping_generation
+	var state: String = await online.check_presence(_ping_id)
+	if gen != _ping_generation:
+		return
+	_ping_busy = false
+	if _ping_turn != online._turn_key or online.phase != "playing":
+		_reset_presence()
+		return
+	if state == "waiting":
+		_ping_at = Time.get_ticks_msec() - Online.PRESENCE_SILENT_MS + 2000
+		return
+	if state != "gone":
+		var manual := _ping_manual
+		_reset_presence()
+		_ping_next = Time.get_ticks_msec() + Online.PRESENCE_REPEAT_MS
+		if manual and state == "alive":
+			_show_rival_thinking()
+		elif manual and state == "absent":
+			_board_bubble("why", "Tu rival no contesta", "rose", false)
+		elif manual:
+			_board_bubble("why", "No se ha podido preguntar. Revisa tu conexión.", "rose", false)
+		return
+	if confirm_node != null and is_instance_valid(confirm_node):
+		# No reemplazar otra ventana y no lanzar una petición de red por frame.
+		_ping_at = Time.get_ticks_msec() - Online.PRESENCE_SILENT_MS + 2000
+		return
+	var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión.") + " " + Loc.t("Puedes ganar la partida por abandono o seguir esperando."))
+	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
+	column.add_child(_button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts))
+	column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
+	_idle_offer_node = confirm_node
+	_ping_offer = true
+	Input.vibrate_handheld(200)
 
 
 ## Globo con el gesto, encima del tablero: arriba los del rival, abajo los míos.

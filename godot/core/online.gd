@@ -881,6 +881,71 @@ func send_gesture(kind: String) -> bool:
 	return int(r["status"]) == 200
 
 
+## Comprobación de presencia independiente del límite de los gestos de chat (Tu tiempo + pregunta).
+const PRESENCE_SILENT_MS := 20000
+const PRESENCE_REPEAT_MS := 30000
+
+
+static func presence_delay_ms(base: float) -> int:
+	# Bala necesita una comprobación antes de que se agote el reloj.
+	return 10000 if base > 0.0 and base <= 120000.0 else 30000
+
+
+func send_presence_probe() -> String:
+	if phase != "playing" or game_id == "":
+		return ""
+	var id := game_id
+	var gen := _gen
+	var r := await request(HTTPClient.METHOD_POST, "partidas/%s/gestos" % id, {"de": uid, "g": "pregunta", "t": {".sv": "timestamp"}})
+	if gen != _gen or id != game_id or phase != "playing" or int(r["status"]) != 200 or not r["json"] is Dictionary:
+		return ""
+	return str(r["json"].get("name", ""))
+
+
+## Evalúa datos frescos del servidor, no el silencio de la conexión SSE de este móvil.
+static func presence_state(doc: Variant, probe: String, me: String, other: String, now: float, base: float, inc: float) -> String:
+	if not doc is Dictionary or probe == "" or other == "" or doc.has("fin"):
+		return "unknown"
+	var gestures: Variant = doc.get("gestos", {})
+	if not gestures is Dictionary:
+		return "unknown"
+	var q: Variant = gestures.get(probe)
+	if not q is Dictionary or q.get("de") != me or q.get("g") != "pregunta":
+		return "unknown"
+	var sent := float(q.get("t", 0))
+	if sent <= 0.0:
+		return "unknown"
+	var c := clock_state(doc, base, inc)
+	var moves := moves_of(doc).size()
+	if float(c["since"]) > sent:
+		return "alive"  # hubo una jugada/pulsación después de preguntar
+	if moves != int(c["presses"]):
+		return "unknown"  # una jugada sin pulsar/sellar no prueba ausencia
+	var seen: Variant = doc.get("sigo", {})
+	if seen is Dictionary and float(seen.get(other, 0)) >= sent:
+		return "alive"
+	for g: Variant in gestures.values():
+		if g is Dictionary and g.get("de") == other and float(g.get("t", 0)) >= sent:
+			return "alive"
+	if now - sent < PRESENCE_SILENT_MS:
+		return "waiting"
+	var color := color_for(doc, me)
+	if color < 0 or int(c["side"]) == color:
+		return "absent" if color >= 0 else "unknown"  # solo se reclama si le toca al rival
+	if base > 0.0 and (int(c["flag"]) >= 0 or now - float(c["since"]) >= float(c["left"][int(c["side"])])):
+		return "unknown"  # el reloj tiene prioridad
+	return "gone"
+
+
+func check_presence(probe: String) -> String:
+	var id := game_id
+	var gen := _gen
+	var r := await request(HTTPClient.METHOD_GET, "partidas/" + id)
+	if gen != _gen or phase != "playing" or id != game_id or int(r["status"]) != 200:
+		return "unknown"
+	return presence_state(r["json"], probe, uid, rival_uid, float(r.get("now", _server_now())), base_ms, inc_ms)
+
+
 ## Bloqueados para la fila de `espera`: {"no/<uid>": true, …}, los 50 últimos.
 static func blocked_row(list: Dictionary) -> Dictionary:
 	var out := {}
@@ -1322,36 +1387,43 @@ func _stamp_untimed(doc: Variant) -> void:
 		_calibrate(r["json"], float(r["sent"]), float(r["recv"]))
 
 
-## Mi rival no juega ni contesta: gano por abandono. Se apunta en «fin» (si las reglas aún no lo admiten, la
-## partida se borra igual y su app lo entiende al volver). Sin reloj y sin `force`, solo si ya pasaron los 4
-## minutos desde la última marca del servidor; `force` es para el «?» sin respuesta (app cerrada), que ya existía.
-func claim_abandon(loser: int, force: bool = false) -> void:
+## Reclama abandono con confirmación de escritura; en clasificadas liquida el servidor. Sin reloj y sin
+## sondeo solo se permite a los 4 minutos; con probe se exige una comprobación fresca de la ausencia.
+func claim_abandon(loser: int, probe: String = "") -> bool:
 	if phase != "playing" or (loser != 0 and loser != 1):
-		return
-	if base_ms <= 0.0 and not force:
+		return false
+	var id := game_id
+	var gen := _gen
+	if probe != "":
+		if loser != 1 - my_color or await check_presence(probe) != "gone" or gen != _gen or id != game_id or phase != "playing":
+			return false
+	if base_ms <= 0.0 and probe == "":
 		var st := untimed_abandon()
 		if st.is_empty() or not bool(st["claimable"]) or int(st["side"]) != loser:
-			return
-	if ranked:
+			return false
+	if ranked and probe == "":
 		var elapsed := _server_now() - float(_clock.get("since", 0))
 		if base_ms <= 0.0:
 			var st := untimed_abandon()
 			if not bool(st.get("claimable", false)) or int(st.get("side", -1)) != loser:
-				return
+				return false
 		else:
 			if int(_clock.get("side", -1)) != loser or elapsed < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
+				return false
 			var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
 			if seen is Dictionary and _server_now() - float(seen.get(rival_uid, 0)) < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
+				return false
 	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id
-	await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+	var r := await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+	if gen != _gen or id != game_id or phase != "playing" or int(r["status"]) != 200:
+		return false
 	if ranked:
 		if _rating_pending.has(game_id):
 			_rating_pending[game_id]["claim"] = true
 		_rating_flush()
 	else:
 		_end_with(loser, "ausencia")
+	return true
 
 
 ## Reloj ahora mismo (ms): {left: [blancas, negras], side: a quién le corre}. Si mi pulsación va de camino, mi reloj

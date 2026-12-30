@@ -44,6 +44,30 @@ test("abandonment is scored only after verified on-turn inactivity",()=>{
   g.claims.a.t=start+241000; assert.equal(verifiedResult(g).score,1);
   g.claims.a.pierde=0;g.claims.a.de="b"; assert.equal(verifiedResult(g).state,"pending");
 });
+test("early abandonment requires unanswered server-stamped probe and current opponent turn",()=>{
+  for(const rhythm of ["0+0","5+3","1+0"]) {
+    const g=game(rhythm,["e2e4"]);
+    const probe=start+12000;
+    g.gestos={p:{de:"a",g:"pregunta",t:probe}};
+    g.claims={a:{tipo:"abandono",pierde:1,de:"a",t:probe+19999}};
+    assert.equal(verifiedResult(g).state,"pending");
+    g.claims.a.t=probe+20000;
+    assert.equal(verifiedResult(g).score,1);
+    g.sigo={b:probe+1000};
+    assert.equal(verifiedResult(g).state,"pending");
+    delete g.sigo;
+    g.gestos.reply={de:"b",g:"saludo",t:probe+1000};
+    assert.equal(verifiedResult(g).state,"pending");
+    delete g.gestos.reply;
+    g.gestos.p.de="b";
+    assert.equal(verifiedResult(g).state,"pending");
+    g.gestos.p.de="a";
+    g.jugadas.push("e7e5");
+    assert.equal(verifiedResult(g).state,"pending");
+    g.pulsos.push(probe+1000);
+    assert.equal(verifiedResult(g).state,"pending");
+  }
+});
 function store() {
   const db=new DatabaseSync(":memory:");
   return new OnlineRatings({storage:{
