@@ -21,6 +21,14 @@ test("Glicko-2 simultaneous updates from the same before-state",()=>{
   const tie=pairedRatings(initial,initial,.5);
   assert.equal(tie[0].r,1500); assert.equal(tie[1].r,1500);
 });
+test("large rating gaps reward upsets, not predictable wins",()=>{
+  const high={r:2000,rd:60,vol:.06,n:100}, low={...high,r:1000};
+  const normal=pairedRatings(high,low,1);
+  assert.equal(Math.round(normal[0].r),2000);
+  assert.equal(Math.round(normal[1].r),1000);
+  const upset=pairedRatings(high,low,0);
+  assert.ok(upset[0].r<1980 && upset[1].r>1020);
+});
 test("verified checkmate, both colors, illegal moves, missing pulses and legacy",()=>{
   assert.equal(verifiedResult(game()).score,0);
   const swapped=game(); swapped.unidoEn--; assert.deepEqual(verifiedResult(swapped).uids,["b","a"]);
@@ -43,6 +51,30 @@ test("abandonment is scored only after verified on-turn inactivity",()=>{
   const g=game("0+0",["e2e4"]); g.claims={a:{tipo:"abandono",pierde:1,de:"a",t:start+240999}}; assert.equal(verifiedResult(g).state,"pending");
   g.claims.a.t=start+241000; assert.equal(verifiedResult(g).score,1);
   g.claims.a.pierde=0;g.claims.a.de="b"; assert.equal(verifiedResult(g).state,"pending");
+});
+test("early abandonment requires unanswered server-stamped probe and current opponent turn",()=>{
+  for(const rhythm of ["0+0","5+3","1+0"]) {
+    const g=game(rhythm,["e2e4"]);
+    const probe=start+12000;
+    g.gestos={p:{de:"a",g:"pregunta",t:probe}};
+    g.claims={a:{tipo:"abandono",pierde:1,de:"a",t:probe+19999}};
+    assert.equal(verifiedResult(g).state,"pending");
+    g.claims.a.t=probe+20000;
+    assert.equal(verifiedResult(g).score,1);
+    g.sigo={b:probe+1000};
+    assert.equal(verifiedResult(g).state,"pending");
+    delete g.sigo;
+    g.gestos.reply={de:"b",g:"saludo",t:probe+1000};
+    assert.equal(verifiedResult(g).state,"pending");
+    delete g.gestos.reply;
+    g.gestos.p.de="b";
+    assert.equal(verifiedResult(g).state,"pending");
+    g.gestos.p.de="a";
+    g.jugadas.push("e7e5");
+    assert.equal(verifiedResult(g).state,"pending");
+    g.pulsos.push(probe+1000);
+    assert.equal(verifiedResult(g).state,"pending");
+  }
 });
 function store() {
   const db=new DatabaseSync(":memory:");

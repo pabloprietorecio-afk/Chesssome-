@@ -16,6 +16,33 @@ var calls := 0
 var scores := {}
 
 
+class PresenceDouble extends Online:
+	var checks := 0
+	var probes := 0
+	var gestures: Array[String] = []
+	var answer := "gone"
+
+	func send_presence_probe() -> String:
+		probes += 1
+		return "probe"
+
+	func check_presence(_probe: String) -> String:
+		checks += 1
+		return answer
+
+	func send_gesture(kind: String) -> bool:
+		gestures.append(kind)
+		return true
+
+	var claims := 0
+	signal claim_ready
+
+	func claim_abandon(_loser: int, _probe: String = "") -> String:
+		claims += 1
+		await claim_ready
+		return "pending"
+
+
 func _fake(fen: String, _ms: int) -> String:
 	calls += 1
 	if fen.contains(" moves "):
@@ -140,26 +167,57 @@ func _initialize() -> void:
 	_ok(grid.get_child_count() == 7 and grid.columns == 4 and (grid.get_child(0) as Button).custom_minimum_size.x >= 160.0 and (inline.get_child(0) as GridContainer).columns == 4, "gestos: siete (con «?»), grandes, en dos filas (también en la tarjeta)")
 	inline.free()
 	row.free()
-	demo.online.phase = "playing"
-	var now := Time.get_ticks_msec()
-	demo._ping_at = now - 25000
-	demo._ping_told = false
-	demo.online.rival_alive_at = -1000000
-	demo._ping_tick()
-	_ok(demo._ping_told and demo._ping_at != -1 and demo._idle_offer_node != null and demo.confirm_node == demo._idle_offer_node and _has_button(demo.confirm_node, "Ganar por abandono"), "«?» sin respuesta en 20 s: sale la ventana de abandono (ganar o seguir esperando)")
+	var original: Online = demo.online
+	var presence_double := PresenceDouble.new()
+	demo.online = presence_double
+	presence_double.phase = "playing"
+	presence_double.game_id = "fixture"
+	presence_double.my_color = 0
+	presence_double._applied = 1
+	demo.game_color = 0
+	presence_double._track_turn()
+	presence_double._turn_at = Time.get_ticks_msec() - 31000
+	demo._reset_presence()
 	demo._online_idle_tick()
-	_ok(demo.confirm_node == demo._idle_offer_node and demo._ping_offer, "y la lógica del turno no la cierra")
-	demo._close_confirm()
-	demo.online.rival_alive_at = Time.get_ticks_msec() + 1
-	demo._ping_tick()
-	_ok(demo._ping_at == -1, "si su app contesta, el aviso se acaba")
-	_ok(demo._thinking_node != null and demo.confirm_node == demo._thinking_node and demo._recheck_button.disabled and (demo._recheck_button.get_meta("label_node") as Label).text.contains("(2"), "y sale «Tu rival está pensando» con «Volver a comprobar (20)» desactivado")
+	_ok(presence_double.probes == 1 and demo._ping_id == "probe", "al tardar el rival se comprueba sin tocar nada")
+	demo._online_idle_tick()
+	_ok(presence_double.probes == 1, "no repite una comprobación pendiente")
+	demo._ping_at = Time.get_ticks_msec() - 25000
+	presence_double.rival_alive_at = -1000000
+	await demo._ping_tick()
+	_ok(demo._ping_offer and demo._idle_offer_node != null and demo.confirm_node == demo._idle_offer_node and _has_button(demo.confirm_node, "Ganar por abandono"), "sin respuesta confirmada: oferta de ganar")
+	presence_double.rival_alive_at = Time.get_ticks_msec() + 1
+	await demo._ping_tick()
+	_ok(demo._ping_id == "" and not demo._ping_offer and demo.confirm_node == null, "respuesta tardía cierra la oferta sin ventana intrusiva")
+	demo._reset_presence()
+	demo._hurry_rival()
+	_ok(presence_double.probes == 2 and presence_double.gestures == ["tiempo"], "Tu tiempo envía gesto y comprueba presencia")
+	demo._ping_at = Time.get_ticks_msec() - 25000
+	presence_double.rival_alive_at = -1000000
+	presence_double.answer = "unknown"
+	await demo._ping_tick()
+	_ok(not demo._ping_offer, "fallo de nuestra conexión no da victoria")
+	demo._reset_presence()
+	demo._ask_rival_here()
+	presence_double.rival_alive_at = Time.get_ticks_msec() + 1
+	await demo._ping_tick()
+	_ok(demo._thinking_node != null and demo.confirm_node == demo._thinking_node and demo._recheck_button.disabled, "respuesta manual: Tu rival está pensando")
 	demo._recheck_at = Time.get_ticks_msec() - 1
 	demo._recheck_tick()
 	_ok(not demo._recheck_button.disabled and (demo._recheck_button.get_meta("label_node") as Label).text == Loc.t("Volver a comprobar"), "a los 20 s se puede volver a comprobar")
 	demo._close_thinking()
-	_ok(demo.confirm_node == null or not is_instance_valid(demo.confirm_node), "y se quita")
-	demo.online.phase = ""
+	demo._reset_presence()
+	demo._ping_id = "probe"
+	demo._claim_ping_win()
+	_ok(presence_double.claims == 1 and demo._abandon_claim_busy and demo.confirm_node != null, "primer toque muestra confirmación y envía")
+	demo._claim_ping_win()
+	_ok(presence_double.claims == 1, "doble toque no duplica el envío")
+	presence_double.claim_ready.emit()
+	_ok(not demo._abandon_claim_busy and demo.confirm_node != null, "reclamación pendiente conserva feedback")
+	demo._close_confirm()
+	demo._reset_presence()
+	demo.online = original
+	presence_double.free()
 
 	# Comprobación a la vista (3 dic): las jugadas de «Experto» que contesta Stockfish se cuentan y, si no contesta,
 	# juega el rival de la app y queda apuntado. Se ve al pie de Opciones.

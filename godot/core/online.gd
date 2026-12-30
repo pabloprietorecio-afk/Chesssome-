@@ -881,6 +881,147 @@ func send_gesture(kind: String) -> bool:
 	return int(r["status"]) == 200
 
 
+## Comprobación de presencia independiente del límite de los gestos de chat (Tu tiempo + pregunta).
+const PRESENCE_SILENT_MS := 20000
+const PRESENCE_REPEAT_MS := 30000
+
+
+static func presence_delay_ms(base: float) -> int:
+	# Bala necesita una comprobación antes de que se agote el reloj.
+	return 10000 if base > 0.0 and base <= 120000.0 else 30000
+
+
+func send_presence_probe() -> String:
+	if phase != "playing" or game_id == "":
+		return ""
+	var id := game_id
+	var gen := _gen
+	var r := await request(HTTPClient.METHOD_POST, "partidas/%s/gestos" % id, {"de": uid, "g": "pregunta", "t": {".sv": "timestamp"}})
+	if gen != _gen or id != game_id or phase != "playing" or int(r["status"]) != 200 or not r["json"] is Dictionary:
+		return ""
+	return str(r["json"].get("name", ""))
+
+
+## Evalúa datos frescos del servidor, no el silencio de la conexión SSE de este móvil.
+static func presence_state(doc: Variant, probe: String, me: String, other: String, now: float, base: float, inc: float) -> String:
+	if not doc is Dictionary or probe == "" or other == "" or doc.has("fin"):
+		return "unknown"
+	var gestures: Variant = doc.get("gestos", {})
+	if not gestures is Dictionary:
+		return "unknown"
+	var q: Variant = gestures.get(probe)
+	if not q is Dictionary or q.get("de") != me or q.get("g") != "pregunta":
+		return "unknown"
+	var sent := float(q.get("t", 0))
+	if sent <= 0.0:
+		return "unknown"
+	var c := clock_state(doc, base, inc)
+	var moves := moves_of(doc).size()
+	if float(c["since"]) > sent:
+		return "alive"  # hubo una jugada/pulsación después de preguntar
+	if moves != int(c["presses"]):
+		return "unknown"  # una jugada sin pulsar/sellar no prueba ausencia
+	var seen: Variant = doc.get("sigo", {})
+	if seen is Dictionary and float(seen.get(other, 0)) >= sent:
+		return "alive"
+	for g: Variant in gestures.values():
+		if g is Dictionary and g.get("de") == other and float(g.get("t", 0)) >= sent:
+			return "alive"
+	if now - sent < PRESENCE_SILENT_MS:
+		return "waiting"
+	var color := color_for(doc, me)
+	if color < 0 or int(c["side"]) == color:
+		return "absent" if color >= 0 else "unknown"  # solo se reclama si le toca al rival
+	if base > 0.0 and (int(c["flag"]) >= 0 or now - float(c["since"]) >= float(c["left"][int(c["side"])])):
+		return "unknown"  # el reloj tiene prioridad
+	return "gone"
+
+
+func check_presence(probe: String) -> String:
+	var id := game_id
+	var gen := _gen
+	var r := await request(HTTPClient.METHOD_GET, "partidas/" + id)
+	if gen != _gen or phase != "playing" or id != game_id or int(r["status"]) != 200:
+		return "unknown"
+	return presence_state(r["json"], probe, uid, rival_uid, float(r.get("now", _server_now())), base_ms, inc_ms)
+
+
+## Chat con consentimiento bilateral. Nunca forma parte del stream de audio o jugadas.
+func chat_allowed() -> bool:
+	# El stream puede no haber entregado la partida aún (o reiniciarse al reconectar).
+	# No habilitar el chat hasta conocer un inicio válido, igual que las reglas de Firebase.
+	if phase != "playing" or game_id == "" or rival_uid == "" or blocked.has(rival_uid) or not _sse_tree is Dictionary:
+		return false
+	var started: Variant = _sse_tree.get("listo")
+	if not (started is int or started is float) or float(started) <= 0 or _sse_tree.has("fin"):
+		return false
+	return _server_now() < float(started) + 86400000
+
+
+func chat_consents() -> Dictionary:
+	var consent: Variant = _sse_tree.get("chatConsent", {}) if _sse_tree is Dictionary else {}
+	return consent if consent is Dictionary else {}
+
+
+func chat_ready() -> bool:
+	var consent := chat_consents()
+	return chat_allowed() and bool(consent.get(uid, false)) and bool(consent.get(rival_uid, false))
+
+
+func chat_consent(enabled: bool) -> bool:
+	if not chat_allowed():
+		return false
+	var id := game_id
+	var gen := _gen
+	if enabled:
+		var started: Variant = _sse_tree.get("listo") if _sse_tree is Dictionary else null
+		if not (started is int or started is float):
+			return false
+		var expiry := await request(HTTPClient.METHOD_PUT, "chatExpiry/" + id, started)
+		if gen != _gen or id != game_id or int(expiry["status"]) != 200:
+			return false
+	var r := await request(HTTPClient.METHOD_PUT, "partidas/%s/chatConsent/%s" % [id, uid], enabled)
+	return gen == _gen and id == game_id and int(r["status"]) == 200
+
+
+func chat_read(who: String, start: int) -> Dictionary:
+	if not chat_ready() or who not in [uid, rival_uid] or start >= OnlineChat.MAX_MESSAGES:
+		return {"ok": false, "rows": []}
+	var id := game_id
+	var gen := _gen
+	var query := "orderBy=%22%24key%22&startAt=%22m%02d%22" % maxi(start, 0)
+	var r := await request(HTTPClient.METHOD_GET, "chatPartidas/%s/%s" % [id, who], null, query)
+	if gen != _gen or id != game_id or int(r["status"]) != 200:
+		return {"ok": false, "rows": []}
+	return {"ok": true, "rows": OnlineChat.read_rows(r["json"], who == uid)}
+
+
+func chat_send(slot: int, kind: String, body: String) -> bool:
+	if not chat_ready() or slot < 0 or slot >= OnlineChat.MAX_MESSAGES:
+		return false
+	if kind == "text":
+		body = OnlineChat.clean_text(body)
+	elif kind != "voice" or OnlineChat.decode_voice(body) == null:
+		return false
+	if body.is_empty():
+		return false
+	var id := game_id
+	var gen := _gen
+	var r := await request(HTTPClient.METHOD_PUT, "chatPartidas/%s/%s/m%02d" % [id, uid, slot], {"kind":kind, "body":body, "t":{".sv":"timestamp"}})
+	return gen == _gen and id == game_id and int(r["status"]) == 200
+
+
+## Denuncia de un mensaje concreto. Firebase comprueba que la evidencia es idéntica al original.
+func chat_report(msg: Dictionary) -> bool:
+	if not chat_allowed() or bool(msg.get("mine", true)):
+		return false
+	var id := game_id
+	var slot := "m%02d" % int(msg["slot"])
+	var key := id + "_" + uid + "_" + slot
+	var r := await request(HTTPClient.METHOD_PUT, "chatReports/" + key, {"game":id,"de":uid,"against":rival_uid,"slot":slot,"kind":msg["kind"],"body":msg["body"],"messageTime":msg["t"],"t":{".sv":"timestamp"}})
+	return int(r["status"]) == 200
+
+
 ## Bloqueados para la fila de `espera`: {"no/<uid>": true, …}, los 50 últimos.
 static func blocked_row(list: Dictionary) -> Dictionary:
 	var out := {}
@@ -1322,36 +1463,99 @@ func _stamp_untimed(doc: Variant) -> void:
 		_calibrate(r["json"], float(r["sent"]), float(r["recv"]))
 
 
-## Mi rival no juega ni contesta: gano por abandono. Se apunta en «fin» (si las reglas aún no lo admiten, la
-## partida se borra igual y su app lo entiende al volver). Sin reloj y sin `force`, solo si ya pasaron los 4
-## minutos desde la última marca del servidor; `force` es para el «?» sin respuesta (app cerrada), que ya existía.
-func claim_abandon(loser: int, force: bool = false) -> void:
-	if phase != "playing" or (loser != 0 and loser != 1):
-		return
-	if base_ms <= 0.0 and not force:
-		var st := untimed_abandon()
-		if st.is_empty() or not bool(st["claimable"]) or int(st["side"]) != loser:
-			return
-	if ranked:
-		var elapsed := _server_now() - float(_clock.get("since", 0))
-		if base_ms <= 0.0:
-			var st := untimed_abandon()
-			if not bool(st.get("claimable", false)) or int(st.get("side", -1)) != loser:
-				return
-		else:
-			if int(_clock.get("side", -1)) != loser or elapsed < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
-			var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
-			if seen is Dictionary and _server_now() - float(seen.get(rival_uid, 0)) < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
-	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id
-	await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
-	if ranked:
-		if _rating_pending.has(game_id):
-			_rating_pending[game_id]["claim"] = true
-		_rating_flush()
-	else:
+## Una pulsación conserva la reclamación hasta que Firebase confirma la escritura o
+## el servicio de ELO da un resultado; no se confunde una escritura con una victoria.
+var _abandon_busy := false
+
+
+func abandonment_busy() -> bool:
+	return _abandon_busy
+
+
+static func abandonment_state(doc: Variant, probe: String, me: String, other: String, loser: int, now: float, base: float, inc: float) -> String:
+	if not doc is Dictionary or doc.has("fin") or color_for(doc, me) != 1 - loser:
+		return "invalid"
+	if probe != "":
+		return presence_state(doc, probe, me, other, now, base, inc)
+	if base <= 0.0:
+		var st := untimed_abandon_state(doc, now)
+		return "gone" if bool(st["claimable"]) and int(st["side"]) == loser else "invalid"
+	var c := clock_state(doc, base, inc)
+	var seen: Variant = doc.get("sigo", {})
+	var last := maxf(float(c["since"]), float(seen.get(other, 0)) if seen is Dictionary else 0.0)
+	return "gone" if int(c["side"]) == loser and now - last >= idle_limit_ms(base) + IDLE_ANSWER_MS + IDLE_GRACE_MS else "invalid"
+
+
+func claim_abandon(loser: int, probe: String = "") -> String:
+	if _abandon_busy:
+		return "busy"
+	if phase != "playing" or loser != 1 - my_color:
+		return "invalid"
+	_abandon_busy = true
+	var result := await _claim_abandon_once(loser, probe, game_id, _gen)
+	_abandon_busy = false
+	return result
+
+
+func _claim_abandon_once(loser: int, probe: String, id: String, gen: int) -> String:
+	var path := "partidas/%s/claims/%s" % [id, uid] if ranked else "partidas/%s/fin" % id
+	var written := false
+	var attempted := false
+	var original_stamp := -1.0
+	for attempt in 3:
+		if gen != _gen or id != game_id or phase != "playing":
+			return "ended"
+		var read := await request(HTTPClient.METHOD_GET, "partidas/" + id)
+		if gen != _gen or id != game_id or phase != "playing":
+			return "ended"
+		if int(read["status"]) == 200 and read["json"] is Dictionary:
+			var doc: Dictionary = read["json"]
+			var claims: Variant = doc.get("claims", {})
+			var existing: Variant = claims.get(uid) if ranked and claims is Dictionary else doc.get("fin")
+			var stamp := float(existing.get("t", 0)) if existing is Dictionary else 0.0
+			# Si se perdió la respuesta del PUT, la escritura puede haber llegado.
+			if attempted and existing is Dictionary and stamp > original_stamp and existing.get("tipo") == "abandono" and int(existing.get("pierde", -1)) == loser and existing.get("de") == uid:
+				written = true
+				break
+			if doc.has("fin"):
+				_check_fin(doc)
+				return "ended" if phase != "playing" else "invalid"
+			var check := abandonment_state(doc, probe, uid, rival_uid, loser, float(read.get("now", _server_now())), base_ms, inc_ms)
+			if check == "alive" or check == "invalid" or check == "absent":
+				return "invalid"
+			if check == "gone":
+				if not attempted:
+					original_stamp = stamp
+				attempted = true
+				var r := await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+				if gen != _gen or id != game_id or phase != "playing":
+					return "ended"
+				if int(r["status"]) == 200:
+					written = true
+					break
+		if attempt < 2 and is_inside_tree():
+			await get_tree().create_timer(write_backoff_s(attempt)).timeout
+	if not written:
+		return "retry"
+	if not ranked:
 		_end_with(loser, "ausencia")
+		return "confirmed"
+	# Persistir incluso si se cierra la app o hay otra liquidación en curso.
+	_rating_track(id)
+	_rating_pending[id]["claim"] = true
+	_rating_save()
+	for attempt in 3:
+		if gen != _gen or id != game_id or phase != "playing":
+			return "ended"
+		await _rating_flush()
+		if gen != _gen or id != game_id or phase != "playing":
+			return "ended"
+		if rating_receipts.has(id):
+			return "invalid" # el servidor no ha confirmado la victoria
+		if attempt < 2 and is_inside_tree():
+			await get_tree().create_timer(1.0 + attempt).timeout
+	# El intento se conserva y el bucle de ELO reintenta cada 5 s.
+	return "pending"
 
 
 ## Reloj ahora mismo (ms): {left: [blancas, negras], side: a quién le corre}. Si mi pulsación va de camino, mi reloj
@@ -1517,6 +1721,8 @@ func press() -> bool:
 
 ## Se le acabó el tiempo a `loser` (lo veo yo): se apunta en la partida; vale el primero que llega.
 func claim_time(loser: int) -> void:
+	if _abandon_busy:
+		return
 	if phase != "playing" or base_ms <= 0.0:
 		return
 	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id

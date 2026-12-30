@@ -7,12 +7,34 @@ name: Servidor del profesor IA
 
 on:
   workflow_dispatch:
+    inputs:
+      provision_chat_identity:
+        description: "Crear una única identidad técnica de chat, sin desplegar el profesor"
+        type: boolean
+        default: false
   push:
     branches: [main, profesor-ia]
     paths: ["worker/**", ".github/workflows/worker.yml", "godot/data/coach_ai.json", "godot/data/curva_puntos.json"]
 
 jobs:
+  provision-chat:
+    if: github.event_name == 'workflow_dispatch' && inputs.provision_chat_identity
+    runs-on: ubuntu-latest
+    concurrency: chat-identity-bootstrap
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Crear identidad de Firebase y guardar el token solo en Cloudflare
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node provision-chat-identity.mjs
   deploy:
+    if: github.event_name != 'workflow_dispatch' || !inputs.provision_chat_identity
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -97,6 +119,9 @@ jobs:
           echo "$SA" | jq -e '.client_email and .private_key' > /dev/null || { echo "GOOGLE_PLAY_SA no parece una clave de cuenta de servicio (JSON)"; exit 1; }
           npm ci --silent
           printf '%s' "$SA" | npx --yes wrangler@4 secret put GOOGLE_PLAY_SA
+      - name: Verificar la limpieza de chat programada
+        if: steps.secrets.outputs.ok == 'true'
+        run: node worker/check-chat-cleanup.mjs
       - name: Validar FCM sin entregar mensajes
         if: steps.secrets.outputs.ok == 'true'
         continue-on-error: true

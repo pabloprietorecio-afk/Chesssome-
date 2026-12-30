@@ -108,6 +108,15 @@ export function verifiedResult(doc) {
     if (c.tipo==="abandono" && c.de===uids[1-c.pierde] && c.pierde===pulses.length%2) {
       const idle = m ? Math.min(300000,Math.max(60000,m*60000/5))+45000 : 240000;
       const last = m ? Math.max(since, Number(doc.sigo?.[uids[c.pierde]])||0) : since;
+      // A new client can claim earlier only after a real, server-stamped probe
+      // sent in the current turn, with no newer activity from the opponent.
+      const gestures=Object.values(doc.gestos||{});
+      const asked=Math.max(0,...gestures.filter(g=>g?.de===c.de && g.g==="pregunta"
+        && Number.isSafeInteger(g.t) && g.t>=since && g.t<=c.t).map(g=>g.t));
+      const answered=Number(doc.sigo?.[uids[c.pierde]])>=asked ||
+        gestures.some(g=>g?.de===uids[c.pierde] && Number.isSafeInteger(g.t) && g.t>=asked);
+      if (asked>0 && c.t-asked>=20000 && !answered && moves.length===pulses.length
+          && (!m || c.t-since<remaining[c.pierde])) return done(c.pierde===0?0:1,"abandon:"+c.pierde);
       if (c.t-last>=idle) return done(c.pierde===0?0:1,"abandon:"+c.pierde);
     }
   }
