@@ -1415,6 +1415,7 @@ func _boot_log() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_chat_stop_recording(false)
 		_wait_ad_foreground = false
 		ads.update_waiting_banner(-1, Vector2i.ZERO)
 		_aviso_refresh()
@@ -9132,6 +9133,7 @@ func _lichess_claim() -> void:
 
 
 func _online_started(color: int) -> void:
+	_chat_reset()
 	ads.update_waiting_banner(-1, Vector2i.ZERO)
 	_ping_at = -1
 	online_busy = false
@@ -9220,6 +9222,7 @@ func _warn_rival_clock_later(moves: int) -> void:
 
 
 func _online_ended(reason: String, winner: int) -> void:
+	_chat_reset()
 	if mode != "game" or not bool(game.get("online", false)) or game_state == "over":
 		return
 	if game_back > 0:
@@ -10300,6 +10303,10 @@ func _rival_tools() -> HBoxContainer:
 	parts.append(_round_button("g_saludo", _gesture_menu, side, sky[0], sky[1], false))
 	var peach := _tint("peach")
 	parts.append(_round_button("g_tiempo", _hurry_rival, side, peach[0], peach[1], false))
+	if not kids and online.phase == "playing" and online.rival_uid != "":
+		var chat := _round_button("ask", _open_online_chat, side, sky[0], sky[1], false)
+		chat.tooltip_text = Loc.t("Chat")
+		parts.append(chat)
 	if online.rival_uid != "":
 		parts.append(_round_button("more", _rival_menu, side, _c("field"), _c("ink"), false))
 	for p: Control in parts:
@@ -10310,6 +10317,315 @@ func _rival_tools() -> HBoxContainer:
 		cell.add_child(p)
 		row.add_child(cell)
 	return row
+
+
+# Chat de la partida. Los gestos son independientes y también siguen en Kids.
+var _chat_game := ""
+var _chat_node: Control
+var _chat_rows: Array = []
+var _chat_next := [0, 0]
+var _chat_poll_at := 0
+var _chat_busy := false
+var _chat_sending := false
+var _chat_generation := 0
+var _chat_status: Label
+var _chat_list: VBoxContainer
+var _chat_scroll: ScrollContainer
+var _chat_input: LineEdit
+var _chat_send_button: Button
+var _chat_mic: Button
+var _chat_record: AudioEffectRecord
+var _chat_recorder: AudioStreamPlayer
+var _chat_player: AudioStreamPlayer
+var _chat_record_at := 0
+var _chat_invited := false
+var _chat_feedback_until := 0
+
+
+func _chat_is_open() -> bool:
+	return is_instance_valid(_chat_node) and confirm_node == _chat_node
+
+
+func _chat_reset() -> void:
+	_chat_generation += 1
+	_chat_busy = false
+	_chat_sending = false
+	_chat_stop_recording(false)
+	if is_instance_valid(_chat_player):
+		_chat_player.stop()
+	if _chat_is_open():
+		_close_confirm()
+	_chat_node = null
+	_chat_rows = []
+	_chat_next = [0, 0]
+	_chat_poll_at = 0
+	_chat_invited = false
+	_chat_game = online.game_id if online != null else ""
+
+
+func _open_online_chat() -> void:
+	if kids or not online.chat_allowed():
+		return
+	if _chat_game != online.game_id:
+		_chat_reset()
+	var consents := online.chat_consents()
+	var column := _popup("Chat", "")
+	_chat_list = null
+	_chat_node = confirm_node
+	_chat_status = _para("", F_SUB, _c("quiet"), font_medium)
+	column.add_child(_chat_status)
+	var opts := {"font_size":F_SUB,"height":92.0,"icon":42.0,"radius":46,"wrap":true}
+	if not bool(consents.get(online.uid, false)):
+		_chat_status.text = Loc.t("Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.")
+		column.add_child(_button("check", "Activar chat", _chat_set_enabled.bind(true), _c("accent"), _c("accent_ink"), opts))
+		column.add_child(_button("back", "Cerrar", _close_confirm, _c("field"), _c("ink"), opts))
+		return
+	_chat_scroll = ScrollContainer.new()
+	_chat_scroll.custom_minimum_size.y = 340
+	_chat_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	column.add_child(_chat_scroll)
+	_chat_list = VBoxContainer.new()
+	_chat_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_list.add_theme_constant_override("separation", 12)
+	_chat_scroll.add_child(_chat_list)
+	_chat_input = LineEdit.new()
+	_chat_input.placeholder_text = Loc.t("Escribe un mensaje")
+	_chat_input.max_length = OnlineChat.MAX_TEXT
+	_chat_input.custom_minimum_size.y = 84
+	_chat_input.add_theme_font_size_override("font_size", F_SUB)
+	_chat_input.text_submitted.connect(func(_value: String) -> void: _chat_send_text())
+	column.add_child(_chat_input)
+	var buttons := HBoxContainer.new()
+	column.add_child(buttons)
+	_chat_send_button = _button("check", "Enviar", _chat_send_text, _c("accent"), _c("accent_ink"), opts)
+	_chat_mic = _button("mic", "Mantén pulsado", func() -> void: pass, _c("field"), _c("ink"), opts)
+	_chat_mic.button_down.connect(_chat_start_recording)
+	_chat_mic.button_up.connect(func() -> void: _chat_stop_recording(true))
+	for b: Button in [_chat_send_button, _chat_mic]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buttons.add_child(b)
+	var controls := HBoxContainer.new()
+	column.add_child(controls)
+	for b: Button in [_button("report", "Denunciar", _rival_menu, _c("field"), _c("ink"), opts), _button("sound", "Silenciar", _chat_set_enabled.bind(false), _c("field"), _c("ink"), opts), _button("back", "Cerrar", _close_confirm, _c("field"), _c("ink"), opts)]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		controls.add_child(b)
+	_chat_draw()
+	_chat_poll_at = 0
+
+
+func _chat_set_enabled(enabled: bool) -> void:
+	if _chat_sending or kids:
+		return
+	_chat_sending = true
+	_chat_stop_recording(false)
+	var id := online.game_id
+	var ok: bool = await online.chat_consent(enabled)
+	_chat_sending = false
+	if id != online.game_id or not _chat_is_open():
+		return
+	if not ok:
+		_chat_status.text = Loc.t("No se pudo enviar")
+		return
+	if not enabled:
+		_chat_reset()
+		return
+	# SSE puede llegar antes/después de la confirmación HTTP.
+	var consent := online.chat_consents()
+	if bool(consent.get(online.uid, false)):
+		_open_online_chat()
+	else:
+		_chat_status.text = Loc.t("Confirmando…")
+		_chat_poll_at = 0
+
+
+func _chat_draw() -> void:
+	if not _chat_is_open() or not is_instance_valid(_chat_list):
+		return
+	for child in _chat_list.get_children():
+		_chat_list.remove_child(child)
+		child.queue_free()
+	for msg: Dictionary in _chat_rows:
+		var who := Loc.t("Tú") if msg["mine"] else Loc.t("Rival")
+		var color := _c("ink") if msg["mine"] else _c("quiet")
+		if msg["kind"] == "text":
+			var label := Label.new() # Nunca interpretamos texto de otro jugador como traducción/markup.
+			label.text = who + ": " + str(msg["body"])
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.add_theme_font_size_override("font_size", F_SUB)
+			label.add_theme_color_override("font_color", color)
+			_chat_list.add_child(label)
+		else:
+			_chat_list.add_child(_button("play", who + " · " + Loc.t("Mensaje de voz"), _chat_play.bind(str(msg["body"])), _c("field"), color, {"font_size":F_SUB,"height":80.0,"icon":40.0,"wrap":true}))
+		if not msg["mine"]:
+			_chat_list.add_child(_button("report", "Denunciar mensaje", _chat_report_message.bind(msg), _c("field"), color, {"font_size":F_SUB,"height":64.0,"icon":32.0,"wrap":true}))
+	_chat_scroll.set_deferred("scroll_vertical", int(_chat_scroll.get_v_scroll_bar().max_value))
+
+
+func _chat_report_message(msg: Dictionary) -> void:
+	var id := online.game_id
+	var column := _popup("Denunciar mensaje", "Solo se guardará el mensaje denunciado como evidencia para revisar la conducta.")
+	var opts := {"font_size":F_SUB,"height":92.0,"icon":42.0,"wrap":true}
+	column.add_child(_button("report", "Confirmar denuncia", func() -> void:
+		if id != online.game_id:
+			return
+		_close_confirm()
+		var ok := await online.chat_report(msg)
+		if id != online.game_id:
+			return
+		var result := _popup("Denuncia enviada" if ok else "No se pudo enviar", "Puedes silenciar o bloquear al rival." if ok else "Puede que ya hayas denunciado este mensaje.")
+		result.add_child(_button("block", "Bloquear", _block_rival, _c("field"), _c("ink"), opts))
+		result.add_child(_button("back", "Cerrar", _close_confirm, _c("field"), _c("ink"), opts))
+	, _c("accent"), _c("accent_ink"), opts))
+	column.add_child(_button("back", "Cancelar", _open_online_chat, _c("field"), _c("ink"), opts))
+
+
+func _chat_tick() -> void:
+	if kids or online == null or not online.chat_allowed():
+		if _chat_game != "":
+			_chat_reset()
+			_chat_game = ""
+		return
+	if _chat_game != online.game_id:
+		_chat_reset()
+	var consent := online.chat_consents()
+	if bool(consent.get(online.rival_uid, false)) and not _chat_invited:
+		_chat_invited = true
+		if not bool(consent.get(online.uid, false)):
+			_board_bubble("ask", "Tu rival quiere usar el chat", "sky", true)
+	if not _chat_is_open():
+		_chat_stop_recording(false)
+		return
+	if not is_instance_valid(_chat_list):
+		if bool(consent.get(online.uid, false)) and not _chat_sending:
+			_open_online_chat()
+		return
+	var ready := online.chat_ready()
+	_chat_send_button.disabled = not ready or _chat_sending or _chat_next[0] >= OnlineChat.MAX_MESSAGES
+	_chat_mic.disabled = _chat_send_button.disabled or OS.has_feature("web")
+	_chat_input.editable = ready and not _chat_sending
+	if not _chat_sending and not is_instance_valid(_chat_recorder) and Time.get_ticks_msec() >= _chat_feedback_until:
+		_chat_status.text = Loc.t("Chat") if ready else Loc.t("Esperando que el rival active el chat")
+	if is_instance_valid(_chat_recorder) and Time.get_ticks_msec() - _chat_record_at >= OnlineChat.VOICE_SECONDS * 1000:
+		_chat_stop_recording(true)
+	if not ready or _chat_busy or _chat_sending or Time.get_ticks_msec() < _chat_poll_at:
+		return
+	_chat_busy = true
+	_chat_poll_at = Time.get_ticks_msec() + OnlineChat.POLL_MS
+	var gen := _chat_generation
+	var changed := false
+	for i in 2:
+		if _chat_next[i] >= OnlineChat.MAX_MESSAGES:
+			continue
+		var who := online.uid if i == 0 else online.rival_uid
+		var result: Dictionary = await online.chat_read(who, _chat_next[i])
+		if gen != _chat_generation:
+			return
+		for row: Dictionary in result.get("rows", []):
+			_chat_next[i] = maxi(_chat_next[i], int(row["slot"]) + 1)
+			_chat_rows.append(row)
+			changed = true
+	_chat_busy = false
+	if changed:
+		_chat_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["t"]) < float(b["t"]))
+		_chat_draw()
+
+
+func _chat_send_text() -> void:
+	if not _chat_is_open() or not is_instance_valid(_chat_input):
+		return
+	var text := OnlineChat.clean_text(_chat_input.text)
+	if text.is_empty():
+		_chat_status.text = Loc.t("No se permiten insultos, enlaces ni datos de contacto.")
+		_chat_feedback_until = Time.get_ticks_msec() + 4000
+		return
+	await _chat_send("text", text)
+
+
+func _chat_send(kind: String, body: String) -> void:
+	if _chat_sending or not online.chat_ready() or _chat_next[0] >= OnlineChat.MAX_MESSAGES:
+		return
+	_chat_sending = true
+	var gen := _chat_generation
+	if _chat_is_open():
+		_chat_status.text = Loc.t("Enviando…")
+	while _chat_busy and gen == _chat_generation:
+		await get_tree().create_timer(0.1).timeout
+	if gen != _chat_generation:
+		return
+	# Leer primero: un PUT cuya respuesta se perdió no se duplica en el siguiente slot.
+	var before: Dictionary = await online.chat_read(online.uid, _chat_next[0])
+	if gen != _chat_generation:
+		return
+	for row: Dictionary in before.get("rows", []):
+		_chat_next[0] = maxi(_chat_next[0], int(row["slot"]) + 1)
+		_chat_rows.append(row)
+	var ok := false
+	if bool(before.get("ok", false)):
+		ok = await online.chat_send(_chat_next[0], kind, body)
+	if gen != _chat_generation:
+		return
+	_chat_sending = false
+	if _chat_is_open() and is_instance_valid(_chat_status):
+		_chat_status.text = Loc.t("Enviado") if ok else Loc.t("No se pudo enviar")
+		_chat_feedback_until = Time.get_ticks_msec() + 4000
+		if ok and kind == "text" and is_instance_valid(_chat_input):
+			_chat_input.clear()
+	_chat_poll_at = 0
+
+
+func _chat_start_recording() -> void:
+	if not _chat_is_open() or not online.chat_ready() or _chat_sending or kids or OS.has_feature("web") or is_instance_valid(_chat_recorder):
+		return
+	if OS.get_name() == "Android" and not OS.get_granted_permissions().has("android.permission.RECORD_AUDIO"):
+		OS.request_permission("android.permission.RECORD_AUDIO")
+		_chat_status.text = Loc.t("Permite el micrófono y vuelve a pulsar.")
+		return
+	var bus := AudioServer.get_bus_index("ChatMic")
+	if bus < 0:
+		AudioServer.add_bus()
+		bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bus, "ChatMic")
+		AudioServer.set_bus_mute(bus, true)
+		_chat_record = AudioEffectRecord.new()
+		_chat_record.format = AudioStreamWAV.FORMAT_16_BITS
+		AudioServer.add_bus_effect(bus, _chat_record)
+	else:
+		_chat_record = AudioServer.get_bus_effect(bus, 0) as AudioEffectRecord
+	_chat_recorder = AudioStreamPlayer.new()
+	_chat_recorder.bus = "ChatMic"
+	_chat_recorder.stream = AudioStreamMicrophone.new()
+	add_child(_chat_recorder)
+	_chat_record.set_recording_active(true)
+	_chat_record_at = Time.get_ticks_msec()
+	_chat_recorder.play()
+	_chat_status.text = Loc.t("Grabando…")
+
+
+func _chat_stop_recording(send: bool) -> void:
+	if not is_instance_valid(_chat_recorder):
+		return
+	_chat_record.set_recording_active(false)
+	var wav := _chat_record.get_recording()
+	_chat_recorder.stop()
+	_chat_recorder.queue_free()
+	_chat_recorder = null
+	if send and _chat_is_open() and not kids:
+		var body := OnlineChat.encode_voice(wav)
+		if body != "":
+			_chat_send("voice", body)
+		elif is_instance_valid(_chat_status):
+			_chat_status.text = Loc.t("No se ha podido grabar.")
+
+
+func _chat_play(encoded: String) -> void:
+	var wav := OnlineChat.decode_voice(encoded)
+	if wav == null or not _chat_is_open() or kids:
+		return
+	if not is_instance_valid(_chat_player):
+		_chat_player = AudioStreamPlayer.new()
+		add_child(_chat_player)
+	_chat_player.stream = wav
+	_chat_player.play()
 
 
 ## «¡Tu tiempo!»: avisa al rival de que le toca. Solo tiene sentido cuando le toca a él; como mucho, uno cada
@@ -10382,7 +10698,11 @@ func _block_rival() -> void:
 	var who := str(online_rival.get("nombre", "Rival"))
 	if online.rival_uid == "":
 		return
-	online_blocked[online.rival_uid] = who
+	# Revoca el chat sin retrasar el bloqueo local.
+	var against := online.rival_uid
+	if online.chat_allowed():
+		online.chat_consent(false)
+	online_blocked[against] = who
 	_sync_alerts()
 	_save_settings()
 	var column := _popup("Bloqueado", Loc.f("No volverás a jugar con %s. Puedes desbloquearlo en «Partida online».", who))
@@ -11068,6 +11388,7 @@ func _process(delta: float) -> void:
 			_sync_camp_tag()
 	if mode == "game" and bool(game.get("online", false)) and not bool(game.get("lichess", false)) and game_state in ["play", "think", "press"]:
 		_online_idle_tick()
+		_chat_tick()
 	if mode != "game" or not game_clocked or not (game_state in ["play", "think", "press"]):
 		return
 	if bool(game.get("lichess", false)):
@@ -14528,6 +14849,11 @@ var _confirm_on_close := Callable()
 
 
 func _close_confirm() -> void:
+	if _chat_is_open():
+		_chat_stop_recording(false)
+		if is_instance_valid(_chat_player):
+			_chat_player.stop()
+		_chat_node = null
 	if confirm_node == _game_elo_popup:
 		_game_elo_popup = null
 		_game_elo_content = null

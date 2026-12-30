@@ -1,0 +1,1 @@
+{"name":"achessway-chat-cleanup","private":true,"type":"module","scripts":{"test":"node --test test-chat.mjs"}}

@@ -24,6 +24,7 @@ boot_splash/use_filter=true
 [audio]
 
 general/text_to_speech=true
+driver/enable_input=true
 
 [display]
 

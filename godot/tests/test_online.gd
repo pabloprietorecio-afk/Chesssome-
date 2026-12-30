@@ -212,6 +212,42 @@ func _init() -> void:
 	_ok(not row.has("no") and Online.blocked_row({}).is_empty(), "nunca la lista entera «no» (daba 401)")
 	for pair: Array in [["1+0", "bullet"], ["2+1", "bullet"], ["3+0", "blitz"], ["5+3", "blitz"], ["8+0", "general"], ["10+5", "general"], ["30+0", "general"], ["0+0", "general"], ["w5+3", ""]]:
 		_ok(Online.rating_pool(pair[0]) == pair[1], "bolsa ELO " + str(pair[0]))
+	var chat := Online.new()
+	chat.phase = "playing"
+	chat.game_id = "fixture"
+	chat.uid = "a"
+	chat.rival_uid = "b"
+	var chat_now := chat._server_now()
+	for chat_doc: Variant in [null, [], {}, {"listo": "invalid"}, {"listo": 0}, {"listo": chat_now - 86401000}, {"listo": chat_now, "fin": {}}]:
+		chat._sse_tree = chat_doc
+		_ok(not chat.chat_allowed() and not chat.chat_ready(), "chat: cerrado sin partida activa y vigente: " + str(chat_doc))
+	chat._sse_tree = {"listo":chat_now, "chatConsent":{"a":true}}
+	_ok(chat.chat_allowed() and not chat.chat_ready(), "chat: espera el consentimiento del rival")
+	chat._sse_tree["chatConsent"]["b"] = true
+	_ok(chat.chat_ready(), "chat: disponible con ambos consentimientos")
+	chat._sse_tree = null
+	_ok(not chat.chat_ready(), "chat: se deshabilita al perder el documento SSE")
+	chat._sse_tree = {"listo":chat_now, "chatConsent":{"a":true,"b":true}}
+	chat.blocked["b"] = "rival"
+	_ok(not chat.chat_allowed(), "chat: el bloqueo impide el acceso")
+	chat.free()
+	_ok(OnlineChat.clean_text("  Hola  ") == "Hola", "chat: texto simple")
+	_ok(OnlineChat.clean_text("¡IDIOTA!") == "" and OnlineChat.clean_text("eres imbécil") == "", "chat: filtro ofensivo")
+	_ok(OnlineChat.clean_text("Computadora") == "Computadora", "chat: sin falsos positivos por subcadena")
+	_ok(OnlineChat.clean_text("https://example.com") == "" and OnlineChat.clean_text("123456789") == "", "chat: enlaces y números personales no permitidos")
+	var voice := AudioStreamWAV.new()
+	voice.mix_rate = 16000
+	voice.format = AudioStreamWAV.FORMAT_16_BITS
+	var pcm := PackedByteArray()
+	pcm.resize(16000 * 2)
+	for j in 16000:
+		pcm.encode_s16(j * 2, int(sin(j / 20.0) * 10000))
+	voice.data = pcm
+	var encoded := OnlineChat.encode_voice(voice)
+	var decoded := OnlineChat.decode_voice(encoded)
+	_ok(decoded != null and decoded.mix_rate == 8000 and decoded.data.size() == 16000, "chat: voz PCM se comprime en formato acotado y reproducible")
+	_ok(OnlineChat.decode_voice("AAAA") == null and OnlineChat.decode_voice("A".repeat(128004)) == null, "chat: audio vacío/grande rechazado")
+	_ok(OnlineChat.read_rows({"m00":{"kind":"text","body":"hola","t":2},"m60":{"kind":"text","body":"fuera","t":2}}, false).size() == 1, "chat: límite de mensajes")
 	await _test_seed_client()
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
