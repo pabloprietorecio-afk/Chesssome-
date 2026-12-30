@@ -348,3 +348,22 @@ test('chat cleanup: dedicated identity can only query and atomically delete expi
     assert.ok((await get(ref(a,'chatMaintenance'))).val() >= now);
   });
 });
+
+
+test('retired cleanup identity cannot regain normal player permissions or perform cleanup', async () => {
+  await env.clearDatabase();
+  const now=Date.now()-10000, day=86400000;
+  await env.withSecurityRulesDisabled(async c => set(ref(c.database()), {
+    chatCleanupPrincipal:'new-cleaner',chatCleanupRetired:{'old-cleaner':true},
+    espera:{sample:{creador:'b'}},partidas:{sample:{creador:'a'}},chatExpiry:{old:now-day}
+  }));
+  const old=db('old-cleaner'), current=db('new-cleaner');
+  for(const path of ['espera','partidas/sample','chatMaintenance']) await assertFails(get(ref(old,path)));
+  await assertFails(set(ref(old,'espera/new/creador'),'old-cleaner'));
+  await assertFails(set(ref(old,'chatMaintenance'),ts()));
+  await assertFails(set(ref(old,'chatCleanupCutoffs'),{rooms:now-day,reports:now-30*day}));
+  await assertFails(remove(ref(old,'chatCleanupRetired/old-cleaner')));
+  await assertSucceeds(set(ref(current,'chatCleanupCutoffs'),{rooms:now-day,reports:now-30*day}));
+  await assertSucceeds(set(ref(current,'chatMaintenance'),ts()));
+  await assertSucceeds(get(ref(db('a'),'espera')));
+});

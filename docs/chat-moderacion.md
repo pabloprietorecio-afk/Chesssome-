@@ -11,3 +11,5 @@
 - Antes de publicar: CI/emulador con identidad limitada, comprobar un latido real nuevo tras desplegar, y verificar en Firebase con datos sintéticos aislados que una sala, índice y denuncia caducados desaparecen mientras los vigentes permanecen. Retirar los datos sintéticos después. No publicar si falla alguna comprobación.
 
 El servidor del profesor IA y el servicio de ELO no intervienen en esta limpieza. Los cambios de presencia y abandono quedan en su PR previa.
+
+Migración: antes de sustituir chatCleanupPrincipal, registrar el UID anterior en chatCleanupRetired/<uid> = true. Así no tiene acceso de jugador ni puede seguir limpiando; no se necesita redesplegar el profesor.
