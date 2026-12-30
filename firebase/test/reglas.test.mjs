@@ -247,3 +247,28 @@ test('ELO: autorización mutua, turno auténtico, rendición propia y evidencia 
   await assertSucceeds(set(ref(db('a'),'partidas/compatible/listo'),ts()));
   await assertSucceeds(remove(ref(db('b'),'partidas/compatible')));
 });
+
+test('chat: mutual consent, participants only, bounded immutable text and voice', async () => {
+  await env.clearDatabase();
+  await game('chat1', '0+0');
+  const msg={kind:'text',body:'Hola',t:ts()};
+  const path='chatPartidas/chat1/a/m00';
+  await assertFails(set(ref(db('a'),path),msg));
+  await assertFails(set(ref(db('c'),'partidas/chat1/chatConsent/c'),true));
+  await assertSucceeds(set(ref(db('a'),'partidas/chat1/chatConsent/a'),true));
+  await assertFails(set(ref(db('a'),path),msg));
+  await assertSucceeds(set(ref(db('b'),'partidas/chat1/chatConsent/b'),true));
+  await assertSucceeds(set(ref(db('a'),path),msg));
+  await assertSucceeds(get(ref(db('b'),'chatPartidas/chat1/a')));
+  await assertFails(get(ref(db('c'),'chatPartidas/chat1/a')));
+  await assertFails(set(ref(db('b'),'chatPartidas/chat1/a/m01'),msg));
+  await assertFails(set(ref(db('a'),path),{...msg,body:'overwrite'}));
+  await assertFails(set(ref(db('a'),'chatPartidas/chat1/a/m60'),msg));
+  await assertFails(set(ref(db('a'),'chatPartidas/chat1/a/m01'),{...msg,body:'x'.repeat(241)}));
+  await assertSucceeds(set(ref(db('b'),'chatPartidas/chat1/b/m00'),{kind:'voice',body:'A'.repeat(6400),t:ts()}));
+  await assertFails(set(ref(db('a'),'chatPartidas/chat1/a/m01'),{kind:'voice',body:'!'.repeat(6400),t:ts()}));
+  await assertFails(set(ref(db('a'),'chatPartidas/chat1/a/m01'),{kind:'voice',body:'A'.repeat(128004),t:ts()}));
+  await assertSucceeds(set(ref(db('b'),'partidas/chat1/chatConsent/b'),false));
+  await assertFails(get(ref(db('a'),'chatPartidas/chat1/b')));
+  await assertFails(set(ref(db('a'),'chatPartidas/chat1/a/m01'),msg));
+});

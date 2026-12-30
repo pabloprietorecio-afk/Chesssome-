@@ -21,6 +21,14 @@ test("Glicko-2 simultaneous updates from the same before-state",()=>{
   const tie=pairedRatings(initial,initial,.5);
   assert.equal(tie[0].r,1500); assert.equal(tie[1].r,1500);
 });
+test("large rating gaps reward upsets, not predictable wins",()=>{
+  const high={r:2000,rd:60,vol:.06,n:100}, low={...high,r:1000};
+  const normal=pairedRatings(high,low,1);
+  assert.equal(Math.round(normal[0].r),2000);
+  assert.equal(Math.round(normal[1].r),1000);
+  const upset=pairedRatings(high,low,0);
+  assert.ok(upset[0].r<1980 && upset[1].r>1020);
+});
 test("verified checkmate, both colors, illegal moves, missing pulses and legacy",()=>{
   assert.equal(verifiedResult(game()).score,0);
   const swapped=game(); swapped.unidoEn--; assert.deepEqual(verifiedResult(swapped).uids,["b","a"]);

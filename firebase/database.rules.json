@@ -141,6 +141,12 @@
             }
           }
         },
+        "chatConsent": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('partidas').child($id).child('listo').exists() && !root.child('partidas').child($id).child('fin').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
+            ".validate": "newData.isBoolean()"
+          }
+        },
         "gestos": {
           "$g": {
             ".write": "auth != null && !data.exists() && root.child('partidas').child($id).child('unidoEn').exists() && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid)",
@@ -212,6 +218,29 @@
         },
         "$otro": {
           ".validate": false
+        }
+      }
+    },
+    "chatPartidas": {
+      "$id": {
+        "$uid": {
+          ".read": "auth != null && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && ($uid === root.child('partidas').child($id).child('creador').val() || $uid === root.child('partidas').child($id).child('rival').val()) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true",
+          "$slot": {
+            ".write": "auth != null && auth.uid === $uid && (root.child('partidas').child($id).child('creador').val() === auth.uid || root.child('partidas').child($id).child('rival').val() === auth.uid) && root.child('partidas').child($id).child('listo').isNumber() && now <= root.child('partidas').child($id).child('listo').val() + 86400000 && !root.child('partidas').child($id).child('fin').exists() && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('creador').val()).val() === true && root.child('partidas').child($id).child('chatConsent').child(root.child('partidas').child($id).child('rival').val()).val() === true && !data.exists() && newData.exists() && $slot.matches(/^m[0-5][0-9]$/) && !root.child('vetados').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren(['kind','body','t']) && ((newData.child('kind').val() === 'text' && newData.child('body').isString() && newData.child('body').val().length > 0 && newData.child('body').val().length <= 240) || (newData.child('kind').val() === 'voice' && newData.child('body').isString() && newData.child('body').val().length >= 4000 && newData.child('body').val().length <= 128000 && newData.child('body').val().matches(/^[A-Za-z0-9+\\/=]+$/)))",
+            "kind": {
+              ".validate": "newData.val() === 'text' || newData.val() === 'voice'"
+            },
+            "body": {
+              ".validate": "newData.isString()"
+            },
+            "t": {
+              ".validate": "newData.val() === now"
+            },
+            "$otro": {
+              ".validate": false
+            }
+          }
         }
       }
     },

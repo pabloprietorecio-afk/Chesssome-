@@ -32,6 +32,65 @@ class SeedProbe extends Online:
 		return {"r": 1500, "n": 0, "provisional": true, "seedable": true}
 
 
+class ClaimProbe extends Online:
+	var writes := 0
+	var reads := 0
+	var rating_calls := 0
+	var failure := ""
+	var doc := {"creador":"a", "rival":"b", "unidoEn":1000000, "listo":1000000, "jugadas":["e2e4"], "pulsos":[1001000], "gestos":{"p":{"de":"a","g":"pregunta","t":1030000}}}
+
+	func request(method: HTTPClient.Method, _path: String, body: Variant = null, _query: String = "") -> Dictionary:
+		if method == HTTPClient.METHOD_GET:
+			reads += 1
+			if failure == "read" and reads == 1:
+				return {"status": 0}
+			return {"status": 200, "json": doc.duplicate(true), "now":1053000}
+		writes += 1
+		if failure == "write" and writes == 1:
+			return {"status": 0}
+		var record: Dictionary = body.duplicate()
+		record["t"] = 1053000
+		if ranked:
+			doc["claims"] = {"a":record}
+		else:
+			doc["fin"] = record
+		return {"status": 0 if failure == "lost_ack" else 200}
+
+	func _rating_request(_body: Dictionary) -> Dictionary:
+		rating_calls += 1
+		if rating_calls == 1:
+			return {}
+		return {"state":"rated","reason":"abandon:1","score":1,"pool":"general"}
+
+	func _rating_save() -> void:
+		pass
+
+
+func _test_claim_retries() -> void:
+	for failure in ["read", "write", "lost_ack", "rated", "alive"]:
+		var o := ClaimProbe.new()
+		o.uid = "a"
+		o.rival_uid = "b"
+		o.game_id = "fixture"
+		o.my_color = 0
+		o.phase = "playing"
+		o.ranked = failure == "rated"
+		o.failure = failure
+		if failure == "alive":
+			o.doc["sigo"] = {"b":1040000}
+		var ended: Array = []
+		o.ended.connect(func(reason: String, winner: int) -> void: ended.append([reason,winner]))
+		var result := await o.claim_abandon(1,"p")
+		if failure == "alive":
+			_ok(result == "invalid" and o.writes == 0 and ended.is_empty(), "reconexión impide reclamar")
+		else:
+			_ok(result in ["confirmed","ended"] and ended == [["ausencia",0]], "un toque finaliza con " + failure)
+			_ok(o.writes == (2 if failure == "write" else 1), "no duplica la escritura con " + failure)
+		if failure == "rated":
+			_ok(o.rating_calls == 2, "reintenta la liquidación ELO sin segundo toque")
+		o.free()
+
+
 func _test_seed_client() -> void:
 	var probe := SeedProbe.new()
 	probe.uid = "local"
@@ -228,7 +287,23 @@ func _init() -> void:
 	_ok(not row.has("no") and Online.blocked_row({}).is_empty(), "nunca la lista entera «no» (daba 401)")
 	for pair: Array in [["1+0", "bullet"], ["2+1", "bullet"], ["3+0", "blitz"], ["5+3", "blitz"], ["8+0", "general"], ["10+5", "general"], ["30+0", "general"], ["0+0", "general"], ["w5+3", ""]]:
 		_ok(Online.rating_pool(pair[0]) == pair[1], "bolsa ELO " + str(pair[0]))
+	_ok(OnlineChat.clean_text("  Hola  ") == "Hola", "chat: texto simple")
+	_ok(OnlineChat.clean_text("https://example.com") == "" and OnlineChat.clean_text("123456789") == "", "chat: enlaces y números personales no permitidos")
+	var voice := AudioStreamWAV.new()
+	voice.mix_rate = 16000
+	voice.format = AudioStreamWAV.FORMAT_16_BITS
+	var pcm := PackedByteArray()
+	pcm.resize(16000 * 2)
+	for j in 16000:
+		pcm.encode_s16(j * 2, int(sin(j / 20.0) * 10000))
+	voice.data = pcm
+	var encoded := OnlineChat.encode_voice(voice)
+	var decoded := OnlineChat.decode_voice(encoded)
+	_ok(decoded != null and decoded.mix_rate == 8000 and decoded.data.size() == 16000, "chat: voz PCM se comprime en formato acotado y reproducible")
+	_ok(OnlineChat.decode_voice("AAAA") == null and OnlineChat.decode_voice("A".repeat(128004)) == null, "chat: audio vacío/grande rechazado")
+	_ok(OnlineChat.read_rows({"m00":{"kind":"text","body":"hola","t":2},"m60":{"kind":"text","body":"fuera","t":2}}, false).size() == 1, "chat: límite de mensajes")
 	await _test_seed_client()
+	await _test_claim_retries()
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:
 		print("TODO OK")

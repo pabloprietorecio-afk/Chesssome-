@@ -467,6 +467,38 @@ func _test_live_game_elo(demo: Control) -> void:
 	Loc.apply(old_lang)
 
 
+func _test_chat_ui(demo: Control) -> void:
+	var original: Online = demo.online
+	var mock := LobbyDouble.new()
+	demo.online = mock
+	mock.phase = "playing"
+	mock.game_id = "chat_fixture"
+	mock.uid = "a"
+	mock.rival_uid = "b"
+	mock._sse_tree = {"chatConsent":{"a":true,"b":true}}
+	var previous: bool = demo.kids
+	demo.kids = false
+	demo._open_online_chat()
+	_ok(demo._chat_is_open() and is_instance_valid(demo._chat_input) and is_instance_valid(demo._chat_mic), "adulto: chat separado con texto y micrófono")
+	demo._chat_rows = [{"kind":"text","mine":false,"body":"Hola","slot":0,"t":1}]
+	demo._chat_draw()
+	_ok(demo._chat_list.get_child_count() == 1 and (demo._chat_list.get_child(0) as Label).text.ends_with("Hola"), "chat: el mensaje se muestra sin interpretar")
+	var row: HBoxContainer = demo._rival_tools()
+	_ok(row.get_child_count() == 5, "adulto: gestos y chat son botones separados")
+	row.free()
+	demo._close_confirm()
+	demo.kids = true
+	demo._open_online_chat()
+	_ok(not demo._chat_is_open(), "Kids: no abre chat libre")
+	row = demo._rival_tools()
+	_ok(row.get_child_count() == 4, "Kids conserva gestos y Tu tiempo")
+	row.free()
+	demo.kids = previous
+	demo._chat_reset()
+	demo.online = original
+	mock.free()
+
+
 func _initialize() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
@@ -506,6 +538,7 @@ func _initialize() -> void:
 	await _test_parked_ui(demo)
 	await _test_compact_lobby(demo)
 	await _test_live_game_elo(demo)
+	_test_chat_ui(demo)
 	demo._open_online_home()
 	await _frames(3)
 	_ok(demo.progress_kind == "online", "la pantalla «Partida online» se abre")

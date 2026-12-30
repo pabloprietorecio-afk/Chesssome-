@@ -34,6 +34,14 @@ class PresenceDouble extends Online:
 		gestures.append(kind)
 		return true
 
+	var claims := 0
+	signal claim_ready
+
+	func claim_abandon(_loser: int, _probe: String = "") -> String:
+		claims += 1
+		await claim_ready
+		return "pending"
+
 
 func _fake(fen: String, _ms: int) -> String:
 	calls += 1
@@ -198,6 +206,15 @@ func _initialize() -> void:
 	demo._recheck_tick()
 	_ok(not demo._recheck_button.disabled and (demo._recheck_button.get_meta("label_node") as Label).text == Loc.t("Volver a comprobar"), "a los 20 s se puede volver a comprobar")
 	demo._close_thinking()
+	demo._reset_presence()
+	demo._ping_id = "probe"
+	demo._claim_ping_win()
+	_ok(presence_double.claims == 1 and demo._abandon_claim_busy and demo.confirm_node != null, "primer toque muestra confirmación y envía")
+	demo._claim_ping_win()
+	_ok(presence_double.claims == 1, "doble toque no duplica el envío")
+	presence_double.claim_ready.emit()
+	_ok(not demo._abandon_claim_busy and demo.confirm_node != null, "reclamación pendiente conserva feedback")
+	demo._close_confirm()
 	demo._reset_presence()
 	demo.online = original
 	presence_double.free()
