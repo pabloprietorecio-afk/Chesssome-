@@ -164,6 +164,32 @@ func _init() -> void:
 	exported.status = "started"
 	_ok(Lichess.parse_result_rating(exported, "g1", 0).is_empty(), "no leer variación antes del fin")
 
+	# El mismo estado outoftime puede ser victoria, derrota o tablas. El export
+	# oficial es quien los distingue; un winner ausente en el stream no basta.
+	_ok(Lichess.stream_result_outcome("outoftime", -1).is_empty(), "reloj sin ganador en stream: no presumir tablas")
+	_ok(Lichess.parse_result_outcome({"id": "otra", "status": "outoftime", "winner": "black"}, "g1").is_empty(), "resultado de otra partida rechazado")
+	_ok(Lichess.parse_result_outcome({"id": "g1", "status": "resign"}, "g1").is_empty(), "rendición sin ganador no significa tablas")
+	_ok(Lichess.parse_result_outcome({"id": "g1", "status": "outoftime", "winner": "?"}, "g1").is_empty(), "ganador inválido no significa tablas")
+	for scenario in [
+		{"label": "victoria por tiempo rival", "status": "outoftime", "winner": "black", "mine": 8, "rival": -7, "expected": 1},
+		{"label": "victoria por abandono rival", "status": "resign", "winner": "black", "mine": 9, "rival": -8, "expected": 1},
+		{"label": "derrota por tiempo propio", "status": "outoftime", "winner": "white", "mine": -8, "rival": 7, "expected": 0},
+		{"label": "tablas por tiempo sin mate posible", "status": "outoftime", "mine": 1, "rival": 0, "expected": -1},
+	]:
+		await _check_official_outcome(scenario)
+	await _check_official_outcome({"label": "reloj con stream contradictorio", "status": "timeout", "winner": "black", "stream_winner": "white", "mine": 8, "rival": -7, "expected": 1})
+	await _check_official_outcome({"label": "amistosa con abandono", "status": "resign", "winner": "black", "mine": 0, "rival": 0, "expected": 1, "rated": false})
+	var missing := ProfileMock.new()
+	missing.game_id = "missing"
+	missing.my_color = 1
+	missing.phase = "playing"
+	missing.response = {"code": 429, "body": ""}
+	var missing_events := []
+	missing.ended.connect(func(reason: String, winner: int) -> void: missing_events.append([reason, winner]))
+	missing._on_game({"type": "gameState", "status": "outoftime", "wtime": 0, "btime": 3000})
+	_ok(missing_events == [["pending", -2], ["unavailable", -2]] and missing.result_rating.is_empty(), "error API: ni tablas ni ELO inventados")
+	missing.free()
+
 	# Relojes: tras e4 le toca a negras y su reloj baja; terminado, no baja ninguno.
 	_ok(Lichess.clock_left([598000.0, 600000.0], 1, 1000, 11000, false) == [598000.0, 590000.0],
 		"reloj de negras corriendo")
@@ -193,7 +219,7 @@ func _init() -> void:
 	client.phase = "playing"
 	client.my_color = 1
 	client.rated = true
-	client.response = {"code": 200, "body": JSON.stringify({"id": "g1", "status": "resign", "rated": true,
+	client.response = {"code": 200, "body": JSON.stringify({"id": "g1", "status": "resign", "rated": true, "winner": "black",
 		"players": {"white": {"rating": 1326, "ratingDiff": -8}, "black": {"rating": 1336, "ratingDiff": 9}}})}
 	var notifications := []
 	client.result_rating_changed.connect(func(id: String) -> void: notifications.append(id))
@@ -218,6 +244,32 @@ func _init() -> void:
 	if fallos == 0:
 		print("TODO OK")
 	quit(1 if fallos > 0 else 0)
+
+
+func _check_official_outcome(scenario: Dictionary) -> void:
+	var probe := ProfileMock.new()
+	probe.game_id = "g1"
+	probe.my_color = 1
+	probe.phase = "playing"
+	probe.rated = bool(scenario.get("rated", true))
+	var exported_game := {"id": "g1", "status": scenario.status, "rated": probe.rated,
+		"players": {"white": {"rating": 1353, "ratingDiff": scenario.rival}, "black": {"rating": 1348, "ratingDiff": scenario.mine}}}
+	if scenario.has("winner"):
+		exported_game["winner"] = scenario.winner
+	probe.response = {"code": 200, "body": JSON.stringify(exported_game)}
+	var events := []
+	probe.ended.connect(func(reason: String, winner: int) -> void: events.append([reason, winner]))
+	var stream := {"type": "gameState", "status": scenario.status, "wtime": 0, "btime": 3000}
+	if scenario.has("stream_winner"):
+		stream["winner"] = scenario.stream_winner
+	probe._on_game(stream)
+	_ok(events == [["pending", -2], [scenario.status, scenario.expected]], scenario.label + ": resultado oficial sin tablas prematuras")
+	if probe.rated:
+		_ok(probe.result_rating_state == "rated" and probe.result_rating.get("mine", {}).get("delta") == scenario.mine and probe.result_rating.get("rival", {}).get("delta") == scenario.rival, scenario.label + ": variaciones oficiales exactas")
+	else:
+		_ok(probe.result_rating_state == "unrated" and probe.result_rating.is_empty(), scenario.label + ": sin ELO")
+	_ok(probe.calls == 1 and probe.last_url.contains("/game/export/g1?"), scenario.label + ": una consulta exacta")
+	probe.free()
 
 
 func _ok(cond: bool, what: String) -> void:

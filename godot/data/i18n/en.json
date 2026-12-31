@@ -1,4 +1,6 @@
 {
+  "Resultado pendiente de confirmación": "Result awaiting confirmation",
+  "Resultado sin confirmar": "Result not confirmed",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "Optional text and voice chat. Enable it to communicate with your opponent. Insults, harassment and personal data are prohibited. Messages are deleted after 24 hours from the start of the game; reported evidence is kept for 30 days. By enabling chat you accept these rules.",
   "No se permiten insultos, enlaces ni datos de contacto.": "Insults, links and contact details are not allowed.",
   "Denunciar mensaje": "Report message",

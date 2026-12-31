@@ -1,4 +1,6 @@
 {
+  "Resultado pendiente de confirmación": "結果の確認待ち",
+  "Resultado sin confirmar": "結果未確認",
   "Chat opcional de texto y voz. Actívalo si quieres hablar con tu rival. No se permiten insultos, acoso ni datos personales. Los mensajes se borran en 24 horas desde el inicio de la partida; las denuncias conservan la evidencia durante 30 días. Al activar el chat aceptas estas normas.": "任意のテキスト・音声チャットです。対戦相手と話すには有効にしてください。侮辱、嫌がらせ、個人情報の共有は禁止です。メッセージは対局開始から24時間後に削除され、通報の証拠は30日間保存されます。チャットを有効にすると、このルールに同意したことになります。",
   "No se permiten insultos, enlaces ni datos de contacto.": "侮辱、リンク、連絡先は禁止です。",
   "Denunciar mensaje": "メッセージを通報",
