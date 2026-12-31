@@ -384,6 +384,27 @@ func _test_live_game_elo(demo: Control) -> void:
 	_ok(_has_text(result_card.get_node("LichessMine"), "1336") and _has_text(result_card.get_node("LichessMine"), "1345") and _has_text(result_card.get_node("LichessMine"), "+9"), "resultado: mi ELO anterior, nuevo y ganancia")
 	_ok(_has_text(result_card.get_node("LichessRival"), "1326") and _has_text(result_card.get_node("LichessRival"), "1318") and _has_text(result_card.get_node("LichessRival"), "-8"), "resultado: rival anterior, nuevo y pérdida real")
 	result_card.free()
+	# Un final sin ganador no se guarda ni se presenta como tablas.
+	demo.lichess.result_rating_state = "pending"
+	demo.lichess.result_rating = {}
+	demo._lichess_ended("pending", -2)
+	await _frames(3)
+	_ok(demo.game_state == "over" and _has_text(demo.card_body, "Resultado pendiente de confirmación"), "resultado: el tablero se detiene sin anunciar tablas")
+	_ok(not is_instance_valid(demo._game_elo_popup) and not demo._can_show_game_elo(), "resultado: sin popup de tablas ni ELO prematuros")
+	demo._lichess_ended("unavailable", -2)
+	_ok(_has_text(demo.card_body, "Resultado sin confirmar"), "resultado: un fallo de consulta no se transforma en tablas")
+	# Se comprueban los textos de los cuatro resultados oficiales en la UI.
+	demo.game_color = 1
+	for scenario in [
+		["outoftime", 1, 1, "Al rival se le ha acabado el tiempo: ¡has ganado!"],
+		["resign", 1, 1, "Tu rival se ha rendido: ¡has ganado!"],
+		["outoftime", 0, -1, "Se te ha acabado el tiempo."],
+		["outoftime", -1, 0, "Se acabó el tiempo, pero no queda material para dar mate: tablas."],
+	]:
+		demo._lichess_ended(scenario[0], scenario[1])
+		_ok(demo.game_won == scenario[2] and demo.game_result == scenario[3], "resultado: " + scenario[3])
+	demo._close_game_elo_popup()
+	demo._game_elo_seen_serial = -1
 	# La ventana se abre una vez, se actualiza sin parpadear y puede volver a abrirse.
 	demo.game_state = "over"
 	demo.game_won = 1

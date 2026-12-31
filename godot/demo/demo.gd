@@ -9059,13 +9059,18 @@ func _lichess_ended(reason: String, winner: int) -> void:
 	game_state = "over"
 	view.interactive = false
 	game_won = 0 if winner < 0 else (1 if winner == game_color else -1)
+	game["lichess_result_unconfirmed"] = reason in ["pending", "unavailable", "aborted", "noStart"]
 	match reason:
+		"pending":
+			game_result = "Resultado pendiente de confirmación"
+		"unavailable":
+			game_result = "Resultado sin confirmar"
 		"mate":
 			game_result = "¡Jaque mate! Has ganado." if game_won > 0 else "Jaque mate: gana el rival."
 		"resign":
 			game_result = "Tu rival se ha rendido: ¡has ganado!" if game_won > 0 else "Te has rendido."
 		"timeout", "outoftime":
-			game_result = "Al rival se le ha acabado el tiempo: ¡has ganado!" if game_won > 0 else "Se te ha acabado el tiempo."
+			game_result = "Se acabó el tiempo, pero no queda material para dar mate: tablas." if winner == -1 else ("Al rival se le ha acabado el tiempo: ¡has ganado!" if game_won > 0 else "Se te ha acabado el tiempo.")
 		"stalemate":
 			game_result = "Ahogado: el rey no está en jaque y no puede mover. Tablas."
 		"draw":
@@ -9573,6 +9578,8 @@ func _log() -> Dictionary:
 
 ## Anota la partida terminada (una vez): online y contra el ordenador; no las del curso, las variantes ni Kids.
 func _record_game() -> void:
+	if bool(game.get("lichess_result_unconfirmed", false)):
+		return
 	if game_recorded or kids or game_moves.is_empty() or str(game.get("unit", "")) != "" or str(game.get("variant", "")) != "" or bool(game.get("saved", false)):
 		return
 	game_recorded = true
@@ -14974,7 +14981,7 @@ func _official_elo_result() -> bool:
 
 
 func _can_show_game_elo() -> bool:
-	return mode == "game" and game_state == "over" and _shows_game_score() and _official_elo_result() and progress_kind == "" and sheet_kind == ""
+	return mode == "game" and game_state == "over" and _shows_game_score() and _official_elo_result() and not bool(game.get("lichess_result_unconfirmed", false)) and progress_kind == "" and sheet_kind == ""
 
 
 func _close_game_elo_popup() -> void:
@@ -15243,7 +15250,7 @@ func _build_game_card() -> void:
 		"think":
 			head = "Piensa el rival…"
 		"over":
-			head = "¡Has ganado!" if game_won > 0 else ("Tablas" if game_won == 0 else ("Ha ganado el rival" if kids else "Has perdido"))
+			head = game_result if bool(game.get("lichess_result_unconfirmed", false)) else ("¡Has ganado!" if game_won > 0 else ("Tablas" if game_won == 0 else ("Ha ganado el rival" if kids else "Has perdido")))
 			tone = _c("good") if game_won > 0 else (_c("ink") if game_won == 0 else _c("bad"))
 	title = _para(head, F_TITLE, tone, font_display)
 	if game_clocked and game_state != "over":
@@ -15290,7 +15297,7 @@ func _build_game_card() -> void:
 		card_body.add_child(top)
 	else:
 		card_body.add_child(title)
-	if game_state == "over" and _shows_game_score():
+	if game_state == "over" and _shows_game_score() and not bool(game.get("lichess_result_unconfirmed", false)):
 		_record_game()
 		if _official_elo_result():
 			var source_tint := _tint("sky" if bool(game.get("lichess", false)) else "lilac")

@@ -74,6 +74,7 @@ var game_id := ""
 ## Recibo oficial de esta partida, nunca calculado con el perfil ni con el ELO propio.
 var result_rating := {}
 var result_rating_state := "pending"
+var _stream_outcome := {}
 var my_color := -1
 var rated := true
 var clock := [10, 0]
@@ -352,6 +353,37 @@ static func parse_state(ev: Dictionary, me: String) -> Dictionary:
 			out["clock"] = [int(round(float(clk.get("initial", 600000)) / 60000.0)),
 				int(round(float(clk.get("increment", 0)) / 1000.0))]
 	return out
+
+
+## Resultado del servidor: sin ganador en el stream no significa necesariamente tablas.
+## En el export final, outoftime sin winner sí representa tablas (mate imposible).
+static func parse_result_outcome(data: Variant, id: String) -> Dictionary:
+	if not data is Dictionary or id.is_empty() or str(data.get("id", "")) != id:
+		return {}
+	var status := str(data.get("status", ""))
+	if not is_over(status):
+		return {}
+	var winner: Variant = data.get("winner")
+	if status in ["aborted", "noStart"]:
+		return {"reason": status, "winner": -1} if winner == null else {}
+	if status in ["draw", "stalemate"]:
+		return {"reason": status, "winner": -1} if winner == null else {}
+	if winner == "white" or winner == "black":
+		return {"reason": status, "winner": 0 if winner == "white" else 1}
+	if winner == null and status in ["timeout", "outoftime"]:
+		return {"reason": status, "winner": -1}
+	return {}
+
+
+## El stream es una segunda fuente oficial solo si el resultado es inequívoco.
+static func stream_result_outcome(status: String, winner: int) -> Dictionary:
+	if not is_over(status):
+		return {}
+	if status in ["aborted", "noStart", "draw", "stalemate"]:
+		return {"reason": status, "winner": -1} if winner == -1 else {}
+	if winner in [0, 1]:
+		return {"reason": status, "winner": winner}
+	return {}
 
 
 ## El export JSON de una partida terminada contiene el rating ANTERIOR y ratingDiff
@@ -640,6 +672,7 @@ func seek(minutes: int, increment: int, rated_game: bool) -> void:
 	game_id = ""
 	result_rating = {}
 	result_rating_state = "pending"
+	_stream_outcome = {}
 	_started_sent = false
 	_ended_sent = false
 	_applied = 0
@@ -719,6 +752,7 @@ func leave() -> void:
 	game_id = ""
 	result_rating = {}
 	result_rating_state = "pending"
+	_stream_outcome = {}
 
 
 func clock_now() -> Dictionary:
@@ -796,19 +830,23 @@ func _on_game(ev: Dictionary) -> void:
 		var finished_id := game_id
 		var finished_gen := _gen
 		result_rating_state = "pending" if rated and _status not in ["aborted", "noStart"] else "unrated"
-		ended.emit(_status, int(st["winner"]))
-		if result_rating_state == "pending" and finished_gen == _gen and finished_id == game_id:
+		_stream_outcome = stream_result_outcome(_status, int(st["winner"]))
+		if _status in ["aborted", "noStart"]:
+			ended.emit(_status, -1)
+			return
+		# Detener el tablero sin guardar ni anunciar un resultado aún no contrastado.
+		ended.emit("pending", -2)
+		if finished_gen == _gen and finished_id == game_id:
 			_fetch_result_rating(finished_id, finished_gen)
-		elif finished_gen == _gen and finished_id == game_id:
-			result_rating_changed.emit(finished_id)
 
 
-## Se consulta la partida exacta, no el perfil (que puede haber cambiado por otra partida).
-## El cálculo puede tardar unos segundos después del gameState final; reintentos limitados.
+## Se consulta la partida exacta, también en amistosas. Resultado y rating se
+## contrastan con el export final; los del perfil y el reloj local no son recibos.
 func _fetch_result_rating(id: String, gen: int) -> void:
 	if id.is_empty() or gen != _gen or id != game_id or phase != "ended":
 		return
 	var color := my_color
+	var outcome := {}
 	for attempt in 3:
 		if attempt > 0:
 			await get_tree().create_timer(2.0 * attempt).timeout
@@ -820,22 +858,35 @@ func _fetch_result_rating(id: String, gen: int) -> void:
 		var code := int(reply["code"])
 		if code == 200:
 			var data: Variant = JSON.parse_string(str(reply["body"]))
-			var receipt := parse_result_rating(data, id, color)
-			# Si solo ha llegado un jugador, conservarlo mientras se espera al otro.
-			result_rating.merge(receipt, true)
-			if result_rating.has("mine") and result_rating.has("rival"):
-				result_rating_state = "rated"
-				_clear_profile_cache()
-				result_rating_changed.emit(id)
-				return
+			var confirmed := parse_result_outcome(data, id)
+			if not confirmed.is_empty():
+				if confirmed != outcome:
+					result_rating = {}
+				outcome = confirmed
+				if data.get("rated") == false or outcome.reason in ["aborted", "noStart"]:
+					result_rating_state = "unrated"
+					break
+				var receipt := parse_result_rating(data, id, color)
+				result_rating.merge(receipt, true)
+				if result_rating.has("mine") and result_rating.has("rival"):
+					result_rating_state = "rated"
+					break
 		if code == 429:
 			_profile_retry_at = Time.get_ticks_msec() + 60000
 		if code == 429 or code in [401, 403]:
 			# No insistir si el servicio pide limitar las consultas.
 			break
-	result_rating_state = "unavailable"
+	if result_rating_state == "pending":
+		result_rating_state = "unavailable"
 	_clear_profile_cache()
-	result_rating_changed.emit(id)
+	if outcome.is_empty():
+		outcome = _stream_outcome
+	if outcome.is_empty():
+		ended.emit("unavailable", -2)
+	else:
+		ended.emit(str(outcome.reason), int(outcome.winner))
+	if gen == _gen and id == game_id:
+		result_rating_changed.emit(id)
 
 
 # ---------------------------------------------------------------- red: peticiones y streams
