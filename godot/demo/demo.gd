@@ -1417,6 +1417,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_chat_stop_recording(false)
 		_wait_ad_foreground = false
+		_clear_menu_banner()
 		ads.update_waiting_banner(-1, Vector2i.ZERO)
 		_aviso_refresh()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
@@ -6480,6 +6481,62 @@ func _set_home_style(i: int) -> void:
 
 
 var _ads_waiting := false
+var _menu_ad_layout: Control
+var _menu_ad_base_top := 0.0
+var _menu_ad_id := 1000000000
+var _menu_ad_active := false
+var _menu_ad_shown := false
+
+
+## Reserva solo tras carga. El fondo del menú queda intacto; nunca se superpone al tablero.
+func _register_menu_banner(layout: Control) -> void:
+	_menu_ad_layout = layout
+	_menu_ad_base_top = layout.offset_top
+	_menu_ad_id += 1
+	_menu_ad_active = false
+	_menu_ad_shown = false
+
+
+func _clear_menu_banner() -> void:
+	if _menu_ad_active:
+		ads.update_waiting_banner(-1, Vector2i.ZERO)
+		_menu_ad_id += 1
+	_menu_ad_active = false
+	_menu_ad_shown = false
+	if is_instance_valid(_menu_ad_layout):
+		_menu_ad_layout.offset_top = _menu_ad_base_top
+
+
+func _sync_menu_banner() -> void:
+	if not is_instance_valid(_menu_ad_layout):
+		return
+	if not Ads.menu_banner_allowed(progress_kind, _automatic_ad_blocked()) \
+			or not is_instance_valid(progress) or not progress.visible \
+			or not ads.waiting_banner_supported():
+		_clear_menu_banner()
+		return
+	var canvas := get_viewport_rect().size
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if canvas.y <= 0.0 or win.y <= 0 or safe.size.x <= 0 or canvas.y < canvas.x * 1.55:
+		_clear_menu_banner()
+		return
+	var px_scale := float(win.y) / canvas.y
+	var budget := Vector2i(safe.size.x - roundi(32.0 * px_scale), floori(win.y * 0.12))
+	_menu_ad_active = true
+	var height_px := ads.update_menu_banner(_menu_ad_id, budget)
+	_menu_ad_layout.offset_top = _menu_ad_base_top + ceili(float(height_px) / px_scale) + 32 if height_px > 0 else _menu_ad_base_top
+	if height_px > 0 and not _menu_ad_shown:
+		_menu_ad_shown = true
+		_show_menu_banner_after_layout(_menu_ad_id)
+
+
+func _show_menu_banner_after_layout(id: int) -> void:
+	await get_tree().process_frame
+	if id == _menu_ad_id and _menu_ad_active and is_instance_valid(_menu_ad_layout) \
+			and _menu_ad_layout.offset_top > _menu_ad_base_top \
+			and Ads.menu_banner_allowed(progress_kind, _automatic_ad_blocked()):
+		ads.show_waiting_banner(id)
 
 
 ## Tras el arranque, una búsqueda activa también puede inicializar UMP. Entrar rápido en Online
@@ -11407,6 +11464,7 @@ func _process(delta: float) -> void:
 	_alert_tick()
 	if _wait_ad_foreground:
 		ads.tick(delta, kids)
+	_sync_menu_banner()
 	_sync_waiting_banner()
 	_sync_online_offer()
 	_sync_keep_screen(delta)
@@ -17610,6 +17668,8 @@ func _page(kind: String) -> Dictionary:
 	var pad := _pad(32, int(maxf(inset.x, 30.0)) + 16, 32, int(inset.y) + 40) if kind == "online" and not online_busy and not kids else _pad(48, int(maxf(inset.x, 60.0)) + 20, 48, int(inset.y) + 40)
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	progress.add_child(pad)
+	if Ads.menu_banner_allowed(kind, false):
+		_register_menu_banner(pad)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	pad.add_child(column)
@@ -17632,6 +17692,8 @@ func _page(kind: String) -> Dictionary:
 
 
 func _close_progress(keep_wait_ad := false) -> void:
+	_clear_menu_banner()
+	_menu_ad_layout = null
 	if not keep_wait_ad and is_instance_valid(_wait_ad_pad):
 		ads.update_waiting_banner(-1, Vector2i.ZERO)
 	_wait_ad_pad = null

@@ -57,6 +57,14 @@ func _premium_ads() -> void:
 	_ok(not Premium.no_auto_ads() and a.maybe_show(false) and spy.shows == 2, "al caducar o reembolsar vuelve la publicidad normal")
 
 
+func _menu_banners() -> void:
+	for screen in ["home", "game_setup", "result"]:
+		_ok(Ads.menu_banner_allowed(screen, false), "banner en " + screen)
+		_ok(not Ads.menu_banner_allowed(screen, true), "banner bloqueado en " + screen)
+	for screen in ["", "online", "course", "review", "cine"]:
+		_ok(not Ads.menu_banner_allowed(screen, false), "sin banner en " + screen)
+
+
 func _natural_breaks() -> void:
 	var a := Ads.new()
 	var spy := SpyBridge.new()
@@ -99,6 +107,7 @@ func _quick_search_boot() -> void:
 func _init() -> void:
 	_premium_ads()
 	_natural_breaks()
+	_menu_banners()
 	_ok(not Ads.is_due(239.0, -1.0, 0, C, false, true), "antes de los 4 minutos de uso no hay anuncio")
 	_ok(Ads.is_due(240.0, -1.0, 0, C, false, true), "a los 4 minutos toca el primero")
 	_ok(not Ads.is_due(2000.0, -1.0, 0, C, true, true), "bloqueado (Kids, online…): nunca")

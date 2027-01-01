@@ -28,10 +28,14 @@ var _waiting_is_rectangle := false
 
 
 func waiting_banner_supported() -> bool:
-	return _waiting_unit != "" and Engine.has_singleton("PoingGodotAdMobAdView") and _can_request and not _privacy_open
+	return _waiting_unit != "" and Engine.has_singleton("PoingGodotAdMobAdView") and _can_request and not _privacy_open and not _reward_showing and not _interstitial_showing
 
 
-func update_waiting_banner(search_id: int, budget_px: Vector2i, tall: bool) -> int:
+func update_menu_banner(placement_id: int, budget_px: Vector2i) -> int:
+	return update_waiting_banner(placement_id, budget_px, false, true)
+
+
+func update_waiting_banner(search_id: int, budget_px: Vector2i, tall: bool, compact := false) -> int:
 	if search_id < 0 or budget_px.x <= 0 or budget_px.y <= 0 or not waiting_banner_supported() or _reward_showing or _interstitial_showing:
 		_clear_waiting_banner()
 		return 0
@@ -44,7 +48,7 @@ func update_waiting_banner(search_id: int, budget_px: Vector2i, tall: bool) -> i
 	if _waiting_attempted == search_id:
 		return 0
 	_waiting_attempted = search_id
-	var sizes: Array[AdSize] = [AdSize.MEDIUM_RECTANGLE, AdSize.LARGE_BANNER] if tall else [AdSize.LARGE_BANNER]
+	var sizes: Array[AdSize] = [AdSize.BANNER] if compact else ([AdSize.MEDIUM_RECTANGLE, AdSize.LARGE_BANNER] if tall else [AdSize.LARGE_BANNER])
 	for size_choice: AdSize in sizes:
 		var view := AdView.new(_waiting_unit, size_choice, AdPosition.TOP)
 		view.hide()
@@ -252,6 +256,7 @@ func is_ready() -> bool:
 func show() -> bool:
 	if not is_ready():
 		return false
+	_clear_waiting_banner()
 	_interstitial_showing = true
 	_ad_event("interstitial", "show_requested")
 	_ad.show()
@@ -300,6 +305,7 @@ func show_reward(kind: String, account: String, earned: Callable, finished: Call
 		return false
 	var slot: Dictionary = _slots["rewarded_tutor" if kind == "pregunta" else "rewarded"]
 	var ad: RewardedAd = slot.ad
+	_clear_waiting_banner()
 	_reward_showing = true
 	var state := {"earned": false, "closed": false}
 	if kind == "pregunta":

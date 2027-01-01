@@ -39,6 +39,20 @@ static func waiting_banner_due(wait_ms: int, phase: String, on_wait_screen: bool
 	return on_wait_screen and not blocked and wait_ms >= WAIT_BANNER_DELAY_MS and phase in ["searching", "waiting"]
 
 
+## Menús y resultados fuera del tablero. No permite compartir espacio con la espera online.
+static func menu_banner_allowed(screen: String, blocked: bool) -> bool:
+	return not blocked and screen in ["home", "game_setup", "result"]
+
+
+func update_menu_banner(placement_id: int, budget_px: Vector2i) -> int:
+	if Premium.no_auto_ads():
+		placement_id = -1
+		budget_px = Vector2i.ZERO
+	if _bridge != null:
+		return int(_bridge.call("update_menu_banner", placement_id, budget_px))
+	return 0
+
+
 func waiting_banner_supported() -> bool:
 	return _bridge != null and bool(_bridge.call("waiting_banner_supported"))
 
