@@ -524,6 +524,48 @@ func _initialize() -> void:
 	demo.game_state = old_game_state
 	demo._close_confirm()
 
+	# Online: solo al acabar; el análisis postpartida usa el cupo diario ordinario, nunca la prueba de 5 partidas.
+	var old_online_game: Dictionary = demo.game.duplicate(true)
+	var old_online_moves: Array = demo.game_moves.duplicate()
+	var old_online_phase: String = demo.online.phase
+	var old_lichess_phase: String = demo.lichess.phase
+	var old_online_busy: bool = demo.online_busy
+	var old_account: Dictionary = Premium.server.duplicate(true)
+	var old_purchased: bool = Premium.purchased
+	var old_test_on: bool = Premium.test_on
+	demo.game["online"] = true
+	demo.game["variant"] = ""
+	demo.game_moves = ["e2e4", "e7e5"]
+	demo.online_busy = false
+	demo.lichess.phase = "idle"
+	demo.online.phase = "playing"
+	demo.game_state = "play"
+	_ok(not demo._tutor_can_ask(), "sin tutor durante online")
+	demo.game_state = "over"
+	_ok(not demo._tutor_can_ask(), "sin tutor con sesión online aún activa")
+	demo.online.phase = "ended"
+	demo.game["lichess_result_unconfirmed"] = true
+	_ok(not demo._tutor_can_ask(), "sin tutor con resultado pendiente")
+	demo.game["lichess_result_unconfirmed"] = false
+	_ok(demo._tutor_can_ask(), "tutor tras final online")
+	Premium.test_on = false
+	Premium.purchased = false
+	Premium.server = {"extra": 0, "hoy": {"dia": Premium.today(), "partida": 1}}
+	_ok(demo._ask_allowed(), "online terminado conserva consulta gratis")
+	Premium.server["hoy"]["partida"] = 0
+	_ok(not demo._ask_allowed(), "cupo diario agotado no consume prueba")
+	Premium.server["pregunta_anuncio"] = 1
+	_ok(demo._ask_allowed(), "recompensa verificada permite otra pregunta")
+	Premium.server = old_account
+	Premium.purchased = old_purchased
+	Premium.test_on = old_test_on
+	demo.game = old_online_game
+	demo.game_moves = old_online_moves
+	demo.online.phase = old_online_phase
+	demo.lichess.phase = old_lichess_phase
+	demo.online_busy = old_online_busy
+	demo.game_state = old_game_state
+
 	# 6. El interruptor: apagar y encender sin ir a Opciones; en partidas con reloj, apagado y explica por qué.
 	demo._on_tutor_toggle()
 	await _frames(2)

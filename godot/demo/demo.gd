@@ -12426,7 +12426,7 @@ func _coach_request_lesson() -> void:
 	var payload := CoachAI.lesson_payload(coach_lesson, _coach_rating(), Loc.language)
 	# Para el cupo: es de una partida y, si es de las de prueba, no gasta la consulta gratis del día.
 	payload["modo"] = Premium.PLACE_GAME
-	payload["prueba"] = Premium.in_trial(game_serial)
+	payload["prueba"] = not _online_postgame_tutor() and Premium.in_trial(game_serial)
 	coach.lesson_remote(payload, run_id, _coach_gen)
 
 
@@ -12582,7 +12582,23 @@ func _close_lesson() -> void:
 # ---------------------------------------------------------------- preguntas libres al tutor
 
 ## Se puede preguntar: partida con tutor (premium o partida gratis), contra la app; o un problema del entrenamiento.
+## El tutor nunca ayuda durante una partida online ni antes de confirmar su final.
+func _online_postgame_tutor() -> bool:
+	if kids or mode != "game" or not bool(game.get("online", false)) \
+			or bool(game.get("lichess_result_unconfirmed", false)) or str(game.get("variant", "")) != "" or game_moves.size() < 2:
+		return false
+	if game_state not in ["over", "detail", "review"] or online_busy:
+		return false
+	if online != null and online.phase not in ["ended", "idle"]:
+		return false
+	if lichess != null and lichess.phase not in ["ended", "idle"]:
+		return false
+	return CoachAI.tutor_url(coach.cfg) != ""
+
+
 func _tutor_can_ask() -> bool:
+	if _online_postgame_tutor():
+		return true
 	if _train_can_ask():
 		return true
 	# En el análisis postpartida se pregunta sobre la posición visible aunque el tutor esté apagado
@@ -12615,11 +12631,15 @@ func _ask_place() -> String:
 func _ask_allowed() -> bool:
 	if int(Premium.server.get("pregunta_anuncio", 0)) > 0:
 		return true
+	if _online_postgame_tutor():
+		return Premium.tutor() or int(Premium.server.get("extra", 0)) > 0 or Premium.daily_left(Premium.PLACE_GAME)
 	return Premium.train_ask_allowed() if _train_can_ask() else Premium.explain_allowed(game_serial)
 
 
 ## Por qué no: «hoy» si ya se gastó la consulta gratis del día; «premium» si no hay nada gratis que ofrecer.
 func _ask_blocked_reason() -> String:
+	if _online_postgame_tutor() and not Premium.tutor() and int(Premium.server.get("extra", 0)) <= 0:
+		return "hoy"
 	return "hoy" if Premium.on_daily(_ask_place(), game_serial) else "premium"
 
 
@@ -15441,6 +15461,9 @@ func _build_game_card() -> void:
 			return
 	if game_state == "over":
 		card_body.add_child(_para(game_result, F_BODY, _c("ink"), font_medium))
+		if _online_postgame_tutor():
+			var tint := _tint("lilac")
+			card_body.add_child(_button("bulb", "Tutor IA · Analiza tu partida", _open_ask, tint[0], tint[1], _offer_opts()))
 		return
 	if game_history.size() <= 2 and str(game.get("text", "")) != "":
 		card_body.add_child(_para(str(game.get("kids", "")) if kids and str(game.get("kids", "")) != "" else str(game["text"]), F_BODY, _c("ink"), font_regular))
