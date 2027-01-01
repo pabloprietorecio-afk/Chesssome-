@@ -67,8 +67,13 @@ func update_waiting_banner(search_id: int, budget_px: Vector2i, tall: bool) -> i
 
 ## Solo salida local de depuración: sin identificadores, sin mensajes del SDK, sin datos de jugadores.
 func _waiting_debug(event: String, detail := "") -> void:
+	_ad_event("banner", event, detail)
+
+
+## Diagnóstico sin identificadores, datos personales ni mensajes del SDK.
+func _ad_event(format: String, event: String, detail := "") -> void:
 	if OS.is_debug_build():
-		print("[ACW wait banner] ", event, " ", detail)
+		print("[ACW ads] ", format, " ", event, " ", detail)
 
 
 func _waiting_loaded(search_id: int) -> void:
@@ -138,6 +143,7 @@ func _on_consent_updated() -> void:
 func _on_consent_failed(_error: FormError) -> void:
 	# Sin red o sin respuesta: no se piden anuncios (se reintentará en el próximo arranque).
 	_can_request = false
+	_ad_event("consent", "update_failed")
 
 
 func _on_form_loaded(form: ConsentForm) -> void:
@@ -210,10 +216,12 @@ func _load() -> void:
 			ad.destroy()
 			return
 		_on_loaded(ad)
-	callback.on_ad_failed_to_load = func(_error: LoadAdError) -> void:
+	callback.on_ad_failed_to_load = func(error: LoadAdError) -> void:
 		if generation == _generation:
+			_ad_event("interstitial", "load_failed", str(error.code if error != null else -1))
 			_loading = false
 			_retry_at = Time.get_ticks_msec() + 60000
+	_ad_event("interstitial", "request")
 	InterstitialAdLoader.new().load(_unit, AdRequest.new(), callback)
 
 
@@ -221,8 +229,13 @@ func _on_loaded(ad: InterstitialAd) -> void:
 	_loading = false
 	_loaded_at = Time.get_ticks_msec()
 	_ad = ad
-	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = _after_ad
-	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = func(_error: AdError) -> void: _after_ad()
+	_ad_event("interstitial", "loaded")
+	ad.full_screen_content_callback.on_ad_dismissed_full_screen_content = func() -> void:
+		_ad_event("interstitial", "dismissed")
+		_after_ad()
+	ad.full_screen_content_callback.on_ad_failed_to_show_full_screen_content = func(_error: AdError) -> void:
+		_ad_event("interstitial", "show_failed")
+		_after_ad()
 
 
 func _after_ad() -> void:
@@ -240,6 +253,7 @@ func show() -> bool:
 	if not is_ready():
 		return false
 	_interstitial_showing = true
+	_ad_event("interstitial", "show_requested")
 	_ad.show()
 	return true
 
@@ -264,11 +278,14 @@ func _load_reward(slot: Dictionary) -> void:
 		slot.loaded_at = Time.get_ticks_msec()
 		slot.loading = false
 		slot.ad = ad
-	callbacks.on_ad_failed_to_load = func(_error: LoadAdError) -> void:
+		_ad_event("rewarded", "loaded")
+	callbacks.on_ad_failed_to_load = func(error: LoadAdError) -> void:
 		if generation != _generation:
 			return
+		_ad_event("rewarded", "load_failed", str(error.code if error != null else -1))
 		slot.loading = false
 		slot.retry_at = Time.get_ticks_msec() + 60000
+	_ad_event("rewarded", "request")
 	RewardedAdLoader.new().load(str(slot.unit), AdRequest.new(), callbacks)
 
 
@@ -307,7 +324,9 @@ func show_reward(kind: String, account: String, earned: Callable, finished: Call
 	listener.on_user_earned_reward = func(_item: RewardedItem) -> void:
 		if not state.earned and not state.closed:
 			state.earned = true
+			_ad_event("rewarded", "earned")
 			earned.call()
+	_ad_event("rewarded", "show_requested")
 	ad.show(listener)
 	return true
 

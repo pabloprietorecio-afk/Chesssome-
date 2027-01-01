@@ -2608,6 +2608,11 @@ func _refresh(animate: bool = true) -> void:
 	_sync_result_popup()
 	_layout(animate)
 	_sync_game_elo_popup()
+	if mode == "game" and game_state == "over" and not bool(game.get("saved", false)) \
+			and not bool(game.get("online", false)) and not bool(game.get("lichess", false)) \
+			and str(game.get("unit", "")) == "" and str(game.get("variant", "")) == "" \
+			and str(game.get("campeonato", "")) == "" and not game_moves.is_empty():
+		_game_end_ad.call_deferred(game_serial, run_id)
 
 
 ## Botones del pie. Mientras se resuelve: Pista, Un paso, Solución y Saltar. Tras resolver un paso: Solución y
@@ -3066,8 +3071,11 @@ func _toggle_summary() -> void:
 
 
 func _close_result_popup() -> void:
+	var eligible := result_popup and phase == Phase.SOLVED and mode in ["train", "free"]
 	result_popup = false
 	_refresh()
+	if eligible:
+		ads.problem_break(run_id, _automatic_ad_blocked())
 
 
 ## Ventana «¡Resuelto!» sobre el tablero, semitransparente, con «OK». No tapa la barra de abajo: «Siguiente»
@@ -6476,6 +6484,22 @@ var _ads_waiting := false
 
 ## Tras el arranque, una búsqueda activa también puede inicializar UMP. Entrar rápido en Online
 ## no debe dejar AdMob esperando a que el jugador vuelva a Inicio.
+func _automatic_ad_blocked() -> bool:
+	return not use_settings or kids or Premium.no_auto_ads() or not _wait_ad_foreground \
+		or _intro_on_screen() or sheet_kind != "" or is_instance_valid(confirm_node) \
+		or online_busy or (online != null and online.phase != "idle") \
+		or (lichess != null and lichess.phase in ["seeking", "playing"]) or _game_live()
+
+
+func _game_end_ad(serial: int, run: int) -> void:
+	if serial != game_serial or run != run_id or mode != "game" or game_state != "over" or progress_kind != "":
+		return
+	if view.board.is_animating():
+		_when_board_still(func() -> void: _game_end_ad(serial, run))
+		return
+	ads.game_break(serial, _automatic_ad_blocked())
+
+
 func _ads_start_safe() -> bool:
 	var phase := online.phase if online != null and online_busy and is_instance_valid(progress) and progress.visible else "idle"
 	return Ads.startup_allowed(progress_kind, phase, _intro_on_screen(), _wait_ad_foreground, kids, _waiting_ad_blocked())
@@ -6546,7 +6570,7 @@ func _open_home() -> void:
 		_place_tip()
 		_ads_start_later()
 		# Entre actividades y solo aquí (core/ads.gd): nunca en Kids, online ni en mitad de nada.
-		ads.maybe_show(kids or Premium.no_auto_ads() or (online != null and online.phase != "idle") or online_busy)
+		ads.maybe_show(_automatic_ad_blocked())
 		return
 	var page := _page("home")
 	var body: VBoxContainer = page["body"]
@@ -11381,7 +11405,8 @@ func _process(delta: float) -> void:
 			_show_clocks()
 		_blocked_bot_ms = 0.0
 	_alert_tick()
-	ads.tick(delta, kids)
+	if _wait_ad_foreground:
+		ads.tick(delta, kids)
 	_sync_waiting_banner()
 	_sync_online_offer()
 	_sync_keep_screen(delta)
@@ -14287,7 +14312,8 @@ func _refresh_reward_question() -> void:
 
 func _offer_tutor(column: Control, reason: String) -> void:
 	var st := Premium.server
-	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and ads.reward_ready("pregunta") and str(_prog().get("dia_anuncio_pregunta", "")) != Premium.today() and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
+	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and str(_prog().get("dia_anuncio_pregunta", "")) != Premium.today() and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
+		ads.reward_ready("pregunta") # Precarga; la opción no desaparece si todavía no está cargado.
 		column.add_child(_button("play", "Ver un anuncio para hacer una pregunta más", func() -> void:
 			_close_confirm()
 			if not ads.show_reward("pregunta", Premium.account_id(), _mark_reward_question, _refresh_reward_question):
