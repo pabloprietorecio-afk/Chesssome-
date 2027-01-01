@@ -8022,13 +8022,13 @@ func _open_online() -> void:
 	if compact:
 		body.add_child(_lobby_heading(roomy))
 	else:
-		body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
+		body.add_child(_centered(_para(("Revancha" if online.is_rematch() else "Buscando rival") if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
 	if not online_busy and not kids:
 		body.add_child(_spacer(4.0 if roomy else (0.0 if compact else 18.0)))
 		body.add_child(_elo_overview(compact, roomy))
 	var about := "Elige un ritmo. Si alguien espera en ese espacio, jugáis ya; si no, esperas tú a que entre un rival." if online_name != "" else ""
 	if online_busy:
-		about = Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
+		about = Loc.t("Si ambos pedís revancha, empieza una nueva partida con el mismo ritmo.") if online.is_rematch() else Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
 	if about != "" and not compact:
 		body.add_child(_spacer(10.0))
 		body.add_child(_centered(_para(about, F_BODY + 2, _c("quiet"), font_medium)))
@@ -8775,7 +8775,7 @@ func _unblock(id: String) -> void:
 
 func _waiting_ad_blocked() -> bool:
 	return kids or not _wait_ad_foreground or sheet_kind != "" or is_instance_valid(confirm_node) \
-		or Premium.no_auto_ads() or (online != null and online.has_ready_offer())
+		or Premium.no_auto_ads() or (online != null and (online.has_ready_offer() or online.is_rematch()))
 
 
 func _sync_waiting_banner() -> void:
@@ -8885,7 +8885,7 @@ func _sync_online_offer() -> void:
 		return
 	if is_instance_valid(_wait_park_button):
 		# La búsqueda inicial también puede unirse a una sala de una versión anterior.
-		_wait_park_button.visible = online.phase == "waiting" and not online.has_ready_offer()
+		_wait_park_button.visible = online.phase == "waiting" and not online.is_rematch() and not online.has_ready_offer()
 		_wait_park_button.disabled = not online.can_park()
 	var offer := online_busy and online.has_ready_offer() and not kids
 	if not offer:
@@ -15036,6 +15036,35 @@ func _game_resign() -> void:
 	_refresh()
 
 
+func _can_rematch_game() -> bool:
+	return not kids and mode == "game" and game_state == "over" and not online_busy \
+		and bool(game.get("online", false)) and not bool(game.get("lichess", false)) \
+		and not bool(game.get("saved", false)) and online != null \
+		and not online_blocked.has(online.rival_uid) and online.can_rematch(str(game.get("rating_id", "")))
+
+
+func _request_rematch() -> void:
+	if not _can_rematch_game():
+		return
+	_close_game_elo_popup()
+	online_status = ""
+	online_note = Loc.t("Esperando al mismo rival…")
+	online_space = online.rhythm
+	online_busy = true
+	online_wait_ms = Time.get_ticks_msec()
+	online_bot_offer = false
+	_wait_gen += 1
+	online_rival = {}
+	_rival_tex = null
+	online.my_profile = _online_profile()
+	online.rating_opt_in = not kids
+	online.blocked = online_blocked
+	var gr := GameLog.game_rating(_log())
+	online.my_game_rating = {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
+	online.start_rematch(str(game.get("rating_id", "")))
+	_open_online()
+
+
 func _game_again() -> void:
 	_close_game_elo_popup()
 	if str(game.get("campeonato", "")) != "":
@@ -15170,6 +15199,10 @@ func _open_game_elo_popup() -> void:
 	_game_elo_render_key = ""
 	_update_game_elo_popup()
 	var ok := _button("check", "Entendido", _close_game_elo_popup, _c("accent"), _c("accent_ink"), {"font_size": F_BODY, "height": 104.0, "radius": 52, "icon": 44.0, "glow": _c("glow")})
+	if _can_rematch_game():
+		var rematch := _button("retry", "Revancha", _request_rematch, _c("accent"), _c("accent_ink"), {"font_size": F_BODY, "height": 96.0, "radius": 48, "icon": 42.0})
+		rematch.name = "RematchGameElo"
+		column.add_child(rematch)
 	ok.name = "DismissGameElo"
 	column.add_child(ok)
 
@@ -15496,6 +15529,10 @@ func _build_game_card() -> void:
 			return
 	if game_state == "over":
 		card_body.add_child(_para(game_result, F_BODY, _c("ink"), font_medium))
+		if _can_rematch_game():
+			var rematch := _button("retry", "Revancha", _request_rematch, _c("accent"), _c("accent_ink"), _offer_opts())
+			rematch.name = "RematchGame"
+			card_body.add_child(rematch)
 		if _online_postgame_tutor():
 			var tint := _tint("lilac")
 			card_body.add_child(_button("bulb", "Tutor IA · Analiza tu partida", _open_ask, tint[0], tint[1], _offer_opts()))

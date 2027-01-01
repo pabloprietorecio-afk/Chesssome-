@@ -80,6 +80,16 @@ func _init() -> void:
 	_ok(Online.parse_http_date("Sun, 15 Nov 2026 04:00:00 GMT") == 1794715200000.0, "fecha HTTP")
 	_ok(Online.parse_http_date("basura") < 0.0, "fecha HTTP rota")
 
+	var rooms := {"private": {"creador": "host", "ritmo": "5+3", "latido": 100000, "privada": true}, "public": {"creador": "host", "ritmo": "5+3", "latido": 100000}, "other": {"creador": "other", "ritmo": "5+3", "latido": 100000, "privada": true}, "stale": {"creador": "host", "ritmo": "5+3", "latido": 1, "privada": true}, "rhythm": {"creador": "host", "ritmo": "3+0", "latido": 100000, "privada": true}}
+	_ok(Online.spaces_of(rooms, "guest", 110000.0, {}) == {"5+3": ["public"]}, "revancha: no aparece en búsqueda pública")
+	_ok(Online.rematch_candidates(rooms, "host", "5+3", 110000.0) == ["private"], "revancha: solo anfitrión, ritmo y latido correctos")
+	var rematch_doc := {"creador": "host", "ritmo": "5+3", "soloRival": "guest", "revanchaDe": id}
+	_ok(Online.rematch_matches(rematch_doc, "guest", "host", id, "5+3"), "revancha: ambos jugadores y partida anterior correctos")
+	_ok(not Online.rematch_matches(rematch_doc, "stranger", "host", id, "5+3"), "revancha: rechaza tercero")
+	_ok(not Online.rematch_matches(rematch_doc, "guest", "host", "previous-other", "5+3"), "revancha: rechaza partida anterior distinta")
+	rematch_doc["rival"] = "guest"
+	_ok(not Online.rematch_matches(rematch_doc, "guest", "host", id, "5+3"), "revancha: no reutiliza sala ocupada")
+
 	# SSE en trozos
 	var a := Online.sse_push("", "event: put\ndata: {\"path\":\"/\",\"da")
 	_ok((a["events"] as Array).is_empty(), "SSE: trozo incompleto")

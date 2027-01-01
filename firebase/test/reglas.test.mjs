@@ -367,3 +367,24 @@ test('retired cleanup identity cannot regain normal player permissions or perfor
   await assertSucceeds(set(ref(current,'chatMaintenance'),ts()));
   await assertSucceeds(get(ref(db('a'),'espera')));
 });
+
+test('revancha: sala privada nueva, solo el rival elegido puede leer y entrar', async () => {
+  await env.clearDatabase();
+  const g = '20270101-190000-abc123';
+  const previous = '20270101-185500-def456';
+  const path = 'partidas/' + g;
+  await assertSucceeds(update(ref(db('a'), path), { creador: 'a', ritmo: '5+3', confirmacion: true, soloRival: 'b', revanchaDe: previous }));
+  await assertSucceeds(update(ref(db('a'), 'espera/' + g), { creador: 'a', ritmo: '5+3', latido: ts(), privada: true }));
+  await assertFails(get(ref(db('c'), path)));
+  await assertSucceeds(get(ref(db('b'), path)));
+  await assertFails(update(ref(db('c'), path), { rival: 'c', unidoEn: ts(), confirmarRival: true }));
+  await assertFails(set(ref(db('a'), path + '/soloRival'), 'c'));
+  await assertFails(set(ref(db('a'), path + '/revanchaDe'), '20270101-185000-abc123'));
+  await assertFails(update(ref(db('a'), 'partidas/bad'), { creador: 'a', ritmo: '5+3', soloRival: 'b' }));
+  await assertFails(update(ref(db('c'), 'espera/fake'), { creador: 'c', ritmo: '5+3', latido: ts(), privada: true }));
+  await assertSucceeds(update(ref(db('b'), path), { rival: 'b', unidoEn: ts(), confirmarRival: true }));
+  await assertSucceeds(set(ref(db('a'), path + '/confirmados/a'), true));
+  await assertSucceeds(set(ref(db('b'), path + '/confirmados/b'), true));
+  await assertSucceeds(set(ref(db('a'), path + '/listo'), ts()));
+  await assertFails(get(ref(db('c'), path)));
+});
