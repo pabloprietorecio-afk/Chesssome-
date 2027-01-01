@@ -53,12 +53,11 @@ jobs:
             echo "No se pudo con $name: $(echo "$r" | jq -c .errors)"
           done
           exit 1
-      # Stockfish propio (worker/motor): un contenedor de Cloudflare (plan Workers Paid). Si no se puede desplegar
-      # (permisos del token, plan…), el servidor sigue con chess-api.com: este paso no para el despliegue.
+      # No quitar el binding MOTOR de producción si falla el despliegue del contenedor.
+      # El fallback en runtime permanece para fallos puntuales del motor.
       - name: Desplegar el Stockfish propio (contenedor)
         id: motor
         if: steps.secrets.outputs.ok == 'true'
-        continue-on-error: true
         working-directory: worker/motor
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -85,6 +84,26 @@ jobs:
             ANTHROPIC_API_KEY
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      - name: Verificar motor propio (sin aceptar fallback), concurrencia y reactivación
+        if: steps.secrets.outputs.ok == 'true' && steps.motor.outcome == 'success'
+        run: |
+          set -euo pipefail
+          base=$(jq -r .endpoint godot/data/coach_ai.json | sed 's#/profesor$##')
+          probe() {
+            local out="$1" fen="$2" move="$3"
+            curl --fail-with-body -sS -m 35 -X POST "$base/tutor?debug=1" -H "Content-Type: application/json" \
+              -d "$(jq -nc --arg fen "$fen" --arg uci "$move" '{fen:$fen,uci:$uci}')" -o "$out"
+            jq -e '(.verdict | type == "string") and (.raw | length >= 2 and all(.[]; .fuente == "motor"))' "$out" >/dev/null
+            jq -c '{verdict, depth, motores: [.raw[] | {fuente, depth}]}' "$out"
+          }
+          fen='r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'
+          probe /tmp/motor-initial.json "$fen" f1b5
+          probe /tmp/motor-a.json "$fen" f1b5 & a=$!
+          probe /tmp/motor-b.json "$fen" f1b5 & b=$!
+          wait "$a"; wait "$b"
+          # Si no llegan peticiones de otros usuarios, expira la instancia. No forzamos el cierre en producción.
+          sleep 75
+          probe /tmp/motor-after-idle.json "$fen" f1b5
       - name: Cuenta de servicio de Google Play (verificar compras), si está
         if: steps.secrets.outputs.ok == 'true'
         working-directory: worker

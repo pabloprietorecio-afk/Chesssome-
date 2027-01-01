@@ -1158,3 +1158,41 @@ test("contrafactual desde la vista invertida tras O-O: a3 se compara antes y mue
   const mismatch = visible.replace(" b ", " w ");
   await assert.rejects(ask({...base,visible_fen:mismatch},{ANTHROPIC_API_KEY:"fake"}), (e)=>e.status === 422);
 });
+
+test("coste MOTOR: peticiones rechazadas y análisis local no despiertan contenedor; análisis remoto sí", async () => {
+  const fen = "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3";
+  const a = { type: "bestmove", depth: 20, move: "f1b5", centipawns: 45, continuationArr: ["f1b5", "a7a6"], fuente: "motor" };
+  const b = { type: "bestmove", depth: 20, move: "a7a6", centipawns: 40, continuationArr: ["a7a6", "b5a4"], fuente: "motor" };
+  const calls = [];
+  let fallback = 0;
+  let waits = 0;
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () => { fallback++; return new Response("{}", { status: 500 }); };
+  const env = { MOTOR: { fetch: async (url, init) => {
+    calls.push(url);
+    if (!init?.body) return new Response("ok");
+    return Response.json(JSON.parse(init.body).fen === fen ? a : b);
+  }}};
+  const ctx = { waitUntil: () => { waits++; } };
+  const req = (body) => new Request("https://x.dev/tutor?debug=1", { method:"POST", body:JSON.stringify(body) });
+  try {
+    assert.equal((await worker.fetch(new Request("https://x.dev/tutor"), env, ctx)).status, 405);
+    assert.equal((await worker.fetch(req({fen, uci:"f1b5"}), {...env,TUTOR_IP:{limit:async()=>({success:false})}},ctx)).status,429);
+    assert.equal((await worker.fetch(new Request("https://x.dev/tutor",{method:"POST",body:"!"}),env,ctx)).status,400);
+    assert.equal((await worker.fetch(req({fen:"x",uci:"e2e4"}),env,ctx)).status,400);
+    assert.equal((await worker.fetch(req({fen,uci:"f1b8"}),env,ctx)).status,400);
+    const local = await worker.fetch(req({fen,uci:"f1b5",engine:{A:a,B:b}}),env,ctx);
+    assert.equal(local.status,200); assert.equal((await local.json()).phone,true);
+    assert.equal(calls.length,0); assert.equal(waits,0); assert.equal(fallback,0);
+    const remote = await worker.fetch(req({fen,uci:"f1b5"}),env,ctx);
+    assert.equal(remote.status,200); const answer=await remote.json();
+    assert.equal(answer.verdict,"best");
+    assert.ok(answer.raw.some(x=>x.fuente==="motor"));
+    assert.deepEqual(calls,["https://motor/analizar","https://motor/analizar"]);
+    assert.equal(fallback,0);
+    calls.length=0;
+    const suspect = await worker.fetch(req({fen,uci:"f1b5",engine:{A:{...a,move:"d2d4",centipawns:450,continuationArr:["d2d4"]},B:{...b,centipawns:-450}}}),env,ctx);
+    assert.equal(suspect.status,200); assert.equal((await suspect.json()).phone,true);
+    assert.ok(calls.length>=2); assert.ok(calls.every(x=>x==="https://motor/analizar"));
+  } finally { globalThis.fetch=prevFetch; }
+});

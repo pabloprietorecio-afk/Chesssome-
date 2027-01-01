@@ -8,8 +8,8 @@ workers_dev = false
 [[containers]]
 class_name = "Motor"
 image = "./Dockerfile"
-# 1 vCPU y 6 GiB. Una sola instancia atiende todo (la segunda, para los cambios de versión).
-instance_type = "standard-2"
+# 1 vCPU intacta; 3 GiB de RAM y 4 GB de disco. Una instancia atiende todo.
+instance_type = { vcpu = 1, memory_mib = 3072, disk_mb = 4000 }
 max_instances = 2
 
 [[durable_objects.bindings]]

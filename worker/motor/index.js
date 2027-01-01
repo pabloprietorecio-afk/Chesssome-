@@ -4,8 +4,8 @@ import { Container, getContainer } from "@cloudflare/containers";
 
 export class Motor extends Container {
   defaultPort = 8080;
-  // Se apaga tras 3 minutos sin consultas (la memoria se paga mientras está encendido).
-  sleepAfter = "3m";
+  // Se apaga tras 1 minuto sin consultas (la memoria se paga mientras está encendido).
+  sleepAfter = "1m";
 }
 
 export default {
