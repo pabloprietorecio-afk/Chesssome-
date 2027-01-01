@@ -1332,6 +1332,7 @@ func _ready() -> void:
 	add_child(music_player)
 	if use_settings:
 		_load_settings()
+		AcwAnalytics.suspend(kids)
 		_load_course_progress()
 		# Compras y estado de la cuenta (Premium, cupo): al abrir la app, sin esperar a nada.
 		pagos.start()
@@ -4182,6 +4183,8 @@ func _build_sheet() -> void:
 		box.add_child(_button("spark", "Valorar la app", _open_store_page, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 		# UE: el jugador tiene que poder cambiar su consentimiento de anuncios (política de Google, UMP). Solo sale
 		# cuando Google lo marca como necesario para este jugador.
+		if AcwAnalytics.available():
+			box.add_child(_switch_row("shield", "sky", "Estadísticas de uso", "Opcional: ayuda a mejorar la app enviando estadísticas a Google Analytics. Sin jugadas ni preguntas al tutor.", AcwAnalytics.choice() == 1, AcwAnalytics.set_choice))
 		if ads.privacy_required():
 			box.add_child(_button("shield", "Privacidad de los anuncios", ads.show_privacy, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 	var about := _para(Loc.f("A Chess Way · %s", app_version), F_CAP, _c("quiet"), font_regular)
@@ -6481,6 +6484,7 @@ func _set_home_style(i: int) -> void:
 
 
 var _ads_waiting := false
+var _analytics_prompted := false
 var _menu_ad_layout: Control
 var _menu_ad_base_top := 0.0
 var _menu_ad_id := 1000000000
@@ -6558,6 +6562,8 @@ func _game_end_ad(serial: int, run: int) -> void:
 
 
 func _ads_start_safe() -> bool:
+	if is_instance_valid(confirm_node) or sheet_kind != "":
+		return false
 	var phase := online.phase if online != null and online_busy and is_instance_valid(progress) and progress.visible else "idle"
 	return Ads.startup_allowed(progress_kind, phase, _intro_on_screen(), _wait_ad_foreground, kids, _waiting_ad_blocked())
 
@@ -6571,7 +6577,24 @@ func _ads_start_later() -> void:
 		await _wait(0.5)
 	_ads_waiting = false
 	if is_inside_tree() and _ads_start_safe():
-		ads.start()
+		if progress_kind == "home" and not is_instance_valid(confirm_node) and AcwAnalytics.available() \
+				and AcwAnalytics.choice() < 0 and not _analytics_prompted:
+			_analytics_prompted = true
+			_ads_waiting = true
+			var column := _popup("Estadísticas de uso", "¿Quieres ayudar a mejorar A Chess Way enviando estadísticas de uso a Google Analytics? Es opcional; puedes cambiarlo en Opciones. No se envían tus jugadas ni preguntas al tutor.")
+			var accept := _button("check", "Aceptar", func() -> void:
+				AcwAnalytics.set_choice(true)
+				_close_confirm(), _c("field"), _c("ink"), _offer_opts())
+			var reject := _button("close", "No, gracias", func() -> void:
+				AcwAnalytics.set_choice(false)
+				_close_confirm(), _c("field"), _c("ink"), _offer_opts())
+			column.add_child(accept)
+			column.add_child(reject)
+			while is_inside_tree() and is_instance_valid(confirm_node):
+				await _wait(0.5)
+			_ads_waiting = false
+		if is_inside_tree() and _ads_start_safe():
+			ads.start()
 
 
 func _daily_limits_apply() -> bool:
@@ -8820,6 +8843,7 @@ func _online_search(space: String = "", target: String = "") -> void:
 	var gr := GameLog.game_rating(_log())
 	online.my_game_rating = {} if kids else {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
 	_open_online()
+	AcwAnalytics.event("acw_online_search", "online")
 	online.start(online_space, target)
 	_ads_start_later()
 
@@ -9021,6 +9045,7 @@ func _lichess_seek() -> void:
 	lichess_status = ""
 	online_rival = {}
 	_rival_tex = null
+	AcwAnalytics.event("acw_online_search", "lichess")
 	lichess.seek(int(lichess_clock[0]), int(lichess_clock[1]), lichess_rated)
 	_open_lichess_page()
 
@@ -9664,6 +9689,7 @@ func _record_game() -> void:
 	if game_recorded or kids or game_moves.is_empty() or str(game.get("unit", "")) != "" or str(game.get("variant", "")) != "" or bool(game.get("saved", false)):
 		return
 	game_recorded = true
+	AcwAnalytics.event("acw_game_complete", "lichess" if bool(game.get("lichess", false)) else ("online" if bool(game.get("online", false)) else "local"))
 	var is_online := bool(game.get("online", false))
 	var is_lichess := bool(game.get("lichess", false))
 	var rid := ""
@@ -11136,6 +11162,11 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	var gr := GameLog.game_rating(_log()) if bool(cfg.get("online", false)) else GameLog.computer_rating(_log())
 	coach.player_elo = float(gr["r"]) if int(gr["n"]) > 0 else CoachAI.DEFAULT_ELO
 	game_serial += 1
+	if not kids:
+		var analytics_context := "lichess" if bool(cfg.get("lichess", false)) else ("online" if bool(cfg.get("online", false)) else "local")
+		AcwAnalytics.event("acw_game_start", analytics_context)
+		if analytics_context != "local":
+			AcwAnalytics.event("acw_online_found", analytics_context)
 	_rating_before = roundi(float(gr.r))
 	_rating_after = _rating_before
 	_game_rated = false
@@ -14325,6 +14356,10 @@ var _premium_offer_reason := ""
 
 func _open_premium_offer(reason: String = "opciones") -> void:
 	_premium_offer_reason = reason
+	if not kids:
+		AcwAnalytics.event("acw_premium_offer", reason)
+		if reason in ["hoy", "cupo", "premium"]:
+			AcwAnalytics.event("acw_tutor_limit", reason)
 	var head: String = {
 		"premium": "Las explicaciones y las preguntas al tutor vienen con la suscripción Tutor IA.",
 		"hoy": "Ya has usado tu consulta gratis de hoy al tutor. Mañana tienes otra.",
@@ -17543,6 +17578,7 @@ func _voice_path(text: String) -> String:
 ## «Modo Kids» desde la bienvenida: directo al curso, sin pregunta de experiencia ni test.
 func _start_kids() -> void:
 	kids = true
+	AcwAnalytics.suspend(true)
 	welcome_seen = true
 	_save_settings()
 	if welcome != null and is_instance_valid(welcome):
@@ -17566,6 +17602,7 @@ func _set_kids(on: bool) -> void:
 			online_bot_offer = false
 			_wait_gen += 1
 		kids = true
+		AcwAnalytics.suspend(true)
 		_sync_alerts()
 		_sync_piece_set()
 		_actions_mode = ""
@@ -17581,6 +17618,7 @@ func _set_kids(on: bool) -> void:
 
 func _leave_kids() -> void:
 	kids = false
+	AcwAnalytics.suspend(false)
 	_aviso_setup()
 	_sync_alerts()
 	_sync_piece_set()
