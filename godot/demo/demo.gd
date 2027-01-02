@@ -9363,13 +9363,21 @@ func _online_ended(reason: String, winner: int) -> void:
 ## fuera también vale como «Sigo aquí»; cerrar la oferta, como «Seguir esperando».
 var _idle_ask_node: Control = null
 var _idle_offer_node: Control = null
+var _abandon_button: Button = null
+var _abandon_claim_busy := false
 var _idle_snooze_until := 0
 
 
 func _online_idle_tick() -> void:
 	if online.phase != "playing":
 		return
+	if _idle_offer_node != null and not is_instance_valid(_idle_offer_node):
+		_idle_offer_node = null
+		_ping_offer = false
+		_abandon_button = null
+		_idle_snooze_until = Time.get_ticks_msec() + 60000
 	_ping_tick()
+	_update_abandon_button()
 	if online.base_ms <= 0.0:
 		_untimed_abandon_tick()
 		return
@@ -9379,9 +9387,6 @@ func _online_idle_tick() -> void:
 		# Se cerró tocando fuera: estaba ahí.
 		_idle_ask_node = null
 		online.still_here()
-	if _idle_offer_node != null and not is_instance_valid(_idle_offer_node):
-		_idle_offer_node = null
-		_idle_snooze_until = Time.get_ticks_msec() + 60000
 	if mover == game_color:
 		if not _ping_offer:
 			_close_idle_offer()
@@ -9412,7 +9417,7 @@ func _untimed_abandon_tick() -> void:
 		return
 	var mover := int(st["side"])
 	var left := float(st["left_ms"])
-	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and not _ping_offer and not bool(st["claimable"]):
+	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and not _ping_offer and (not bool(st["claimable"]) or mover == game_color):
 		_close_idle_offer()  # el rival movió: la oferta ya no vale
 	if bool(st["warn"]) or (bool(st["claimable"]) and mover == game_color):
 		var secs := maxi(0, ceili(left / 1000.0))
@@ -9446,9 +9451,11 @@ func _offer_untimed_win() -> void:
 		return
 	var column := _popup("Tu rival no mueve", "Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.")
 	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-	column.add_child(_button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts))
+	_abandon_button = _button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts)
+	column.add_child(_abandon_button)
 	column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 	_idle_offer_node = confirm_node
+	_update_abandon_button()
 	Input.vibrate_handheld(200)
 
 
@@ -9474,21 +9481,59 @@ func _offer_idle_win(idle: float) -> void:
 	var how_long := Loc.f("%d min", minutes) if minutes >= 1 else Loc.f("%d s", int(idle / 1000.0))
 	var column := _popup("Tu rival no contesta", Loc.f("Lleva %s sin jugar y no ha contestado a «¿Sigues ahí?». Puedes ganar la partida por abandono o seguir esperando.", how_long))
 	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-	column.add_child(_button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts))
+	_abandon_button = _button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts)
+	column.add_child(_abandon_button)
 	column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 	_idle_offer_node = confirm_node
+	_update_abandon_button()
 	Input.vibrate_handheld(200)
 
 
+func _update_abandon_button() -> void:
+	if not is_instance_valid(_abandon_button) or not is_instance_valid(_idle_offer_node) or confirm_node != _idle_offer_node:
+		return
+	var wait := online.abandon_wait_ms(1 - game_color, _ping_offer)
+	var label := Loc.t("Ganar por abandono")
+	if _abandon_claim_busy:
+		label = Loc.t("Comprobando…")
+	elif wait > 0.0:
+		var secs := ceili(wait / 1000.0)
+		label = "%s (%d:%02d)" % [label, secs / 60, secs % 60]
+	elif wait < 0.0:
+		label = Loc.t("Comprobando…") if online.on_move() != game_color else Loc.t("Te toca mover")
+	_abandon_button.disabled = _abandon_claim_busy or wait != 0.0
+	_abandon_button.modulate.a = 0.55 if _abandon_button.disabled else 1.0
+	var node: Variant = _abandon_button.get_meta("label_node", null)
+	if node is Label:
+		(node as Label).text = label
+
+
 func _claim_idle_win() -> void:
-	_close_idle_offer()
-	online.claim_abandon(1 - game_color)
+	_claim_abandon_from_offer(false)
 
 
-## Ganar tras el «?» sin respuesta (app cerrada): no espera a los 4 minutos de sin reloj.
 func _claim_ping_win() -> void:
-	_close_idle_offer()
-	online.claim_abandon(1 - game_color, true)
+	_claim_abandon_from_offer(true)
+
+
+func _claim_abandon_from_offer(force: bool) -> void:
+	if _abandon_claim_busy or online.abandon_wait_ms(1 - game_color, force) != 0.0:
+		_update_abandon_button()
+		return
+	_abandon_claim_busy = true
+	_update_abandon_button()
+	var id := online.game_id
+	var ok: bool = await online.claim_abandon(1 - game_color, force)
+	_abandon_claim_busy = false
+	if online.game_id != id or online.phase != "playing":
+		return
+	if ok:
+		_close_idle_offer()
+		_idle_snooze_until = Time.get_ticks_msec() + 60000
+		_board_bubble("check", "Comprobando…", "sky", false)
+	else:
+		_update_abandon_button()
+		_board_bubble("why", "No se ha podido confirmar. Revisa tu conexión.", "rose", false)
 
 
 func _keep_waiting() -> void:
@@ -9504,6 +9549,7 @@ func _close_idle_ask() -> void:
 
 func _close_idle_offer() -> void:
 	_ping_offer = false
+	_abandon_button = null
 	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and confirm_node == _idle_offer_node:
 		_close_confirm()
 	_idle_offer_node = null
@@ -10870,20 +10916,28 @@ const PING_SILENT_MS := 20000
 ## Cuándo pregunté «¿Sigues ahí?» (ms) o −1.
 var _ping_at := -1
 var _ping_told := false
+var _ping_sending := false
 ## La ventana de abandono abierta viene del «?» (la lógica del turno no la cierra).
 var _ping_offer := false
 
 
 func _ask_rival_here(again: bool = false) -> void:
 	var now := Time.get_ticks_msec()
+	if _ping_sending:
+		return
 	if not again and _ping_at != -1 and now - _ping_at < 30000:
 		_board_bubble("why", "Ya se lo has preguntado. Espera un poco.", "sky", false)
 		return
+	var id := online.game_id
+	_ping_sending = true
 	var ok: bool = await online.send_gesture("pregunta")
+	_ping_sending = false
+	if online.game_id != id or online.phase != "playing":
+		return
 	if not ok:
 		_board_bubble("why", "No se ha podido preguntar. Revisa tu conexión.", "rose", false)
 		return
-	_ping_at = Time.get_ticks_msec()
+	_ping_at = now  # contar desde el envío: la respuesta puede llegar antes que el HTTP del gesto
 	_ping_told = false
 
 
@@ -10947,7 +11001,7 @@ func _ping_tick() -> void:
 		_ping_at = -1
 		return
 	var now := Time.get_ticks_msec()
-	if online.rival_alive_at > _ping_at:
+	if online.rival_alive_at >= _ping_at and online.rival_alive_at > 0:
 		_ping_at = -1
 		if _ping_told and confirm_node != null and is_instance_valid(confirm_node) and confirm_node == _idle_offer_node:
 			_close_idle_offer()
@@ -10957,12 +11011,14 @@ func _ping_tick() -> void:
 	# el turno de quien sea (Pablo, 22 nov). Si hay otra ventana abierta, espera a que se cierre.
 	if not _ping_told and now - _ping_at >= PING_SILENT_MS and _idle_offer_node == null and (confirm_node == null or not is_instance_valid(confirm_node)):
 		_ping_told = true
-		var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión.") + " " + Loc.t("Puedes ganar la partida por abandono o seguir esperando."))
+		var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión."))
 		var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-		column.add_child(_button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts))
+		_abandon_button = _button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts)
+		column.add_child(_abandon_button)
 		column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 		_idle_offer_node = confirm_node
 		_ping_offer = true
+		_update_abandon_button()
 		Input.vibrate_handheld(200)
 
 

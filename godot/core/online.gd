@@ -1521,34 +1521,49 @@ func _stamp_untimed(doc: Variant) -> void:
 ## Mi rival no juega ni contesta: gano por abandono. Se apunta en «fin» (si las reglas aún no lo admiten, la
 ## partida se borra igual y su app lo entiende al volver). Sin reloj y sin `force`, solo si ya pasaron los 4
 ## minutos desde la última marca del servidor; `force` es para el «?» sin respuesta (app cerrada), que ya existía.
-func claim_abandon(loser: int, force: bool = false) -> void:
-	if phase != "playing" or (loser != 0 and loser != 1):
-		return
-	if base_ms <= 0.0 and not force:
+## Misma elegibilidad que la reclamación: -1 no disponible, 0 disponible, >0 espera pendiente.
+## En clasificadas el servidor conserva la decisión final, aunque el rival no responda al gesto.
+func abandon_wait_ms(loser: int, force: bool = false) -> float:
+	if phase != "playing" or loser not in [0, 1] or loser == my_color:
+		return -1.0
+	if not ranked and force:
+		return 0.0
+	if base_ms <= 0.0:
 		var st := untimed_abandon()
-		if st.is_empty() or not bool(st["claimable"]) or int(st["side"]) != loser:
-			return
+		if not bool(st.get("known", false)) or int(st.get("side", -1)) != loser:
+			return -1.0
+		return maxf(0.0, float(st["left_ms"]))
+	var limit := idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS
 	if ranked:
-		var elapsed := _server_now() - float(_clock.get("since", 0))
-		if base_ms <= 0.0:
-			var st := untimed_abandon()
-			if not bool(st.get("claimable", false)) or int(st.get("side", -1)) != loser:
-				return
-		else:
-			if int(_clock.get("side", -1)) != loser or elapsed < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
-			var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
-			if seen is Dictionary and _server_now() - float(seen.get(rival_uid, 0)) < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
-	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id
-	await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
-	if ranked:
-		if _rating_pending.has(game_id):
-			_rating_pending[game_id]["claim"] = true
+		var since := float(_clock.get("since", 0))
+		if int(_clock.get("side", -1)) != loser or since <= 0.0 or on_move() != loser:
+			return -1.0
+		var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
+		if seen is Dictionary:
+			since = maxf(since, float(seen.get(rival_uid, 0)))
+		return maxf(0.0, limit - (_server_now() - since))
+	if on_move() != loser:
+		return -1.0
+	return maxf(0.0, limit - idle_ms(loser))
+
+
+func claim_abandon(loser: int, force: bool = false) -> bool:
+	if abandon_wait_ms(loser, force) != 0.0:
+		return false
+	var id := game_id
+	var gen := _gen
+	var was_ranked := ranked
+	var path := "partidas/%s/claims/%s" % [id, uid] if was_ranked else "partidas/%s/fin" % id
+	var result := await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+	if int(result.get("status", 0)) != 200 or gen != _gen or id != game_id:
+		return false
+	if was_ranked:
+		if _rating_pending.has(id):
+			_rating_pending[id]["claim"] = true
 		_rating_flush()
 	else:
 		_end_with(loser, "ausencia")
-
+	return true
 
 ## Reloj ahora mismo (ms): {left: [blancas, negras], side: a quién le corre}. Si mi pulsación va de camino, mi reloj
 ## ya está parado.
