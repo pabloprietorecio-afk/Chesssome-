@@ -159,6 +159,11 @@ var _auth_busy := false
 var _offset_ms := 0.0
 var _rng := RandomNumberGenerator.new()
 var _role := ""
+var _rematch_peer := ""
+var _rematch_from := ""
+var _rematch_deadline := 0
+var _rematch_foreground := true
+const REMATCH_MS := 60000
 var _seen := false
 var _applied := 0
 ## Turno: cuándo empezó (reloj local, ms) el turno de quien mueve ahora y su clave (para ver cuándo cambia).
@@ -451,7 +456,7 @@ static func spaces_of(rows: Variant, my_uid: String, server_now_ms: float, block
 		var rd: Dictionary = row
 		var who := str(rd.get("creador", ""))
 		var r := str(rd.get("ritmo", ""))
-		if who == "" or who == my_uid or blocked_uids.has(who) or not rhythm_ok(r):
+		if rd.get("privada", false) == true or who == "" or who == my_uid or blocked_uids.has(who) or not rhythm_ok(r):
 			continue
 		if rd.get("no") is Dictionary and (rd["no"] as Dictionary).has(my_uid):
 			continue
@@ -724,12 +729,99 @@ func lobby() -> Dictionary:
 	return {"ok": true, "status": 200, "spaces": spaces, "players": players}
 
 
+## La revancha es una sala nueva privada. Los dos eligen volver a jugar;
+## no se publica como rival disponible ni se cae a una búsqueda pública si caduca.
+func is_rematch() -> bool:
+	return _rematch_peer != ""
+
+
+static func rematch_candidates(rows: Variant, peer: String, space: String, now_ms: float) -> Array:
+	var ids: Array = []
+	if not rows is Dictionary or peer == "":
+		return ids
+	for key in rows:
+		var row: Variant = rows[key]
+		if row is Dictionary and row.get("privada", false) == true and row.get("creador", "") == peer \
+				and row.get("ritmo", "") == space and is_fresh(row.get("latido"), now_ms):
+			ids.append(str(key))
+	ids.sort()
+	return ids
+
+
+static func rematch_matches(doc: Variant, my_uid: String, peer: String, previous: String, space: String) -> bool:
+	return doc is Dictionary and doc.get("creador", "") == peer and doc.get("soloRival", "") == my_uid \
+		and doc.get("revanchaDe", "") == previous and doc.get("ritmo", "") == space and not doc.has("rival")
+
+
+func _clear_rematch() -> void:
+	_rematch_peer = ""
+	_rematch_from = ""
+	_rematch_deadline = 0
+
+
+func can_rematch(previous: String) -> bool:
+	return phase in ["ended", "idle"] and not _retrying and previous != "" and rival_uid != "" \
+		and uid != "" and rival_uid != uid and not blocked.has(rival_uid) and _role in ["creador", "rival"]
+
+
+func start_rematch(previous: String) -> void:
+	if not can_rematch(previous):
+		return
+	var peer := rival_uid
+	var host := _role == "creador"
+	var space := rhythm
+	# El recibo ELO de la anterior sigue en _rating_pending, independiente de la sala nueva.
+	if phase == "ended":
+		leave()
+	_reset()
+	_rematch_peer = peer
+	_rematch_from = previous
+	_rematch_deadline = Time.get_ticks_msec() + REMATCH_MS
+	parked = false
+	phase = "searching"
+	rhythm = space
+	var parts := rhythm_parts(rhythm)
+	base_ms = float(parts[0]) * 60000.0
+	inc_ms = float(parts[1]) * 1000.0
+	var gen := _gen
+	var session := await _ensure_session()
+	if gen != _gen:
+		return
+	if not session:
+		_fail(Loc.t("No se pudo conectar para la revancha."))
+		return
+	rating_enabled = false
+	if rating_opt_in and rating_pool(rhythm) != "":
+		var available := await rating_profile(rating_pool(rhythm))
+		if gen != _gen:
+			return
+		rating_enabled = available.has("r")
+	if host:
+		await _open()
+		return
+	# El antiguo rival espera solo la sala privada de su anterior oponente.
+	while gen == _gen and phase == "searching" and Time.get_ticks_msec() < _rematch_deadline:
+		var response := await request(HTTPClient.METHOD_GET, "espera", null, "orderBy=%22%24key%22&limitToLast=100")
+		if gen != _gen:
+			return
+		if int(response["status"]) == 200:
+			for id: String in rematch_candidates(response["json"], peer, space, float(response["now"])):
+				if gen != _gen:
+					return
+				if await _try_join(id):
+					return
+		await get_tree().create_timer(1.0).timeout
+	if gen == _gen and phase == "searching":
+		_fail(Loc.t("El rival no aceptó la revancha a tiempo."))
+
+
 ## Busca rival en el espacio `space` (ritmo): se une a una partida que espera o abre la suya. Las señales avisan
 ## del resto.
 func start(space: String = "0+0", target: String = "") -> void:
 	if _retrying or (phase != "idle" and phase != "ended"):
 		return
 	parked = false
+	_clear_rematch()
 	_skip = {}
 	await _search(space, target)
 
@@ -809,6 +901,7 @@ func _reset() -> void:
 
 
 func _fail(message: String) -> void:
+	_clear_rematch()
 	_gen += 1
 	_stop_stream()
 	phase = "idle"
@@ -834,6 +927,11 @@ func _try_join(id: String) -> bool:
 	var mine := game_id
 	var reply := await request(HTTPClient.METHOD_GET, "partidas/" + id)
 	if gen != _gen or (phase == "waiting" and _ready_offered):
+		return false
+	if is_rematch():
+		if int(reply["status"]) != 200 or not rematch_matches(reply["json"], uid, _rematch_peer, _rematch_from, rhythm):
+			return false
+	elif int(reply["status"]) == 200 and reply["json"] is Dictionary and reply["json"].has("soloRival"):
 		return false
 	var fields := {"rival": uid, "unidoEn": {".sv": "timestamp"}}
 	if int(reply["status"]) == 200 and reply["json"] is Dictionary:
@@ -977,6 +1075,9 @@ func _open() -> void:
 	var gen := _gen
 	var id := new_game_id(int(_server_now() / 1000.0), _rng)
 	var fields := {"creador": uid, "ritmo": rhythm, "confirmacion": true}
+	if is_rematch():
+		fields["soloRival"] = _rematch_peer
+		fields["revanchaDe"] = _rematch_from
 	if rating_enabled:
 		fields["ratedHost"] = true
 	var a := await request(HTTPClient.METHOD_PATCH, "partidas/" + id, fields)
@@ -984,7 +1085,7 @@ func _open() -> void:
 		fields.erase("ratedHost")
 		a = await request(HTTPClient.METHOD_PATCH, "partidas/" + id, fields)
 	# Durante el despliegue, las reglas anteriores solo permiten la sala clásica.
-	if gen == _gen and int(a["status"]) in [401, 403]:
+	if gen == _gen and not is_rematch() and int(a["status"]) in [401, 403]:
 		a = await request(HTTPClient.METHOD_PATCH, "partidas/" + id, {"creador": uid, "ritmo": rhythm})
 	if gen != _gen:
 		if int(a["status"]) == 200:
@@ -994,6 +1095,8 @@ func _open() -> void:
 		_fail(Loc.f("No se pudo abrir la partida (código %d/%d).", [int(a["status"]), 0]))
 		return
 	var row := {"creador": uid, "latido": {".sv": "timestamp"}, "ritmo": rhythm}
+	if is_rematch():
+		row["privada"] = true
 	# Los que he bloqueado no se unen a mi partida (los 50 últimos). Van como rutas («no/<uid>»): las reglas solo
 	# dejan escribir cada uno por separado; la lista entera de golpe («no»: {…}) daba 401 («código 200/401», 16 nov).
 	row.merge(blocked_row(blocked))
@@ -1011,19 +1114,23 @@ func _open() -> void:
 	game_id = id
 	_role = "creador"
 	phase = "waiting"
-	_announce_wait(id, gen)
+	if not is_rematch():
+		_announce_wait(id, gen)
 	_listen("partidas/" + id)
 	_send_profile(id)
 
 
 func _process(delta: float) -> void:
+	if is_rematch() and phase in ["searching", "waiting", "joining"] and Time.get_ticks_msec() >= _rematch_deadline:
+		leave()
+		_fail(Loc.t("El rival no aceptó la revancha a tiempo."))
 	if not _rating_pending.is_empty():
 		_rating_tick += delta
 		if _rating_tick >= (5.0 if ranked and phase in ["playing", "ended"] else 60.0) and not _rating_busy:
 			_rating_tick = 0.0
 			_rating_flush()
-	if _bg != null and (phase == "waiting") != _bg_on:
-		_bg_on = phase == "waiting"
+	if _bg != null and (phase == "waiting" and not is_rematch()) != _bg_on:
+		_bg_on = phase == "waiting" and not is_rematch()
 		if _bg_on:
 			_bg_start()
 		else:
@@ -1041,7 +1148,7 @@ func _process(delta: float) -> void:
 		if _hb_t >= HEARTBEAT and not _hb_busy:
 			_hb_t = 0.0
 			_heartbeat()
-		if _scan_t >= SCAN and not _scan_busy and not parked:
+		if _scan_t >= SCAN and not _scan_busy and not parked and not is_rematch():
 			_scan_t = 0.0
 			_scan_older()
 	if phase == "playing" and not _press_sending and press_unconfirmed(int(_my_press["n"]), int(_clock.get("presses", 0))):
@@ -1077,7 +1184,13 @@ func _bg_start() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_RESUMED and _bg != null and str(_bg.call("state")) == "cancelled":
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		_rematch_foreground = false
+	elif what == NOTIFICATION_APPLICATION_RESUMED:
+		_rematch_foreground = true
+		if is_rematch() and has_ready_offer():
+			accept_ready()
+	if what == NOTIFICATION_APPLICATION_RESUMED and not is_rematch() and _bg != null and str(_bg.call("state")) == "cancelled":
 		# Se tocó «Dejar de esperar» en el aviso: el servicio ya borró la partida en espera.
 		_bg.call("clearState")
 		_bg_on = false
@@ -1098,7 +1211,7 @@ func _heartbeat() -> void:
 
 ## Si mientras espero otro jugador abrió una partida anterior a la mía, me uno a ella (así no esperamos los dos).
 func can_park() -> bool:
-	return phase == "waiting" and not _ready_offered and not _lobby_cleaned and not _scan_busy
+	return phase == "waiting" and not is_rematch() and not _ready_offered and not _lobby_cleaned and not _scan_busy
 
 
 func _scan_older() -> void:
@@ -1120,6 +1233,10 @@ func _give_up_join() -> void:
 
 func _retry_ready() -> void:
 	if _retrying or phase not in ["waiting", "joining"]:
+		return
+	if is_rematch():
+		leave()
+		_fail(Loc.t("La revancha no pudo comenzar."))
 		return
 	_retrying = true
 	var id := game_id
@@ -1175,6 +1292,8 @@ func _on_tree() -> void:
 			if not _ready_offered:
 				_ready_offered = true
 				ready_offer.emit()
+			if is_rematch() and _rematch_foreground:
+				accept_ready()
 			var rival_ok := bool(doc.get("confirmados", {}).get(str(doc.get("rival", "")), false))
 			if _role == "creador" and mutual and not _listo_sent and ready_seconds() > -5 and ready_accepted() and rival_ok:
 				_listo_sent = true
@@ -1185,6 +1304,7 @@ func _on_tree() -> void:
 		return
 	if phase == "searching" or phase == "waiting" or phase == "joining":
 		phase = "playing"
+		_clear_rematch()
 		ranked = bool(doc.get("ratedHost", false)) and bool(doc.get("ratedGuest", false))
 		if ranked:
 			_rating_track(game_id)
@@ -1401,34 +1521,49 @@ func _stamp_untimed(doc: Variant) -> void:
 ## Mi rival no juega ni contesta: gano por abandono. Se apunta en «fin» (si las reglas aún no lo admiten, la
 ## partida se borra igual y su app lo entiende al volver). Sin reloj y sin `force`, solo si ya pasaron los 4
 ## minutos desde la última marca del servidor; `force` es para el «?» sin respuesta (app cerrada), que ya existía.
-func claim_abandon(loser: int, force: bool = false) -> void:
-	if phase != "playing" or (loser != 0 and loser != 1):
-		return
-	if base_ms <= 0.0 and not force:
+## Misma elegibilidad que la reclamación: -1 no disponible, 0 disponible, >0 espera pendiente.
+## En clasificadas el servidor conserva la decisión final, aunque el rival no responda al gesto.
+func abandon_wait_ms(loser: int, force: bool = false) -> float:
+	if phase != "playing" or loser not in [0, 1] or loser == my_color:
+		return -1.0
+	if not ranked and force:
+		return 0.0
+	if base_ms <= 0.0:
 		var st := untimed_abandon()
-		if st.is_empty() or not bool(st["claimable"]) or int(st["side"]) != loser:
-			return
+		if not bool(st.get("known", false)) or int(st.get("side", -1)) != loser:
+			return -1.0
+		return maxf(0.0, float(st["left_ms"]))
+	var limit := idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS
 	if ranked:
-		var elapsed := _server_now() - float(_clock.get("since", 0))
-		if base_ms <= 0.0:
-			var st := untimed_abandon()
-			if not bool(st.get("claimable", false)) or int(st.get("side", -1)) != loser:
-				return
-		else:
-			if int(_clock.get("side", -1)) != loser or elapsed < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
-			var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
-			if seen is Dictionary and _server_now() - float(seen.get(rival_uid, 0)) < idle_limit_ms(base_ms) + IDLE_ANSWER_MS + IDLE_GRACE_MS:
-				return
-	var path := "partidas/%s/claims/%s" % [game_id, uid] if ranked else "partidas/%s/fin" % game_id
-	await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
-	if ranked:
-		if _rating_pending.has(game_id):
-			_rating_pending[game_id]["claim"] = true
+		var since := float(_clock.get("since", 0))
+		if int(_clock.get("side", -1)) != loser or since <= 0.0 or on_move() != loser:
+			return -1.0
+		var seen: Variant = _sse_tree.get("sigo", {}) if _sse_tree is Dictionary else {}
+		if seen is Dictionary:
+			since = maxf(since, float(seen.get(rival_uid, 0)))
+		return maxf(0.0, limit - (_server_now() - since))
+	if on_move() != loser:
+		return -1.0
+	return maxf(0.0, limit - idle_ms(loser))
+
+
+func claim_abandon(loser: int, force: bool = false) -> bool:
+	if abandon_wait_ms(loser, force) != 0.0:
+		return false
+	var id := game_id
+	var gen := _gen
+	var was_ranked := ranked
+	var path := "partidas/%s/claims/%s" % [id, uid] if was_ranked else "partidas/%s/fin" % id
+	var result := await request(HTTPClient.METHOD_PUT, path, {"tipo": "abandono", "pierde": loser, "de": uid, "t": {".sv": "timestamp"}})
+	if int(result.get("status", 0)) != 200 or gen != _gen or id != game_id:
+		return false
+	if was_ranked:
+		if _rating_pending.has(id):
+			_rating_pending[id]["claim"] = true
 		_rating_flush()
 	else:
 		_end_with(loser, "ausencia")
-
+	return true
 
 ## Reloj ahora mismo (ms): {left: [blancas, negras], side: a quién le corre}. Si mi pulsación va de camino, mi reloj
 ## ya está parado.
@@ -1631,6 +1766,7 @@ func finish() -> void:
 
 ## Rendirse o salir: la partida se borra y el rival se entera.
 func leave() -> void:
+	_clear_rematch()
 	parked = false
 	_ready_offered = false
 	if phase == "idle":

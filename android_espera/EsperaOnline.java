@@ -5,6 +5,10 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Bundle;
+import com.google.firebase.analytics.FirebaseAnalytics;
+import java.util.EnumMap;
+import java.util.Arrays;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -86,6 +90,65 @@ public class EsperaOnline extends GodotPlugin {
 	@UsedByGodot
 	public String rivalTap() {
 		return getActivity() == null ? "" : RivalService.consume(getActivity());
+	}
+
+	// Analítica de uso voluntaria, independiente del consentimiento publicitario.
+	private volatile boolean analyticsSuspended = true;
+	private static final String ANALYTICS_PREF = "acw_analytics";
+	private static final String ANALYTICS_CHOICE = "choice";
+
+	@UsedByGodot
+	public int analyticsChoice() {
+		Activity a = getActivity();
+		return a == null ? -1 : a.getSharedPreferences(ANALYTICS_PREF, 0).getInt(ANALYTICS_CHOICE, -1);
+	}
+
+	@UsedByGodot
+	public void analyticsSetChoice(boolean enabled) {
+		Activity a = getActivity();
+		if (a == null) return;
+		a.getSharedPreferences(ANALYTICS_PREF, 0).edit().putInt(ANALYTICS_CHOICE, enabled ? 1 : 0).apply();
+		analyticsApply();
+	}
+
+	@UsedByGodot
+	public void analyticsSuspend(boolean suspend) {
+		analyticsSuspended = suspend;
+		analyticsApply();
+	}
+
+	private void analyticsApply() {
+		Activity a = getActivity();
+		if (a == null) return;
+		try {
+		FirebaseAnalytics analytics = FirebaseAnalytics.getInstance(a);
+		boolean allowed = !analyticsSuspended && analyticsChoice() == 1;
+		if (!allowed) analytics.setAnalyticsCollectionEnabled(false);
+		EnumMap<FirebaseAnalytics.ConsentType, FirebaseAnalytics.ConsentStatus> consent =
+				new EnumMap<>(FirebaseAnalytics.ConsentType.class);
+		for (FirebaseAnalytics.ConsentType type : FirebaseAnalytics.ConsentType.values())
+			consent.put(type, FirebaseAnalytics.ConsentStatus.DENIED);
+		if (allowed) consent.put(FirebaseAnalytics.ConsentType.ANALYTICS_STORAGE, FirebaseAnalytics.ConsentStatus.GRANTED);
+		analytics.setConsent(consent);
+		if (allowed) analytics.setAnalyticsCollectionEnabled(true);
+		} catch (RuntimeException | LinkageError unavailable) {
+			analyticsSuspended = true;
+		}
+	}
+
+	@UsedByGodot
+	public void analyticsEvent(String event, String detail) {
+		Activity a = getActivity();
+		if (a == null || analyticsSuspended || analyticsChoice() != 1) return;
+		if (!Arrays.asList("acw_game_start", "acw_game_complete", "acw_online_search", "acw_online_found",
+				"acw_tutor_limit", "acw_premium_offer", "acw_ad_request", "acw_ad_loaded", "acw_ad_load_failed",
+				"acw_ad_show_requested", "acw_ad_impression", "acw_ad_show_failed", "acw_ad_earned").contains(event)) return;
+		Bundle params = new Bundle();
+		if (Arrays.asList("local", "online", "lichess", "interstitial", "banner", "rewarded",
+				"hoy", "cupo", "premium", "opciones", "experto", "campeonato").contains(detail))
+			params.putString("context", detail);
+		try { FirebaseAnalytics.getInstance(a).logEvent(event, params); }
+		catch (RuntimeException | LinkageError unavailable) { analyticsSuspended = true; }
 	}
 
 	private static final int RC_SAVE = 7741;

@@ -401,6 +401,7 @@ static func build_list(d: Variant, items: Array) -> void:
 	var column := _vbox(0.0)
 	_fill(column, side - air, top, side - air, bottom)
 	root.add_child(column)
+	d._register_menu_banner(column)
 
 	# Cabecera: el icono de la app, el nombre y la pregunta.
 	var head := _hbox(u(16.0))
@@ -680,6 +681,7 @@ static func build_grid(d: Variant) -> void:
 	var column := _vbox(0.0)
 	_fill(column, side - air, top - u(4.0), side - air, bottom)
 	root.add_child(column)
+	d._register_menu_banner(column)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

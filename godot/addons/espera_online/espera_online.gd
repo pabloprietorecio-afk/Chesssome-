@@ -25,7 +25,7 @@ class AndroidExport extends EditorExportPlugin:
 		return platform is EditorExportPlatformAndroid
 
 	func _get_android_dependencies(_platform: EditorExportPlatform, _debug: bool) -> PackedStringArray:
-		return PackedStringArray(["com.google.firebase:firebase-messaging:24.1.2"])
+		return PackedStringArray(["com.google.firebase:firebase-messaging:24.1.2", "com.google.firebase:firebase-analytics:24.0.0"])
 
 	# El permiso de avisos (POST_NOTIFICATIONS) ya lo declara el complemento de notificaciones del mismo APK.
 	func _get_android_manifest_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
@@ -41,6 +41,8 @@ class AndroidExport extends EditorExportPlugin:
 	func _get_android_manifest_application_element_contents(_platform: EditorExportPlatform, _debug: bool) -> String:
 		return "\n".join([
 			'<meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />',
+			'<meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />',
+			'<meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />',
 			'<service android:name="com.pabloprieto.espera.RivalService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>',
 			'<activity android:name="com.pabloprieto.espera.RivalService$Open" android:exported="false" android:theme="@android:style/Theme.NoDisplay" />',
 			# Vuelta OAuth de Lichess por el esquema propio de la app (android_espera/LichessCallback.java):

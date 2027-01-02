@@ -1,8 +1,7 @@
 class_name Ads
 extends RefCounted
 ## Anuncios entre actividades (AdMob, plugin de Poing Studios, MIT). Reglas de producto (decisión de Pablo, 16 nov):
-##  - Nunca en Kids, ni en el cine, ni en el reloj, ni en mitad de una partida, problema o lección: solo al abrir
-##    el inicio, que es el momento entre actividades.
+##  - Nunca en Kids, cine, partidas online, ni en mitad de una partida, problema o lección. Solo en pausas naturales.
 ##  - Pocos: el primero tras `first_s` segundos de uso real y luego uno cada `gap_s` como mínimo (`max_per_session`).
 ##  - Sin marca infantil (decisión de Pablo, 28 nov): Kids está oculto y en Play la edad objetivo es 13+. Antes todo
 ##    el tráfico iba como «dirigido a niños» y contenido G, lo que recortaba mucho los anuncios. Ahora el contenido
@@ -15,13 +14,17 @@ const BRIDGE := "res://core/ads_admob.gd"
 const CONFIG := "res://data/ads.json"
 const TEST_APP_ID := "ca-app-pub-3940256099942544~3347511713"
 
-var cfg := {"first_s": 600, "gap_s": 480, "max_per_session": 6}
+var cfg := {"first_s": 240, "gap_s": 420, "max_per_session": 6}
 var active_s := 0.0
 var last_shown_s := -1.0
 var shown := 0
 var _bridge: RefCounted = null
 var _started := false
 var _next_check := 0.0
+var _completed_problems := 0
+var _last_problem_run := -1
+var _last_game_serial := -1
+const PROBLEMS_PER_BREAK := 3
 const WAIT_BANNER_DELAY_MS := 8000
 
 
@@ -34,6 +37,20 @@ static func startup_allowed(screen: String, phase: String, intro: bool, foregrou
 
 static func waiting_banner_due(wait_ms: int, phase: String, on_wait_screen: bool, blocked: bool) -> bool:
 	return on_wait_screen and not blocked and wait_ms >= WAIT_BANNER_DELAY_MS and phase in ["searching", "waiting"]
+
+
+## Menús y resultados fuera del tablero. No permite compartir espacio con la espera online.
+static func menu_banner_allowed(screen: String, blocked: bool) -> bool:
+	return not blocked and screen in ["home", "game_setup", "result"]
+
+
+func update_menu_banner(placement_id: int, budget_px: Vector2i) -> int:
+	if Premium.no_auto_ads():
+		placement_id = -1
+		budget_px = Vector2i.ZERO
+	if _bridge != null:
+		return int(_bridge.call("update_menu_banner", placement_id, budget_px))
+	return 0
 
 
 func waiting_banner_supported() -> bool:
@@ -75,8 +92,8 @@ static func is_due(active: float, last_shown: float, count: int, config: Diction
 	if count >= int(config.get("max_per_session", 6)):
 		return false
 	if last_shown < 0.0:
-		return active >= float(config.get("first_s", 600))
-	return active - last_shown >= float(config.get("gap_s", 480))
+		return active >= float(config.get("first_s", 240))
+	return active - last_shown >= float(config.get("gap_s", 420))
 
 
 ## Hay plugin y estamos en Android (si no, nada de lo demás se carga).
@@ -126,7 +143,7 @@ func tick(delta: float, blocked := false) -> void:
 		_bridge.call("prepare", should_prepare())
 
 
-## Al abrir el inicio. Devuelve true si ha salido un anuncio.
+## Una pausa natural. Devuelve true si el SDK ha aceptado la presentación.
 func maybe_show(blocked: bool) -> bool:
 	if _bridge == null or Premium.no_auto_ads():
 		return false
@@ -137,6 +154,26 @@ func maybe_show(blocked: bool) -> bool:
 		shown += 1
 		return true
 	return false
+
+
+## Cada partida normal terminada es una oportunidad; repintar el resultado no lo vuelve a intentar.
+func game_break(serial: int, blocked: bool) -> bool:
+	if blocked or serial == _last_game_serial:
+		return false
+	_last_game_serial = serial
+	return maybe_show(false)
+
+
+## Como máximo una oportunidad por cada tres problemas resueltos, sin contar repintados.
+func problem_break(run: int, blocked: bool) -> bool:
+	if blocked or run == _last_problem_run:
+		return false
+	_last_problem_run = run
+	_completed_problems += 1
+	if _completed_problems < PROBLEMS_PER_BREAK:
+		return false
+	_completed_problems = 0
+	return maybe_show(false)
 
 
 func reward_ready(kind: String) -> bool:

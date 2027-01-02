@@ -580,6 +580,32 @@ func _initialize() -> void:
 	await _frames(3)
 	_ok(demo.mode == "game" and bool(demo.game.get("online", false)), "empieza la partida online")
 	_ok(demo.game_state == "think" and not demo.view.interactive, "con negras, espera al rival")
+	# Sin red: una sola pregunta muestra la espera real y habilita el mismo botón.
+	var ab_old: Array = [demo.online.phase, demo.online.ranked, demo.online.my_color, demo.online.base_ms, demo.online._sse_tree, demo.online.rival_alive_at]
+	demo.online.phase = "playing"
+	demo.online.ranked = true
+	demo.online.my_color = 1
+	demo.online.base_ms = 0.0
+	demo.online._sse_tree = {"listo": demo.online._server_now() - 230000.0}
+	demo.online.rival_alive_at = 0
+	demo._ping_at = Time.get_ticks_msec() - demo.PING_SILENT_MS - 1
+	demo._ping_told = false
+	demo._ping_tick()
+	_ok(is_instance_valid(demo._abandon_button) and demo._abandon_button.disabled, "abandono: no ofrece un botón que el servidor rechazaría")
+	demo.online._sse_tree["listo"] = demo.online._server_now() - 241000.0
+	demo._update_abandon_button()
+	_ok(is_instance_valid(demo._abandon_button) and not demo._abandon_button.disabled, "abandono: se habilita sin volver a preguntar")
+	demo.online.rival_alive_at = maxi(1, Time.get_ticks_msec())
+	demo._ping_tick()
+	_ok(not is_instance_valid(demo._abandon_button) and demo._ping_at == -1, "abandono: respuesta tardía cancela la reclamación")
+	demo._close_thinking()
+	demo._close_idle_offer()
+	demo.online.phase = ab_old[0]
+	demo.online.ranked = ab_old[1]
+	demo.online.my_color = ab_old[2]
+	demo.online.base_ms = ab_old[3]
+	demo.online._sse_tree = ab_old[4]
+	demo.online.rival_alive_at = ab_old[5]
 	demo.game_clocked = true
 	demo.online.base_ms = 300000.0
 	demo.online._clock = {"presses": 0}

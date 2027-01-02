@@ -32,6 +32,55 @@ class SeedProbe extends Online:
 		return {"r": 1500, "n": 0, "provisional": true, "seedable": true}
 
 
+class AbandonProbe extends Online:
+	var now := 1000000.0
+	var status := 200
+	var writes := 0
+
+	func _server_now() -> float:
+		return now
+
+	func request(_method: HTTPClient.Method, _path: String, _body: Variant = null, _query: String = "") -> Dictionary:
+		writes += 1
+		return {"status": status}
+
+	func _rating_flush() -> void:
+		pass
+
+
+func _test_abandon_claim() -> void:
+	var probe := AbandonProbe.new()
+	probe.phase = "playing"
+	probe.my_color = 1
+	probe.uid = "me"
+	probe.rival_uid = "rival"
+	probe.game_id = "fixture"
+	probe.ranked = true
+	probe._sse_tree = {"listo": 1000000}
+	probe.now += 239000.0
+	_ok(probe.abandon_wait_ms(0, true) == 1000.0, "una sola pregunta: cuenta atrás hasta el límite real")
+	_ok(not await probe.claim_abandon(0, true) and probe.writes == 0, "no reclama antes del límite")
+	probe.now += 1000.0
+	_ok(probe.abandon_wait_ms(0, true) == 0.0, "se habilita automáticamente al vencer el plazo")
+	_ok(probe.abandon_wait_ms(1, true) < 0.0, "no puede reclamar contra su propio color")
+	probe.status = 503
+	_ok(not await probe.claim_abandon(0, true) and probe.phase == "playing", "fallo de red no finaliza la partida")
+	probe.status = 200
+	_ok(await probe.claim_abandon(0, true) and probe.writes == 2, "reintenta la misma reclamación sin volver a preguntar")
+	probe.base_ms = 300000.0
+	probe._clock = {"side": 0, "since": 1000000.0, "left": [300000.0, 300000.0], "presses": 0}
+	probe.now = 1080000.0
+	_ok(probe.abandon_wait_ms(0, true) == 25000.0, "con reloj respeta umbral de inactividad")
+	probe._sse_tree["sigo"] = {"rival": 1070000.0}
+	_ok(probe.abandon_wait_ms(0, true) == 95000.0, "respuesta del rival reinicia plazo con reloj")
+	probe.ranked = false
+	probe.status = 403
+	_ok(not await probe.claim_abandon(0, true) and probe.phase == "playing", "no puntúa abandono amistoso rechazado por Firebase")
+	probe.status = 200
+	_ok(await probe.claim_abandon(0, true) and probe.phase == "ended", "abandono amistoso solo tras confirmación")
+	probe.free()
+
+
 func _test_seed_client() -> void:
 	var probe := SeedProbe.new()
 	probe.uid = "local"
@@ -79,6 +128,16 @@ func _init() -> void:
 	_ok(not Online.is_fresh(null, 1.0), "sin latido")
 	_ok(Online.parse_http_date("Sun, 15 Nov 2026 04:00:00 GMT") == 1794715200000.0, "fecha HTTP")
 	_ok(Online.parse_http_date("basura") < 0.0, "fecha HTTP rota")
+
+	var rooms := {"private": {"creador": "host", "ritmo": "5+3", "latido": 100000, "privada": true}, "public": {"creador": "host", "ritmo": "5+3", "latido": 100000}, "other": {"creador": "other", "ritmo": "5+3", "latido": 100000, "privada": true}, "stale": {"creador": "host", "ritmo": "5+3", "latido": 1, "privada": true}, "rhythm": {"creador": "host", "ritmo": "3+0", "latido": 100000, "privada": true}}
+	_ok(Online.spaces_of(rooms, "guest", 110000.0, {}) == {"5+3": ["public"]}, "revancha: no aparece en búsqueda pública")
+	_ok(Online.rematch_candidates(rooms, "host", "5+3", 110000.0) == ["private"], "revancha: solo anfitrión, ritmo y latido correctos")
+	var rematch_doc := {"creador": "host", "ritmo": "5+3", "soloRival": "guest", "revanchaDe": id}
+	_ok(Online.rematch_matches(rematch_doc, "guest", "host", id, "5+3"), "revancha: ambos jugadores y partida anterior correctos")
+	_ok(not Online.rematch_matches(rematch_doc, "stranger", "host", id, "5+3"), "revancha: rechaza tercero")
+	_ok(not Online.rematch_matches(rematch_doc, "guest", "host", "previous-other", "5+3"), "revancha: rechaza partida anterior distinta")
+	rematch_doc["rival"] = "guest"
+	_ok(not Online.rematch_matches(rematch_doc, "guest", "host", id, "5+3"), "revancha: no reutiliza sala ocupada")
 
 	# SSE en trozos
 	var a := Online.sse_push("", "event: put\ndata: {\"path\":\"/\",\"da")
@@ -248,6 +307,7 @@ func _init() -> void:
 	_ok(decoded != null and decoded.mix_rate == 8000 and decoded.data.size() == 16000, "chat: voz PCM se comprime en formato acotado y reproducible")
 	_ok(OnlineChat.decode_voice("AAAA") == null and OnlineChat.decode_voice("A".repeat(128004)) == null, "chat: audio vacío/grande rechazado")
 	_ok(OnlineChat.read_rows({"m00":{"kind":"text","body":"hola","t":2},"m60":{"kind":"text","body":"fuera","t":2}}, false).size() == 1, "chat: límite de mensajes")
+	await _test_abandon_claim()
 	await _test_seed_client()
 	print("%d comprobaciones, %d fallos" % [hechos, fallos])
 	if fallos == 0:

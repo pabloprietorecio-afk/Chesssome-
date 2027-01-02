@@ -1332,6 +1332,7 @@ func _ready() -> void:
 	add_child(music_player)
 	if use_settings:
 		_load_settings()
+		AcwAnalytics.suspend(kids)
 		_load_course_progress()
 		# Compras y estado de la cuenta (Premium, cupo): al abrir la app, sin esperar a nada.
 		pagos.start()
@@ -1417,6 +1418,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
 		_chat_stop_recording(false)
 		_wait_ad_foreground = false
+		_clear_menu_banner()
 		ads.update_waiting_banner(-1, Vector2i.ZERO)
 		_aviso_refresh()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
@@ -2608,6 +2610,11 @@ func _refresh(animate: bool = true) -> void:
 	_sync_result_popup()
 	_layout(animate)
 	_sync_game_elo_popup()
+	if mode == "game" and game_state == "over" and not bool(game.get("saved", false)) \
+			and not bool(game.get("online", false)) and not bool(game.get("lichess", false)) \
+			and str(game.get("unit", "")) == "" and str(game.get("variant", "")) == "" \
+			and str(game.get("campeonato", "")) == "" and not game_moves.is_empty():
+		_game_end_ad.call_deferred(game_serial, run_id)
 
 
 ## Botones del pie. Mientras se resuelve: Pista, Un paso, Solución y Saltar. Tras resolver un paso: Solución y
@@ -3066,8 +3073,11 @@ func _toggle_summary() -> void:
 
 
 func _close_result_popup() -> void:
+	var eligible := result_popup and phase == Phase.SOLVED and mode in ["train", "free"]
 	result_popup = false
 	_refresh()
+	if eligible:
+		ads.problem_break(run_id, _automatic_ad_blocked())
 
 
 ## Ventana «¡Resuelto!» sobre el tablero, semitransparente, con «OK». No tapa la barra de abajo: «Siguiente»
@@ -4173,6 +4183,8 @@ func _build_sheet() -> void:
 		box.add_child(_button("spark", "Valorar la app", _open_store_page, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 		# UE: el jugador tiene que poder cambiar su consentimiento de anuncios (política de Google, UMP). Solo sale
 		# cuando Google lo marca como necesario para este jugador.
+		if AcwAnalytics.available():
+			box.add_child(_switch_row("shield", "sky", "Estadísticas de uso", "Opcional: ayuda a mejorar la app enviando estadísticas a Google Analytics. Sin jugadas ni preguntas al tutor.", AcwAnalytics.choice() == 1, AcwAnalytics.set_choice))
 		if ads.privacy_required():
 			box.add_child(_button("shield", "Privacidad de los anuncios", ads.show_privacy, _c("field"), _c("ink"), {"font_size": F_SUB, "height": 104.0, "icon": 50.0}))
 	var about := _para(Loc.f("A Chess Way · %s", app_version), F_CAP, _c("quiet"), font_regular)
@@ -6472,11 +6484,86 @@ func _set_home_style(i: int) -> void:
 
 
 var _ads_waiting := false
+var _analytics_prompted := false
+var _menu_ad_layout: Control
+var _menu_ad_base_top := 0.0
+var _menu_ad_id := 1000000000
+var _menu_ad_active := false
+var _menu_ad_shown := false
+
+
+## Reserva solo tras carga. El fondo del menú queda intacto; nunca se superpone al tablero.
+func _register_menu_banner(layout: Control) -> void:
+	_menu_ad_layout = layout
+	_menu_ad_base_top = layout.offset_top
+	_menu_ad_id += 1
+	_menu_ad_active = false
+	_menu_ad_shown = false
+
+
+func _clear_menu_banner() -> void:
+	if _menu_ad_active:
+		ads.update_waiting_banner(-1, Vector2i.ZERO)
+		_menu_ad_id += 1
+	_menu_ad_active = false
+	_menu_ad_shown = false
+	if is_instance_valid(_menu_ad_layout):
+		_menu_ad_layout.offset_top = _menu_ad_base_top
+
+
+func _sync_menu_banner() -> void:
+	if not is_instance_valid(_menu_ad_layout):
+		return
+	if not Ads.menu_banner_allowed(progress_kind, _automatic_ad_blocked()) \
+			or not is_instance_valid(progress) or not progress.visible \
+			or not ads.waiting_banner_supported():
+		_clear_menu_banner()
+		return
+	var canvas := get_viewport_rect().size
+	var win := DisplayServer.window_get_size()
+	var safe := DisplayServer.get_display_safe_area()
+	if canvas.y <= 0.0 or win.y <= 0 or safe.size.x <= 0 or canvas.y < canvas.x * 1.55:
+		_clear_menu_banner()
+		return
+	var px_scale := float(win.y) / canvas.y
+	var budget := Vector2i(safe.size.x - roundi(32.0 * px_scale), floori(win.y * 0.12))
+	_menu_ad_active = true
+	var height_px := ads.update_menu_banner(_menu_ad_id, budget)
+	_menu_ad_layout.offset_top = _menu_ad_base_top + ceili(float(height_px) / px_scale) + 32 if height_px > 0 else _menu_ad_base_top
+	if height_px > 0 and not _menu_ad_shown:
+		_menu_ad_shown = true
+		_show_menu_banner_after_layout(_menu_ad_id)
+
+
+func _show_menu_banner_after_layout(id: int) -> void:
+	await get_tree().process_frame
+	if id == _menu_ad_id and _menu_ad_active and is_instance_valid(_menu_ad_layout) \
+			and _menu_ad_layout.offset_top > _menu_ad_base_top \
+			and Ads.menu_banner_allowed(progress_kind, _automatic_ad_blocked()):
+		ads.show_waiting_banner(id)
 
 
 ## Tras el arranque, una búsqueda activa también puede inicializar UMP. Entrar rápido en Online
 ## no debe dejar AdMob esperando a que el jugador vuelva a Inicio.
+func _automatic_ad_blocked() -> bool:
+	return not use_settings or kids or Premium.no_auto_ads() or not _wait_ad_foreground \
+		or _intro_on_screen() or sheet_kind != "" or is_instance_valid(confirm_node) \
+		or online_busy or (online != null and online.phase != "idle") \
+		or (lichess != null and lichess.phase in ["seeking", "playing"]) or _game_live()
+
+
+func _game_end_ad(serial: int, run: int) -> void:
+	if serial != game_serial or run != run_id or mode != "game" or game_state != "over" or progress_kind != "":
+		return
+	if view.board.is_animating():
+		_when_board_still(func() -> void: _game_end_ad(serial, run))
+		return
+	ads.game_break(serial, _automatic_ad_blocked())
+
+
 func _ads_start_safe() -> bool:
+	if is_instance_valid(confirm_node) or sheet_kind != "":
+		return false
 	var phase := online.phase if online != null and online_busy and is_instance_valid(progress) and progress.visible else "idle"
 	return Ads.startup_allowed(progress_kind, phase, _intro_on_screen(), _wait_ad_foreground, kids, _waiting_ad_blocked())
 
@@ -6490,7 +6577,24 @@ func _ads_start_later() -> void:
 		await _wait(0.5)
 	_ads_waiting = false
 	if is_inside_tree() and _ads_start_safe():
-		ads.start()
+		if progress_kind == "home" and not is_instance_valid(confirm_node) and AcwAnalytics.available() \
+				and AcwAnalytics.choice() < 0 and not _analytics_prompted:
+			_analytics_prompted = true
+			_ads_waiting = true
+			var column := _popup("Estadísticas de uso", "¿Quieres ayudar a mejorar A Chess Way enviando estadísticas de uso a Google Analytics? Es opcional; puedes cambiarlo en Opciones. No se envían tus jugadas ni preguntas al tutor.")
+			var accept := _button("check", "Aceptar", func() -> void:
+				AcwAnalytics.set_choice(true)
+				_close_confirm(), _c("field"), _c("ink"), _offer_opts())
+			var reject := _button("close", "No, gracias", func() -> void:
+				AcwAnalytics.set_choice(false)
+				_close_confirm(), _c("field"), _c("ink"), _offer_opts())
+			column.add_child(accept)
+			column.add_child(reject)
+			while is_inside_tree() and is_instance_valid(confirm_node):
+				await _wait(0.5)
+			_ads_waiting = false
+		if is_inside_tree() and _ads_start_safe():
+			ads.start()
 
 
 func _daily_limits_apply() -> bool:
@@ -6546,7 +6650,7 @@ func _open_home() -> void:
 		_place_tip()
 		_ads_start_later()
 		# Entre actividades y solo aquí (core/ads.gd): nunca en Kids, online ni en mitad de nada.
-		ads.maybe_show(kids or Premium.no_auto_ads() or (online != null and online.phase != "idle") or online_busy)
+		ads.maybe_show(_automatic_ad_blocked())
 		return
 	var page := _page("home")
 	var body: VBoxContainer = page["body"]
@@ -7918,13 +8022,13 @@ func _open_online() -> void:
 	if compact:
 		body.add_child(_lobby_heading(roomy))
 	else:
-		body.add_child(_centered(_para("Buscando rival" if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
+		body.add_child(_centered(_para(("Revancha" if online.is_rematch() else "Buscando rival") if online_busy else "Jugar online", F_LARGE, _c("ink"), font_display)))
 	if not online_busy and not kids:
 		body.add_child(_spacer(4.0 if roomy else (0.0 if compact else 18.0)))
 		body.add_child(_elo_overview(compact, roomy))
 	var about := "Elige un ritmo. Si alguien espera en ese espacio, jugáis ya; si no, esperas tú a que entre un rival." if online_name != "" else ""
 	if online_busy:
-		about = Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
+		about = Loc.t("Si ambos pedís revancha, empieza una nueva partida con el mismo ritmo.") if online.is_rematch() else Loc.f("Espacio %s. Te avisaremos cuando entre alguien.", Online.space_label(online_space))
 	if about != "" and not compact:
 		body.add_child(_spacer(10.0))
 		body.add_child(_centered(_para(about, F_BODY + 2, _c("quiet"), font_medium)))
@@ -8671,7 +8775,7 @@ func _unblock(id: String) -> void:
 
 func _waiting_ad_blocked() -> bool:
 	return kids or not _wait_ad_foreground or sheet_kind != "" or is_instance_valid(confirm_node) \
-		or Premium.no_auto_ads() or (online != null and online.has_ready_offer())
+		or Premium.no_auto_ads() or (online != null and (online.has_ready_offer() or online.is_rematch()))
 
 
 func _sync_waiting_banner() -> void:
@@ -8739,6 +8843,7 @@ func _online_search(space: String = "", target: String = "") -> void:
 	var gr := GameLog.game_rating(_log())
 	online.my_game_rating = {} if kids else {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
 	_open_online()
+	AcwAnalytics.event("acw_online_search", "online")
 	online.start(online_space, target)
 	_ads_start_later()
 
@@ -8780,7 +8885,7 @@ func _sync_online_offer() -> void:
 		return
 	if is_instance_valid(_wait_park_button):
 		# La búsqueda inicial también puede unirse a una sala de una versión anterior.
-		_wait_park_button.visible = online.phase == "waiting" and not online.has_ready_offer()
+		_wait_park_button.visible = online.phase == "waiting" and not online.is_rematch() and not online.has_ready_offer()
 		_wait_park_button.disabled = not online.can_park()
 	var offer := online_busy and online.has_ready_offer() and not kids
 	if not offer:
@@ -8940,6 +9045,7 @@ func _lichess_seek() -> void:
 	lichess_status = ""
 	online_rival = {}
 	_rival_tex = null
+	AcwAnalytics.event("acw_online_search", "lichess")
 	lichess.seek(int(lichess_clock[0]), int(lichess_clock[1]), lichess_rated)
 	_open_lichess_page()
 
@@ -9257,13 +9363,21 @@ func _online_ended(reason: String, winner: int) -> void:
 ## fuera también vale como «Sigo aquí»; cerrar la oferta, como «Seguir esperando».
 var _idle_ask_node: Control = null
 var _idle_offer_node: Control = null
+var _abandon_button: Button = null
+var _abandon_claim_busy := false
 var _idle_snooze_until := 0
 
 
 func _online_idle_tick() -> void:
 	if online.phase != "playing":
 		return
+	if _idle_offer_node != null and not is_instance_valid(_idle_offer_node):
+		_idle_offer_node = null
+		_ping_offer = false
+		_abandon_button = null
+		_idle_snooze_until = Time.get_ticks_msec() + 60000
 	_ping_tick()
+	_update_abandon_button()
 	if online.base_ms <= 0.0:
 		_untimed_abandon_tick()
 		return
@@ -9273,9 +9387,6 @@ func _online_idle_tick() -> void:
 		# Se cerró tocando fuera: estaba ahí.
 		_idle_ask_node = null
 		online.still_here()
-	if _idle_offer_node != null and not is_instance_valid(_idle_offer_node):
-		_idle_offer_node = null
-		_idle_snooze_until = Time.get_ticks_msec() + 60000
 	if mover == game_color:
 		if not _ping_offer:
 			_close_idle_offer()
@@ -9306,7 +9417,7 @@ func _untimed_abandon_tick() -> void:
 		return
 	var mover := int(st["side"])
 	var left := float(st["left_ms"])
-	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and not _ping_offer and not bool(st["claimable"]):
+	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and not _ping_offer and (not bool(st["claimable"]) or mover == game_color):
 		_close_idle_offer()  # el rival movió: la oferta ya no vale
 	if bool(st["warn"]) or (bool(st["claimable"]) and mover == game_color):
 		var secs := maxi(0, ceili(left / 1000.0))
@@ -9340,9 +9451,11 @@ func _offer_untimed_win() -> void:
 		return
 	var column := _popup("Tu rival no mueve", "Lleva 4 minutos sin mover. Puedes ganar la partida por abandono o seguir esperando.")
 	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-	column.add_child(_button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts))
+	_abandon_button = _button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts)
+	column.add_child(_abandon_button)
 	column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 	_idle_offer_node = confirm_node
+	_update_abandon_button()
 	Input.vibrate_handheld(200)
 
 
@@ -9368,21 +9481,59 @@ func _offer_idle_win(idle: float) -> void:
 	var how_long := Loc.f("%d min", minutes) if minutes >= 1 else Loc.f("%d s", int(idle / 1000.0))
 	var column := _popup("Tu rival no contesta", Loc.f("Lleva %s sin jugar y no ha contestado a «¿Sigues ahí?». Puedes ganar la partida por abandono o seguir esperando.", how_long))
 	var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-	column.add_child(_button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts))
+	_abandon_button = _button("check", "Ganar por abandono", _claim_idle_win, _c("accent"), _c("accent_ink"), opts)
+	column.add_child(_abandon_button)
 	column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 	_idle_offer_node = confirm_node
+	_update_abandon_button()
 	Input.vibrate_handheld(200)
 
 
+func _update_abandon_button() -> void:
+	if not is_instance_valid(_abandon_button) or not is_instance_valid(_idle_offer_node) or confirm_node != _idle_offer_node:
+		return
+	var wait := online.abandon_wait_ms(1 - game_color, _ping_offer)
+	var label := Loc.t("Ganar por abandono")
+	if _abandon_claim_busy:
+		label = Loc.t("Comprobando…")
+	elif wait > 0.0:
+		var secs := ceili(wait / 1000.0)
+		label = "%s (%d:%02d)" % [label, secs / 60, secs % 60]
+	elif wait < 0.0:
+		label = Loc.t("Comprobando…") if online.on_move() != game_color else Loc.t("Te toca mover")
+	_abandon_button.disabled = _abandon_claim_busy or wait != 0.0
+	_abandon_button.modulate.a = 0.55 if _abandon_button.disabled else 1.0
+	var node: Variant = _abandon_button.get_meta("label_node", null)
+	if node is Label:
+		(node as Label).text = label
+
+
 func _claim_idle_win() -> void:
-	_close_idle_offer()
-	online.claim_abandon(1 - game_color)
+	_claim_abandon_from_offer(false)
 
 
-## Ganar tras el «?» sin respuesta (app cerrada): no espera a los 4 minutos de sin reloj.
 func _claim_ping_win() -> void:
-	_close_idle_offer()
-	online.claim_abandon(1 - game_color, true)
+	_claim_abandon_from_offer(true)
+
+
+func _claim_abandon_from_offer(force: bool) -> void:
+	if _abandon_claim_busy or online.abandon_wait_ms(1 - game_color, force) != 0.0:
+		_update_abandon_button()
+		return
+	_abandon_claim_busy = true
+	_update_abandon_button()
+	var id := online.game_id
+	var ok: bool = await online.claim_abandon(1 - game_color, force)
+	_abandon_claim_busy = false
+	if online.game_id != id or online.phase != "playing":
+		return
+	if ok:
+		_close_idle_offer()
+		_idle_snooze_until = Time.get_ticks_msec() + 60000
+		_board_bubble("check", "Comprobando…", "sky", false)
+	else:
+		_update_abandon_button()
+		_board_bubble("why", "No se ha podido confirmar. Revisa tu conexión.", "rose", false)
 
 
 func _keep_waiting() -> void:
@@ -9398,6 +9549,7 @@ func _close_idle_ask() -> void:
 
 func _close_idle_offer() -> void:
 	_ping_offer = false
+	_abandon_button = null
 	if _idle_offer_node != null and is_instance_valid(_idle_offer_node) and confirm_node == _idle_offer_node:
 		_close_confirm()
 	_idle_offer_node = null
@@ -9583,6 +9735,7 @@ func _record_game() -> void:
 	if game_recorded or kids or game_moves.is_empty() or str(game.get("unit", "")) != "" or str(game.get("variant", "")) != "" or bool(game.get("saved", false)):
 		return
 	game_recorded = true
+	AcwAnalytics.event("acw_game_complete", "lichess" if bool(game.get("lichess", false)) else ("online" if bool(game.get("online", false)) else "local"))
 	var is_online := bool(game.get("online", false))
 	var is_lichess := bool(game.get("lichess", false))
 	var rid := ""
@@ -10763,20 +10916,28 @@ const PING_SILENT_MS := 20000
 ## Cuándo pregunté «¿Sigues ahí?» (ms) o −1.
 var _ping_at := -1
 var _ping_told := false
+var _ping_sending := false
 ## La ventana de abandono abierta viene del «?» (la lógica del turno no la cierra).
 var _ping_offer := false
 
 
 func _ask_rival_here(again: bool = false) -> void:
 	var now := Time.get_ticks_msec()
+	if _ping_sending:
+		return
 	if not again and _ping_at != -1 and now - _ping_at < 30000:
 		_board_bubble("why", "Ya se lo has preguntado. Espera un poco.", "sky", false)
 		return
+	var id := online.game_id
+	_ping_sending = true
 	var ok: bool = await online.send_gesture("pregunta")
+	_ping_sending = false
+	if online.game_id != id or online.phase != "playing":
+		return
 	if not ok:
 		_board_bubble("why", "No se ha podido preguntar. Revisa tu conexión.", "rose", false)
 		return
-	_ping_at = Time.get_ticks_msec()
+	_ping_at = now  # contar desde el envío: la respuesta puede llegar antes que el HTTP del gesto
 	_ping_told = false
 
 
@@ -10840,7 +11001,7 @@ func _ping_tick() -> void:
 		_ping_at = -1
 		return
 	var now := Time.get_ticks_msec()
-	if online.rival_alive_at > _ping_at:
+	if online.rival_alive_at >= _ping_at and online.rival_alive_at > 0:
 		_ping_at = -1
 		if _ping_told and confirm_node != null and is_instance_valid(confirm_node) and confirm_node == _idle_offer_node:
 			_close_idle_offer()
@@ -10850,12 +11011,14 @@ func _ping_tick() -> void:
 	# el turno de quien sea (Pablo, 22 nov). Si hay otra ventana abierta, espera a que se cierre.
 	if not _ping_told and now - _ping_at >= PING_SILENT_MS and _idle_offer_node == null and (confirm_node == null or not is_instance_valid(confirm_node)):
 		_ping_told = true
-		var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión.") + " " + Loc.t("Puedes ganar la partida por abandono o seguir esperando."))
+		var column := _popup("Tu rival no contesta", Loc.t("Tu rival no contesta: parece que ha cerrado la app o se ha quedado sin conexión."))
 		var opts := {"font_size": F_BODY, "height": 116.0, "icon": 56.0, "radius": 58}
-		column.add_child(_button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts))
+		_abandon_button = _button("check", "Ganar por abandono", _claim_ping_win, _c("accent"), _c("accent_ink"), opts)
+		column.add_child(_abandon_button)
 		column.add_child(_button("clock", "Seguir esperando", _keep_waiting, _c("field"), _c("ink"), opts))
 		_idle_offer_node = confirm_node
 		_ping_offer = true
+		_update_abandon_button()
 		Input.vibrate_handheld(200)
 
 
@@ -11055,6 +11218,11 @@ func _start_game(cfg: Dictionary, color: int) -> void:
 	var gr := GameLog.game_rating(_log()) if bool(cfg.get("online", false)) else GameLog.computer_rating(_log())
 	coach.player_elo = float(gr["r"]) if int(gr["n"]) > 0 else CoachAI.DEFAULT_ELO
 	game_serial += 1
+	if not kids:
+		var analytics_context := "lichess" if bool(cfg.get("lichess", false)) else ("online" if bool(cfg.get("online", false)) else "local")
+		AcwAnalytics.event("acw_game_start", analytics_context)
+		if analytics_context != "local":
+			AcwAnalytics.event("acw_online_found", analytics_context)
 	_rating_before = roundi(float(gr.r))
 	_rating_after = _rating_before
 	_game_rated = false
@@ -11381,7 +11549,9 @@ func _process(delta: float) -> void:
 			_show_clocks()
 		_blocked_bot_ms = 0.0
 	_alert_tick()
-	ads.tick(delta, kids)
+	if _wait_ad_foreground:
+		ads.tick(delta, kids)
+	_sync_menu_banner()
 	_sync_waiting_banner()
 	_sync_online_offer()
 	_sync_keep_screen(delta)
@@ -12343,7 +12513,7 @@ func _coach_request_lesson() -> void:
 	var payload := CoachAI.lesson_payload(coach_lesson, _coach_rating(), Loc.language)
 	# Para el cupo: es de una partida y, si es de las de prueba, no gasta la consulta gratis del día.
 	payload["modo"] = Premium.PLACE_GAME
-	payload["prueba"] = Premium.in_trial(game_serial)
+	payload["prueba"] = not _online_postgame_tutor() and Premium.in_trial(game_serial)
 	coach.lesson_remote(payload, run_id, _coach_gen)
 
 
@@ -12499,7 +12669,23 @@ func _close_lesson() -> void:
 # ---------------------------------------------------------------- preguntas libres al tutor
 
 ## Se puede preguntar: partida con tutor (premium o partida gratis), contra la app; o un problema del entrenamiento.
+## El tutor nunca ayuda durante una partida online ni antes de confirmar su final.
+func _online_postgame_tutor() -> bool:
+	if kids or mode != "game" or not bool(game.get("online", false)) \
+			or bool(game.get("lichess_result_unconfirmed", false)) or str(game.get("variant", "")) != "" or game_moves.size() < 2:
+		return false
+	if game_state not in ["over", "detail", "review"] or online_busy:
+		return false
+	if online != null and online.phase not in ["ended", "idle"]:
+		return false
+	if lichess != null and lichess.phase not in ["ended", "idle"]:
+		return false
+	return CoachAI.tutor_url(coach.cfg) != ""
+
+
 func _tutor_can_ask() -> bool:
+	if _online_postgame_tutor():
+		return true
 	if _train_can_ask():
 		return true
 	# En el análisis postpartida se pregunta sobre la posición visible aunque el tutor esté apagado
@@ -12532,11 +12718,15 @@ func _ask_place() -> String:
 func _ask_allowed() -> bool:
 	if int(Premium.server.get("pregunta_anuncio", 0)) > 0:
 		return true
+	if _online_postgame_tutor():
+		return Premium.tutor() or int(Premium.server.get("extra", 0)) > 0 or Premium.daily_left(Premium.PLACE_GAME)
 	return Premium.train_ask_allowed() if _train_can_ask() else Premium.explain_allowed(game_serial)
 
 
 ## Por qué no: «hoy» si ya se gastó la consulta gratis del día; «premium» si no hay nada gratis que ofrecer.
 func _ask_blocked_reason() -> String:
+	if _online_postgame_tutor() and not Premium.tutor() and int(Premium.server.get("extra", 0)) <= 0:
+		return "hoy"
 	return "hoy" if Premium.on_daily(_ask_place(), game_serial) else "premium"
 
 
@@ -14222,6 +14412,10 @@ var _premium_offer_reason := ""
 
 func _open_premium_offer(reason: String = "opciones") -> void:
 	_premium_offer_reason = reason
+	if not kids:
+		AcwAnalytics.event("acw_premium_offer", reason)
+		if reason in ["hoy", "cupo", "premium"]:
+			AcwAnalytics.event("acw_tutor_limit", reason)
 	var head: String = {
 		"premium": "Las explicaciones y las preguntas al tutor vienen con la suscripción Tutor IA.",
 		"hoy": "Ya has usado tu consulta gratis de hoy al tutor. Mañana tienes otra.",
@@ -14287,7 +14481,8 @@ func _refresh_reward_question() -> void:
 
 func _offer_tutor(column: Control, reason: String) -> void:
 	var st := Premium.server
-	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and ads.reward_ready("pregunta") and str(_prog().get("dia_anuncio_pregunta", "")) != Premium.today() and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
+	if reason in ["hoy", "cupo", "premium"] and not kids and _tutor_can_ask() and str(_prog().get("dia_anuncio_pregunta", "")) != Premium.today() and str(st.get("ultimo_anuncio", "")) != Premium.today() and int(st.get("pregunta_anuncio", 0)) == 0:
+		ads.reward_ready("pregunta") # Precarga; la opción no desaparece si todavía no está cargado.
 		column.add_child(_button("play", "Ver un anuncio para hacer una pregunta más", func() -> void:
 			_close_confirm()
 			if not ads.show_reward("pregunta", Premium.account_id(), _mark_reward_question, _refresh_reward_question):
@@ -14897,6 +15092,35 @@ func _game_resign() -> void:
 	_refresh()
 
 
+func _can_rematch_game() -> bool:
+	return not kids and mode == "game" and game_state == "over" and not online_busy \
+		and bool(game.get("online", false)) and not bool(game.get("lichess", false)) \
+		and not bool(game.get("saved", false)) and online != null \
+		and not online_blocked.has(online.rival_uid) and online.can_rematch(str(game.get("rating_id", "")))
+
+
+func _request_rematch() -> void:
+	if not _can_rematch_game():
+		return
+	_close_game_elo_popup()
+	online_status = ""
+	online_note = Loc.t("Esperando al mismo rival…")
+	online_space = online.rhythm
+	online_busy = true
+	online_wait_ms = Time.get_ticks_msec()
+	online_bot_offer = false
+	_wait_gen += 1
+	online_rival = {}
+	_rival_tex = null
+	online.my_profile = _online_profile()
+	online.rating_opt_in = not kids
+	online.blocked = online_blocked
+	var gr := GameLog.game_rating(_log())
+	online.my_game_rating = {"r": roundi(float(gr["r"])), "rd": clampi(roundi(float(gr["rd"])), 30, 350), "n": int(gr["n"])}
+	online.start_rematch(str(game.get("rating_id", "")))
+	_open_online()
+
+
 func _game_again() -> void:
 	_close_game_elo_popup()
 	if str(game.get("campeonato", "")) != "":
@@ -15031,6 +15255,10 @@ func _open_game_elo_popup() -> void:
 	_game_elo_render_key = ""
 	_update_game_elo_popup()
 	var ok := _button("check", "Entendido", _close_game_elo_popup, _c("accent"), _c("accent_ink"), {"font_size": F_BODY, "height": 104.0, "radius": 52, "icon": 44.0, "glow": _c("glow")})
+	if _can_rematch_game():
+		var rematch := _button("retry", "Revancha", _request_rematch, _c("accent"), _c("accent_ink"), {"font_size": F_BODY, "height": 96.0, "radius": 48, "icon": 42.0})
+		rematch.name = "RematchGameElo"
+		column.add_child(rematch)
 	ok.name = "DismissGameElo"
 	column.add_child(ok)
 
@@ -15357,6 +15585,13 @@ func _build_game_card() -> void:
 			return
 	if game_state == "over":
 		card_body.add_child(_para(game_result, F_BODY, _c("ink"), font_medium))
+		if _can_rematch_game():
+			var rematch := _button("retry", "Revancha", _request_rematch, _c("accent"), _c("accent_ink"), _offer_opts())
+			rematch.name = "RematchGame"
+			card_body.add_child(rematch)
+		if _online_postgame_tutor():
+			var tint := _tint("lilac")
+			card_body.add_child(_button("bulb", "Tutor IA · Analiza tu partida", _open_ask, tint[0], tint[1], _offer_opts()))
 		return
 	if game_history.size() <= 2 and str(game.get("text", "")) != "":
 		card_body.add_child(_para(str(game.get("kids", "")) if kids and str(game.get("kids", "")) != "" else str(game["text"]), F_BODY, _c("ink"), font_regular))
@@ -17436,6 +17671,7 @@ func _voice_path(text: String) -> String:
 ## «Modo Kids» desde la bienvenida: directo al curso, sin pregunta de experiencia ni test.
 func _start_kids() -> void:
 	kids = true
+	AcwAnalytics.suspend(true)
 	welcome_seen = true
 	_save_settings()
 	if welcome != null and is_instance_valid(welcome):
@@ -17459,6 +17695,7 @@ func _set_kids(on: bool) -> void:
 			online_bot_offer = false
 			_wait_gen += 1
 		kids = true
+		AcwAnalytics.suspend(true)
 		_sync_alerts()
 		_sync_piece_set()
 		_actions_mode = ""
@@ -17474,6 +17711,7 @@ func _set_kids(on: bool) -> void:
 
 func _leave_kids() -> void:
 	kids = false
+	AcwAnalytics.suspend(false)
 	_aviso_setup()
 	_sync_alerts()
 	_sync_piece_set()
@@ -17584,6 +17822,8 @@ func _page(kind: String) -> Dictionary:
 	var pad := _pad(32, int(maxf(inset.x, 30.0)) + 16, 32, int(inset.y) + 40) if kind == "online" and not online_busy and not kids else _pad(48, int(maxf(inset.x, 60.0)) + 20, 48, int(inset.y) + 40)
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	progress.add_child(pad)
+	if Ads.menu_banner_allowed(kind, false):
+		_register_menu_banner(pad)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 0)
 	pad.add_child(column)
@@ -17606,6 +17846,8 @@ func _page(kind: String) -> Dictionary:
 
 
 func _close_progress(keep_wait_ad := false) -> void:
+	_clear_menu_banner()
+	_menu_ad_layout = null
 	if not keep_wait_ad and is_instance_valid(_wait_ad_pad):
 		ads.update_waiting_banner(-1, Vector2i.ZERO)
 	_wait_ad_pad = null

@@ -5,7 +5,7 @@ extends SceneTree
 
 var fallos := 0
 var hechos := 0
-const C := {"first_s": 600, "gap_s": 480, "max_per_session": 3}
+const C := {"first_s": 240, "gap_s": 420, "max_per_session": 3}
 
 
 class FakeAds extends Ads:
@@ -57,6 +57,30 @@ func _premium_ads() -> void:
 	_ok(not Premium.no_auto_ads() and a.maybe_show(false) and spy.shows == 2, "al caducar o reembolsar vuelve la publicidad normal")
 
 
+func _menu_banners() -> void:
+	for screen in ["home", "game_setup", "result"]:
+		_ok(Ads.menu_banner_allowed(screen, false), "banner en " + screen)
+		_ok(not Ads.menu_banner_allowed(screen, true), "banner bloqueado en " + screen)
+	for screen in ["", "online", "course", "review", "cine"]:
+		_ok(not Ads.menu_banner_allowed(screen, false), "sin banner en " + screen)
+
+
+func _natural_breaks() -> void:
+	var a := Ads.new()
+	var spy := SpyBridge.new()
+	a._bridge = spy
+	a.active_s = 240.0
+	_ok(not a.game_break(1, true), "una partida bloqueada no muestra")
+	_ok(a.game_break(1, false), "fin de partida local")
+	a.active_s += 420.0
+	_ok(not a.game_break(1, false), "el mismo resultado no muestra dos veces")
+	_ok(not a.problem_break(1, false), "primer problema sin anuncio")
+	_ok(not a.problem_break(1, false), "problema repetido no cuenta")
+	_ok(not a.problem_break(2, false), "segundo problema sin anuncio")
+	_ok(a.problem_break(3, false), "tercer problema es oportunidad")
+	_ok(spy.shows == 2, "dos anuncios en pausas naturales")
+
+
 func _quick_search_boot() -> void:
 	var demo: Control = (load("res://demo/demo.tscn") as PackedScene).instantiate()
 	demo.use_settings = false
@@ -82,12 +106,18 @@ func _quick_search_boot() -> void:
 
 func _init() -> void:
 	_premium_ads()
-	_ok(not Ads.is_due(599.0, -1.0, 0, C, false, true), "antes de los 10 minutos de uso no hay anuncio")
-	_ok(Ads.is_due(600.0, -1.0, 0, C, false, true), "a los 10 minutos toca el primero")
+	_natural_breaks()
+	_menu_banners()
+	_ok(not AcwAnalytics.available() and AcwAnalytics.choice() == -1, "sin Android no hay Analytics")
+	AcwAnalytics.set_choice(true)
+	AcwAnalytics.suspend(false)
+	AcwAnalytics.event("acw_game_start", "local")
+	_ok(not Ads.is_due(239.0, -1.0, 0, C, false, true), "antes de los 4 minutos de uso no hay anuncio")
+	_ok(Ads.is_due(240.0, -1.0, 0, C, false, true), "a los 4 minutos toca el primero")
 	_ok(not Ads.is_due(2000.0, -1.0, 0, C, true, true), "bloqueado (Kids, online…): nunca")
 	_ok(not Ads.is_due(2000.0, -1.0, 0, C, false, false), "sin anuncio cargado: no toca")
 	_ok(not Ads.is_due(1000.0, 700.0, 1, C, false, true), "tras uno, hay que esperar el hueco")
-	_ok(Ads.is_due(1180.0, 700.0, 1, C, false, true), "pasado el hueco, toca otro")
+	_ok(Ads.is_due(1120.0, 700.0, 1, C, false, true), "pasado el hueco, toca otro")
 	_ok(not Ads.is_due(9999.0, 700.0, 3, C, false, true), "tope por sesión")
 	_ok(not Ads.is_due(9999.0, -1.0, 3, C, false, true), "tope por sesión también sin último")
 	_ok(Ads.startup_allowed("home", "idle", false, true, false, false), "Inicio mantiene el arranque normal")
@@ -124,21 +154,21 @@ func _init() -> void:
 	ads.tick(30.0)  # un salto (la app estuvo minimizada): solo cuenta 1 s
 	_ok(is_equal_approx(ads.active_s, 1.5), "el reloj de uso ignora los saltos largos")
 	_ok(not ads.maybe_show(false), "sin puente no sale nada")
-	ads.active_s = 539.0
+	ads.active_s = 179.0
 	_ok(not ads.should_prepare(), "no precargar intersticiales al inicio")
-	ads.active_s = 540.0
+	ads.active_s = 180.0
 	_ok(ads.should_prepare(), "precarga un minuto antes")
 	ads.shown = 1
-	ads.last_shown_s = 600.0
-	ads.active_s = 1019.0
+	ads.last_shown_s = 240.0
+	ads.active_s = 599.0
 	_ok(not ads.should_prepare(), "no recargar justo después de mostrar")
-	ads.active_s = 1020.0
+	ads.active_s = 600.0
 	_ok(ads.should_prepare(), "precarga antes del siguiente intervalo")
 	ads.shown = 6
 	_ok(not ads.should_prepare(), "no precargar tras agotar el límite")
 	var cfg: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Ads.CONFIG))
 	_ok(str(cfg["app_id"]).contains("~") and str(cfg["interstitial"]).contains("/"), "ads.json: app_id lleva ~ y el bloque, /")
-	_ok(int(cfg["first_s"]) >= 300 and int(cfg["gap_s"]) >= 300, "ads.json: pocos anuncios (≥5 min)")
+	_ok(int(cfg["first_s"]) == 240 and int(cfg["gap_s"]) == 420, "ads.json: 4 min y 7 min")
 	call_deferred("_finish")
 
 
